@@ -308,7 +308,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
         {projectPicker}
         <div className="composer-actions">
           {ramble("icon-button")}
-          <button type="button" className="button outline" onClick={() => close()}>Cancel</button>
+          <button type="button" className="button ghost" onClick={() => close()}>Cancel</button>
           <button type="submit" className="button" disabled={!title.trim() || pending}>{pending ? "Adding…" : "Add task"}</button>
         </div>
       </div>}
@@ -453,8 +453,8 @@ const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labe
     <Dropdown label="Priority" value={metadata.priority} options={priorityOptions} className={metadata.priority !== 4 ? "chip set" : "chip"} data={{ "data-metadata-field": "priority" }}
       onChange={(priority) => setMetadata(current => ({ ...current, priority }))} triggerContent={<><Flag data-priority={metadata.priority} />{priorityName}</>} />
     {/* ponytail: legacy stub pills, no feature behind them yet. */}
-    <button type="button" className="chip" disabled><AlarmClock />Reminders</button>
-    {!quick && <button type="button" className="chip" disabled><Paperclip />Attachment</button>}
+    <button type="button" className="chip chip-icon" disabled aria-label="Reminders" title="Reminders"><AlarmClock /></button>
+    {!quick && <button type="button" className="chip chip-icon" disabled aria-label="Attachment" title="Attachment"><Paperclip /></button>}
     {(position?.edge === "top" || position?.edge === "bottom") && <button type="button" className="chip" aria-label={`Position: ${position.edge}`}
       onClick={() => setPosition({ edge: position.edge === "top" ? "bottom" : "top" })}>{position.edge === "top" ? "Add at top" : "Add at bottom"}</button>}
   </div>;
