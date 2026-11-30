@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { ChevronDown, Hash, Heart, ListFilter, Pencil, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
+import { ChevronDown, Hash, Heart, ListFilter, Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Sprout } from "./sprout";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Hint, Input, InputGroup, InputGroupAddon,
@@ -232,7 +233,7 @@ function FilterAssist({ onAssist, onQuery }: { onAssist: (description: string) =
   }
   const enter = (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); void generate(); } };
   return <section aria-label="Filter Assist" className="flex items-start gap-3 rounded-xl border border-border p-4">
-    <Sparkles className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+    <Sprout size={20} still />
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <p className="text-sm font-semibold">Filter Assist</p>
       <Hint>Describe the filter you want and we'll generate the query for you.</Hint>

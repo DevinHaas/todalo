@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router";
-import { Blocks, Camera, CalendarDays, Sunrise, ChevronLeft, Keyboard, PanelLeft, Palette, Search, Settings, Sparkles, UserRound, X } from "lucide-react";
+import { Blocks, Camera, CalendarDays, Sunrise, ChevronLeft, Keyboard, PanelLeft, Palette, Search, Settings, UserRound, X } from "lucide-react";
+import { Sprout } from "./sprout";
 import type { Account } from "./session";
 import { session } from "./runtime";
 import { haptics, hapticsSupported } from "./feedback";
@@ -22,7 +23,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import "./badge-fonts";
 
 const icons: Record<SettingsSection, ReactNode> = {
-  account: <UserRound />, general: <Settings />, theme: <Palette />, sidebar: <PanelLeft />, "keyboard-shortcuts": <Keyboard />, rituals: <Sunrise />, coach: <Sparkles />, calendars: <CalendarDays />, integrations: <Blocks />,
+  account: <UserRound />, general: <Settings />, theme: <Palette />, sidebar: <PanelLeft />, "keyboard-shortcuts": <Keyboard />, rituals: <Sunrise />, coach: <Sprout size={16} still />, calendars: <CalendarDays />, integrations: <Blocks />,
 };
 
 function AccountSection({ account }: { account: Account }) {

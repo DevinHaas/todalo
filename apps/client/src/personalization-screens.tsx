@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, CalendarDays, CalendarClock, CalendarRange, ChevronDown, Copy, Eye, EyeOff, FileUp, Hash, Image as ImageIcon, ImagePlus, Inbox, LineChart, ListFilter, Minus, Monitor, Moon, MoreHorizontal, Palette, Plus, RotateCcw, Search, Sparkles, Star, Sun, Target, Trash2, X } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarClock, CalendarRange, ChevronDown, Copy, Eye, EyeOff, FileUp, Hash, Image as ImageIcon, ImagePlus, Inbox, LineChart, ListFilter, Minus, Monitor, Moon, MoreHorizontal, Palette, Plus, RotateCcw, Search, Star, Sun, Target, Trash2, X } from "lucide-react";
 import { personalization, personalizationReads } from "./runtime";
 import { theme } from "./theme";
 import {
@@ -399,7 +399,7 @@ function CustomCssSection({ document, update }: { document: PersonalizationDto; 
           </Label>
           <div className="flex items-center">
             <Button type="button" variant="ghost" size="sm" onClick={() => picker.current?.click()}><FileUp />Upload .css</Button>
-            <Button type="button" variant="ghost" size="sm" onClick={copyPrompt}><Sparkles />Copy prompt</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={copyPrompt}><Copy />Copy prompt</Button>
           </div>
           <input ref={picker} type="file" accept=".css,text/css" hidden onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
         </div>

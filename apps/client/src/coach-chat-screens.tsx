@@ -7,7 +7,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Sparkles, Trash2, X } from "lucide-react";
+import { FileText, Trash2, X } from "lucide-react";
+import { Sprout } from "./sprout";
 import { coach, coachReads, reads } from "./runtime";
 import { coachKeys, type DraftItemDto } from "./coach";
 import { draftTime, opIcons, opLabels } from "./draft-views";
@@ -35,7 +36,7 @@ export function CoachChatButton({ userId }: { userId: string }) {
   const { open } = useSyncExternalStore(chatState.subscribe, chatState.get);
   if (!useConnected(userId)) return null;
   return <Button type="button" variant={open ? "secondary" : "ghost"} size="icon-sm" aria-label="Coach sidebar" aria-pressed={open} title="Coach sidebar"
-    data-coach-chat-toggle="" onClick={toggleCoachSidebar}><Sparkles className="text-brand" /></Button>;
+    data-coach-chat-toggle="" onClick={toggleCoachSidebar}><Sprout size={18} still /></Button>;
 }
 
 export function CoachChatHost({ userId }: { userId: string }) {
@@ -63,7 +64,7 @@ function CoachChat({ userId }: { userId: string }) {
   const title = (id: string | undefined) => tasks?.find(task => task.id === id)?.title;
 
   return <RightSidebar className="ui w-plan! pr-3 max-md:fixed max-md:inset-0 max-md:z-20 max-md:w-full! max-md:bg-background" aria-label="Coach" data-coach-chat="" data-region="coach"
-    title={<span className="flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-brand" />Coach</span>}
+    title={<span className="flex items-center gap-1.5"><Sprout size={16} still />Coach</span>}
     actions={<>
       {(asked.length > 0 || documents.length > 0) && <Button type="button" variant="ghost" size="icon-sm" aria-label="New conversation" title="New conversation (also removes the documents)"
         disabled={clear.isPending} onClick={() => clear.mutate()} data-coach-chat-action="clear"><Trash2 /></Button>}

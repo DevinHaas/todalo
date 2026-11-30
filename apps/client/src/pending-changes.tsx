@@ -7,7 +7,8 @@
 // Ticket 30: a task to complete shows ticked and faded, one to delete red and
 // struck through; a move names its new project or section.
 import { createContext, useContext, type CSSProperties } from "react";
-import { CornerDownRight, Paperclip, Sparkles } from "lucide-react";
+import { CornerDownRight, Paperclip } from "lucide-react";
+import { Sprout } from "./sprout";
 import type { DraftDto, DraftItemDto } from "./coach";
 import { draftTime } from "./draft-views";
 import { dayKey } from "./schedule";
@@ -53,7 +54,7 @@ export const ownLook = (change: DraftItemDto | undefined) => change?.op === "rem
 /** The chip that says what the Coach would change: "Coach: Tue 10:00–10:45", "Coach: off the schedule" (ticket 30: "will complete", "will delete", "to Health"). */
 export function PendingChip({ change }: { change: DraftItemDto }) {
   return <span className={cn("pill border border-dashed", change.op === "delete" ? "border-destructive text-destructive" : "border-brand text-brand")} data-pending-change={change.op}>
-    <Sparkles aria-hidden="true" /><span className="sr-only">Coach draft: </span>{draftTime(change, true)}
+    <Sprout size={14} still /><span className="sr-only">Coach draft: </span>{draftTime(change, true)}
   </span>;
 }
 
@@ -76,7 +77,7 @@ export function PendingTaskRow({ item, depth = 0, color }: { item: DraftItemDto;
       <div className="row-body">
         <span className="task-title text-muted-foreground"><span className="sr-only">Coach draft, {item.op === "subtask" ? "new sub-task" : "new task"}: </span>{item.title}</span>
         <div className="row-meta">
-          {item.op === "add" && <span className="pill text-brand"><Sparkles aria-hidden="true" />{draftTime(item, true)}</span>}
+          {item.op === "add" && <span className="pill text-brand"><Sprout size={14} still />{draftTime(item, true)}</span>}
           {item.op === "subtask" && <span className="pill"><CornerDownRight aria-hidden="true" />Sub-task</span>}
           <PendingAttachments items={below} />
         </div>

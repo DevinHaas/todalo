@@ -17,7 +17,7 @@
 // closed button, so changes waiting for a decision are never hidden.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, X } from "lucide-react";
 import { coach, coachReads, goalReads, reads } from "./runtime";
 import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto } from "./coach";
 import type { LiquidParams } from "./liquid";
@@ -31,7 +31,8 @@ import { localZone } from "./seasons";
 import { modalOpen } from "./keyboard";
 import { reportCoachError } from "./coach-errors";
 import { playCue } from "./sounds";
-import { LiquidCoach } from "./liquid-coach";
+import { CoachSproutSlot, LiquidCoach } from "./liquid-coach";
+import { Sprout, type SproutMood } from "./sprout";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -87,6 +88,13 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  /** A moment the face shows for a while: talking as a reply lands, at work as its changes appear, pleased when they're accepted. */
+  const [beat, setBeat] = useState<SproutMood | null>(null);
+  useEffect(() => {
+    if (!beat) return;
+    const timer = setTimeout(() => setBeat(null), beat === "act" ? 2400 : 1800);
+    return () => clearTimeout(timer);
+  }, [beat]);
   /** Ticket 30: an accept that deletes tasks, waiting for the second confirm. */
   const [deleting, setDeleting] = useState<{ itemIds?: string[]; count: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -109,6 +117,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
       // A reply may also have revised another draft's pending changes: the views show them at once.
       void cache.invalidateQueries({ queryKey: coachKeys.drafts(userId) });
       if (result.draft) setReviewing(false);
+      setBeat(result.draft ? "act" : "speak");
       setText(current => current === body ? "" : current);
     },
     onError: () => setReplyOpen(false),
@@ -132,7 +141,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     onSuccess: (result) => setChat({ documents: result.documents }),
     meta: { action: () => "remove the document" },
   });
-  const decide = useMutation({ mutationFn: writes.decide, onSuccess: (result) => setMessage(result.message ?? null), meta: { action: ({ accept }: { accept: boolean }) => accept ? "accept the changes" : "decline the changes" } });
+  const decide = useMutation({ mutationFn: writes.decide, onSuccess: (result, { accept }) => { setMessage(result.message ?? null); if (accept) setBeat("done"); }, meta: { action: ({ accept }: { accept: boolean }) => accept ? "accept the changes" : "decline the changes" } });
   const overflow = useMutation({ mutationFn: writes.overflow, onSuccess: (result) => setMessage(result.message ?? result.next?.summary ?? null), meta: { action: ({ schedule }: { schedule: boolean }) => schedule ? "schedule the tasks that didn't fit" : "drop the tasks that didn't fit" } });
 
   const documents = chat.data?.documents ?? [];
@@ -170,6 +179,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [replyOpen, reviewing]);
+  // The Coach's face: thinking while it answers, else the latest moment, else listening while you write.
+  const mood: SproutMood = send.isPending ? "think" : beat ?? (open && text.trim() ? "listen" : "idle");
   const submit = () => { const body = text.trim(); if (body && !send.isPending) send.mutate(body); };
   // The pending changes: above the field while open, beside the button while closed (never hidden).
   const pill = draft && <div role="group" aria-label="Coach changes" data-coach-draft={draft.id}
@@ -192,13 +203,12 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const files = (list: FileList | null | undefined) => [...list ?? []];
 
   // Centred over the main column: a right sidebar inside the page (Plan, rituals; gap-4 beside it) is left out.
-  return <LiquidCoach open={open} params={params} docked={!open && pill ? pill : undefined}
+  return <LiquidCoach open={open} params={params} mood={mood} docked={!open && pill ? pill : undefined}
     onOpenChange={(next) => { if (next) focusCoachBar(); else closeCoachBar(); }}>
       {/* The reply, review and pill float above the composer, so they never take height from the page (the calendar). */}
       <div className="absolute inset-x-0 bottom-full flex flex-col gap-2 pb-2 empty:hidden">
       {replyOpen && (send.isPending || reply) && <section aria-label="Coach reply" aria-live="polite" data-coach-reply=""
         className="flex items-start gap-2.5 rounded-xl border border-border bg-background p-3 shadow-popover">
-        <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
         {send.isPending ? <span className="flex flex-1 items-center gap-1.5 text-sm text-muted-foreground" role="status"><Spinner />The Coach is thinking…</span>
           : <p className="flex-1 whitespace-pre-wrap text-sm">{reply}</p>}
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Close reply" title="Close (Esc)" onClick={() => setReplyOpen(false)}><X /></Button>
@@ -224,9 +234,10 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
         {message && <Hint className="px-1 text-xs text-destructive" role="alert">{message}</Hint>}
         {stale > 0 && !text && !draft && !send.isPending && <div className="flex px-1 pt-0.5">
           <Button type="button" variant="outline" size="xs" className="rounded-full" onClick={() => send.mutate(TIDY_PROMPT)} data-coach-bar-action="tidy"
-            title={`${stale} open task${stale === 1 ? "" : "s"} untouched for 30+ days`}><Sparkles className="text-brand" />Tidy up</Button>
+            title={`${stale} open task${stale === 1 ? "" : "s"} untouched for 30+ days`}><Sprout size={16} still />Tidy up</Button>
         </div>}
         <div className="flex items-end gap-1">
+          <CoachSproutSlot mood={mood} />
           <Button type="button" variant="ghost" size="icon" className="size-control!" aria-label="Attach a document" title="Attach a document (PDF, Word, text, image)"
             disabled={upload.isPending} onClick={() => picker.current?.click()} data-coach-bar-action="attach"><Paperclip /></Button>
           <input ref={picker} type="file" multiple accept={ACCEPT} hidden aria-hidden="true" tabIndex={-1}
