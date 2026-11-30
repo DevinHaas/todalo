@@ -180,14 +180,14 @@ button.composer { width: 100%; }
 button.composer:hover { color: var(--foreground); }
 .composer-form { gap: .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: calc(.5rem * var(--design-corners, 1)); }
 .composer-form input { min-height: 2rem; border: 0; box-shadow: none; padding: 0; outline: none; }
-.composer-form input[aria-label="Task name"] { font-weight: 500; }
+.composer-form input[aria-label="Task name"] { font-weight: 600; }
 .composer-form .add-description { justify-self: start; min-height: 2rem; text-decoration: none; color: var(--muted-foreground); }
 .composer-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .25rem; }
 .composer-actions, .task-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* Smart quick add (ticket 12, ADR 0002): a transparent input over a backdrop that
    mirrors its text with highlighted phrases; both share one box model. */
-.quick-add-title { position: relative; height: 2rem; min-width: 0; }
-.quick-add-backdrop, .composer-form .quick-add-title input { position: absolute; inset: 0; width: 100%; height: 2rem; min-height: 0; margin: 0; padding: 0 .25rem; border: 0; font: inherit; font-size: 1rem; font-weight: 500; line-height: 2rem; letter-spacing: normal; white-space: pre; }
+.quick-add-title { position: relative; height: 2.25rem; min-width: 0; }
+.quick-add-backdrop, .composer-form .quick-add-title input { position: absolute; inset: 0; width: 100%; height: 2.25rem; min-height: 0; margin: 0; padding: 0 .25rem; border: 0; font: inherit; font-size: 1.25rem; font-weight: 600; line-height: 2.25rem; letter-spacing: normal; white-space: pre; }
 .quick-add-backdrop { overflow: hidden; color: transparent; pointer-events: none; }
 .composer-form .quick-add-title input { background: transparent; -webkit-appearance: none; appearance: none; }
 /* 1px halo (not more) so two matches one space apart do not merge into one pill. */
@@ -652,12 +652,21 @@ svg[data-priority="3"] { color: oklch(0.62 0.16 255); }
 .chip-group.set:has([data-tone="today"]) .chip { color: var(--today); }
 .chip.project-picker { border-color: transparent; padding-inline: .25rem; }
 .composer-pills { gap: .5rem; }
+/* Hierarchy: the title leads; description and chips sit back (smaller, muted) until they hold a value. */
+.composer-form .add-description, .composer-form > input[aria-label="Description"] { font-size: .875rem; }
+.composer-form .composer-pills { gap: .375rem; color: var(--muted-foreground); }
+/* :where keeps these at the base chip weight, so .inline-quick-add's smaller chips still win. */
+.composer-form :where(.composer-pills) .chip { min-height: 2rem; padding: 0 .625rem; font-size: .8125rem; }
+.composer-form :where(.composer-pills) :is(.chip-square, .chip-icon) { width: 2rem; padding: 0; justify-content: center; }
+/* Footer actions at the chips' height, centred so the Ramble icon lines up with Cancel / Add task. */
+.composer-form .composer-actions { align-items: center; }
+.composer-form :where(.composer-actions) .button { min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
 
 /* Quick add (q): legacy Todoist-style card, title then chips; a red square is Ramble when empty and submit once there is a title. */
 .dialog.quick-add { max-width: 36rem; padding: 1rem; border: 1px solid var(--border); }
 .composer-form.quick { gap: .75rem; padding: 0; border: 0; }
 .dialog .composer-form { border: 0; padding: 0; }
-.composer-form.quick .quick-add-title, .composer-form.quick .quick-add-backdrop, .composer-form.quick .quick-add-title input { height: 2.5rem; line-height: 2.5rem; font-size: 1.125rem; font-weight: 400; }
+.composer-form.quick .quick-add-title, .composer-form.quick .quick-add-backdrop, .composer-form.quick .quick-add-title input { height: 2.5rem; line-height: 2.5rem; font-size: 1.25rem; font-weight: 600; }
 .composer-form.quick .composer-footer { flex-wrap: nowrap; padding: 0; }
 .quick-close { width: 2.5rem; height: 2.5rem; color: var(--muted-foreground); }
 .quick-close svg { width: 1.5rem; height: 1.5rem; }
@@ -809,7 +818,7 @@ button.property-value:hover { background: var(--accent); }
 .inline-quick-add .composer-footer { flex: 1 1 auto; gap: .25rem; }
 .inline-quick-add .chip { min-height: 1.625rem; padding: 0 .5rem; gap: .25rem; font-size: .75rem; border-radius: calc(.375rem * var(--design-corners, 1)); }
 .inline-quick-add .chip svg { width: .8125rem; height: .8125rem; }
-.inline-quick-add .chip-square { width: 1.625rem; padding: 0; }
+.inline-quick-add :is(.chip-square, .chip-icon) { width: 1.625rem; padding: 0; }
 .inline-quick-add .chip-group { border-radius: calc(.375rem * var(--design-corners, 1)); }
 .inline-quick-add .chip-group .chip { min-height: 1.5rem; }
 .inline-quick-add .chip-group .icon-button { width: 1.25rem; height: 1.25rem; min-width: 0; min-height: 0; }

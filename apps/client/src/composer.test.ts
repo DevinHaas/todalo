@@ -45,12 +45,12 @@ describe("smart quick add composer", () => {
     expect(insert).toContain('aria-label="Project: This project"');
   });
 
-  it("hides the description behind Add description and shows the legacy disabled Reminders/Attachment pills", () => {
+  it("hides the description behind Add description and shows the legacy disabled Reminders/Attachment pills as icons", () => {
     const html = render(createElement(Composer, { startOpen: true, dueDate: () => null, onCreate: async () => {} }));
     expect(html).not.toContain('aria-label="Description"');
     expect(html).toContain(">Add description</button>");
-    expect(html).toMatch(/<button type="button" class="chip" disabled="">.*Reminders<\/button>/);
-    expect(html).toMatch(/<button type="button" class="chip" disabled="">.*Attachment<\/button>/);
+    expect(html).toContain('class="chip chip-icon" disabled="" aria-label="Reminders"');
+    expect(html).toContain('class="chip chip-icon" disabled="" aria-label="Attachment"');
     // No divider line or text-less footer border: the footer is plain flex.
     expect(html).toContain('class="composer-footer"');
   });
@@ -59,7 +59,7 @@ describe("smart quick add composer", () => {
     const html = render(createElement(MemoryRouter, null, createElement(Composer, { startOpen: true, quick: true, dueDate: () => new Date(new Date().setHours(0, 0, 0, 0)).toISOString(), onCreate: async () => {} })));
     expect(html).toContain('class="composer-form quick"');
     for (const name of ["More options", "Date: Today", "Clear date", "Deadline: none", "Priority: Priority 4 — normal", "Project: Inbox", "Close", "Open Ramble"]) expect(html).toContain(`aria-label="${name}"`);
-    for (const chip of [">Deadline<", ">Priority<", "Reminders</button>"]) expect(html).toContain(chip);
+    for (const chip of [">Deadline<", ">Priority<", 'aria-label="Reminders"']) expect(html).toContain(chip);
     for (const gone of ["Add description", "Cancel", "Attachment", ">Add task<", 'type="submit"']) expect(html).not.toContain(gone);
   });
 
