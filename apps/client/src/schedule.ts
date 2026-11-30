@@ -330,7 +330,7 @@ export function dropRange(day: Date, y: number, minutes = DEFAULT_DURATION_MINUT
 export const goalOf = <G extends { id: string }>(task: TaskDto, goals: G[], links: GoalLinks) => goals.find(goal => servesGoal(task, goal.id, links));
 
 /** Every editable field as the task has it, from its current version (the stale-edit check). */
-const detailsOf = (task: TaskDto): TaskDetails => ({
+export const detailsOf = (task: TaskDto): TaskDetails => ({
   updatedAt: task.updatedAt ?? "", title: task.title, description: task.description ?? "", priority: task.priority,
   deadline: task.deadline, dueDate: task.dueDate, dueDateEnd: task.dueDateEnd, recurrence: task.recurrence,
 });
@@ -366,4 +366,22 @@ export function overlapColumns(ranges: readonly { start: Date; end: Date }[]) {
   }
   close();
   return result;
+}
+
+/**
+ * Evening review › Wrap up: the date picker on an open task. A new day keeps the task's
+ * time of day and length; a start (and end) time from the picker replaces them; no day clears the date.
+ */
+export function movedDetails(task: TaskDto, day: Date | undefined, time?: { start?: string; end?: string }): TaskDetails {
+  if (!day) return { ...detailsOf(task), dueDate: null, dueDateEnd: null };
+  const before = task.dueDate ? new Date(task.dueDate) : null;
+  const start = new Date(day);
+  const set = (date: Date, hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); date.setHours(h ?? 0, m ?? 0, 0, 0); };
+  if (time?.start !== undefined) { if (time.start) set(start, time.start); else start.setHours(0, 0, 0, 0); }
+  else if (before && hasDueTime(before)) start.setHours(before.getHours(), before.getMinutes(), 0, 0);
+  else start.setHours(0, 0, 0, 0);
+  let end: Date | null = null;
+  if (time?.end) { end = new Date(start); set(end, time.end); }
+  else if (time?.start === undefined && before && task.dueDateEnd) end = new Date(start.getTime() + Date.parse(task.dueDateEnd) - before.getTime());
+  return { ...detailsOf(task), dueDate: start.toISOString(), dueDateEnd: end && end > start && hasDueTime(start) ? end.toISOString() : null };
 }

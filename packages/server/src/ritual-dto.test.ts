@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, checkInDay, checkInPeriod, defaultRitualSettings, mondayOf, readyRituals, ritualRunInput, weeklyReviewPeriod, type RitualsDto, type RunStatus } from "./ritual-dto";
+import { addDays, checkInDay, goalGuess, checkInPeriod, defaultRitualSettings, mondayOf, readyRituals, ritualRunInput, weeklyReviewPeriod, type RitualsDto, type RunStatus } from "./ritual-dto";
 
 describe("ritual days", () => {
   it.each([
@@ -48,3 +48,18 @@ describe("ritual-ready notifications (ticket 14b)", () => {
   ] as const)("%s", (_, rituals, time, weekday, expected) =>
     expect(readyRituals(rituals, time, weekday).map(item => `${item.kind}:${item.period}`)).toEqual(expected));
 });
+
+describe("goalGuess (Evening review redesign)", () => {
+  it.each([
+    [{ completed: 0, scheduledMinutes: 0, keptMinutes: 0 }, "not_relevant"],
+    [{ completed: 0, scheduledMinutes: 60, keptMinutes: 0 }, "little"],
+    [{ completed: 1, scheduledMinutes: 0, keptMinutes: 0 }, "mixed"],
+    [{ completed: 1, scheduledMinutes: 60, keptMinutes: 60 }, "solid"],
+    [{ completed: 2, scheduledMinutes: 0, keptMinutes: 0 }, "solid"],
+    [{ completed: 1, scheduledMinutes: 150, keptMinutes: 120 }, "massive"],
+    [{ completed: 3, scheduledMinutes: 0, keptMinutes: 0 }, "massive"],
+  ] as const)("%o → %s", (summary, rating) => {
+    expect(goalGuess(summary)).toBe(rating);
+  });
+});
+

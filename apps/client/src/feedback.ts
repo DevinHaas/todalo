@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { playCue } from "./sounds";
 
 /** Semantic feedback events: callers say what happened, never which pattern plays. */
-export type FeedbackEvent = "taskCompleted";
+export type FeedbackEvent = "taskCompleted" | "sliderStep";
 
 export interface Feedback { play(event: FeedbackEvent): void }
 

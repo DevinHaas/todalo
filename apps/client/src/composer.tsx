@@ -327,7 +327,7 @@ export const priorityOptions: Option<number>[] = [1, 2, 3, 4].map(priority => ({
 }));
 
 /** Quick dates, "none", and a month grid: the Date and Deadline popovers' shared top half. */
-function DatePanel({ value, none, onPick }: { value?: Date; none: string; onPick(date: Date | undefined): void }) {
+export function DatePanel({ value, none, onPick }: { value?: Date; none: string; onPick(date: Date | undefined): void }) {
   return <>
     <div className="panel-list">
       {quickDates().map(({ label, day, date }) => <button key={label} type="button" onClick={() => onPick(date)}>{label}<span>{day}</span></button>)}

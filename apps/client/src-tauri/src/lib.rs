@@ -207,6 +207,7 @@ pub fn run() {
             rituals::update_ritual_settings,
             rituals::record_ritual_run,
             rituals::weekly_review,
+            rituals::evening_review,
             rituals::season_review,
             coach::coach,
             coach::save_coach_provider,

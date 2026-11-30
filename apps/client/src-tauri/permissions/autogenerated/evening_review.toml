@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-evening-review"
+description = "Enables the evening_review command without any pre-configured scope."
+commands.allow = ["evening_review"]
+
+[[permission]]
+identifier = "deny-evening-review"
+description = "Denies the evening_review command without any pre-configured scope."
+commands.deny = ["evening_review"]

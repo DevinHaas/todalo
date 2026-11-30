@@ -50,7 +50,59 @@ export interface RatingDto { goalId: string; rating: ProgressRating; context: st
  * for now; the Coach drafts a plan from it later). null when skipped or not asked.
  */
 export type PlanningAnswer = "clear" | "help";
-export interface RitualRunDto { id: string; kind: RitualKind; period: string; status: RunStatus; ratings: RatingDto[]; planning: PlanningAnswer | null }
+export interface RitualRunDto { id: string; kind: RitualKind; period: string; status: RunStatus; ratings: RatingDto[]; planning: PlanningAnswer | null; reflection?: Reflection | null }
+
+/**
+ * The Evening review's own answers (2026-11-30 redesign): mood on a 7-step
+ * scale (0 = Rough … 6 = Glowing), what could have gone better, what to stop,
+ * whether yesterday's "stop" was kept, and the day's energy ratings. Stored
+ * with the run (ritual_runs.reflection); goal ratings stay in progress_ratings.
+ */
+export const moods = ["Rough", "Heavy", "A bit off", "Steady", "Good", "Great", "Glowing"] as const;
+export const energyRatingValues = ["energizing", "draining"] as const;
+export type EnergyRatingValue = (typeof energyRatingValues)[number];
+const note = z.string().trim().min(1).max(200);
+export const reflectionInput = z.object({
+  mood: z.number().int().min(0).max(moods.length - 1).nullable(),
+  better: z.array(note).max(10),
+  stop: z.array(note).max(10),
+  kept: z.boolean().nullable(),
+  energy: z.array(z.object({
+    kind: z.enum(["task", "event"]),
+    id: z.string().min(1).max(200),
+    title: z.string().trim().max(500),
+    rating: z.enum(energyRatingValues),
+  }).strict()).max(100).refine(items => new Set(items.map(item => `${item.kind}:${item.id}`)).size === items.length, { message: "Duplicate item" }),
+}).strict();
+export type Reflection = z.infer<typeof reflectionInput>;
+
+/** One thing the user finished or attended today, for the Evening review's energy step. */
+export interface DayItem { kind: "task" | "event"; id: string; title: string; start: string | null; end: string | null; projectId: string | null }
+
+/**
+ * GET /api/v1/rituals/evening-review: today's run (if any), the current
+ * season's goals summarised for today (goalGuess pre-fills the ratings),
+ * today's finished tasks and past events, and the last earlier Evening
+ * review's "stop" items (the next one asks whether they were kept).
+ */
+export interface EveningReviewDto {
+  period: string; status: RunStatus | null; ratings: RatingDto[]; reflection: Reflection | null;
+  goals: WeekGoalSummary[]; day: DayItem[]; lastStop: { period: string; items: string[] } | null;
+}
+
+/**
+ * The Evening review's first guess at today's progress on one goal, from its
+ * goal-linked tasks: finished work counts, planned-but-open work is "little",
+ * nothing at all is "not relevant". The user always confirms or changes it.
+ * ponytail: fixed thresholds; learn them per user if the guesses feel off.
+ */
+export function goalGuess({ completed, scheduledMinutes, keptMinutes }: Pick<WeekGoalSummary, "completed" | "scheduledMinutes" | "keptMinutes">): ProgressRating {
+  if (completed >= 3 || keptMinutes >= 120) return "massive";
+  if (completed === 2 || keptMinutes >= 60) return "solid";
+  if (completed === 1) return "mixed";
+  if (scheduledMinutes > 0) return "little";
+  return "not_relevant";
+}
 
 /**
  * GET /api/v1/rituals/weekly-review (ticket 13): the week starting `period`
@@ -107,7 +159,9 @@ export const ritualRunInput = z.object({
     context: z.string().trim().max(5_000).nullable().optional().transform(value => value || null),
   }).strict()).max(100).refine(items => new Set(items.map(item => item.goalId)).size === items.length, { message: "Duplicate goal" }),
   planning: z.enum(["clear", "help"]).nullable().optional().transform(value => value ?? null),
-}).strict().refine(run => run.status === "completed" || (run.ratings.length === 0 && run.planning === null), { message: "A skipped ritual has no ratings or planning answer" })
+  reflection: reflectionInput.nullable().optional().transform(value => value ?? null),
+}).strict().refine(run => run.status === "completed" || (run.ratings.length === 0 && run.planning === null && run.reflection === null), { message: "A skipped ritual has no ratings, planning answer or reflection" })
+  .refine(run => run.reflection === null || run.kind === "eveningReview", { message: "Only the Evening review has a reflection" })
   .refine(run => run.kind !== "weeklyReview" || mondayOf(run.period) === run.period, { message: "A Weekly review's period is the Monday starting its week" });
 
 export type RitualSettingsInput = z.infer<typeof ritualSettingsInput>;

@@ -341,6 +341,8 @@ export const ritualRuns = pgTable("ritual_runs", {
   status: ritualRunStatus("status").notNull(),
   /** Ticket 12: the planning question's answer ("clear" or "help"); null when skipped. */
   planning: text("planning", { enum: ["clear", "help"] }),
+  /** Evening review redesign (2026-11-30): mood, better, stop, kept and energy (ritual-dto Reflection); null otherwise. */
+  reflection: jsonb("reflection"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
 }, table => [uniqueIndex("ritual_runs_user_kind_period_idx").on(table.userId, table.kind, table.period)]);

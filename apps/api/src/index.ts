@@ -206,6 +206,7 @@ const app = createApi(dependencies)
   save: rituals.saveRitualSettings,
   runStatus: rituals.getRunStatus,
   record: rituals.recordRun,
+  eveningInputs: rituals.getEveningInputs,
   ritualTask: rituals.getRitualTask,
   placeRitualItem: rituals.placeRitualItem,
   weekInputs: rituals.getWeekInputs,

@@ -3,12 +3,12 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { change, optimisticWrite } from "./optimistic";
 import { localZone } from "./seasons";
 import { taskKeys } from "./tasks";
-import type { PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto } from "../../../packages/server/src/ritual-dto";
+import type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto } from "../../../packages/server/src/ritual-dto";
 import { AccountTransportError, nativeAccountError } from "./errors";
 
 export type { NotifyKind } from "../../../packages/server/src/ritual-dto";
-export type { PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto };
-export { addDays, progressRatings, ratingLabels, readyRituals } from "../../../packages/server/src/ritual-dto";
+export type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto };
+export { addDays, goalGuess, moods, progressRatings, ratingLabels, readyRituals } from "../../../packages/server/src/ritual-dto";
 import { readyRituals } from "../../../packages/server/src/ritual-dto";
 
 const hhmm = (now: Date) => `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -28,7 +28,7 @@ export function dueRituals(rituals: RitualsDto, now: Date): RitualKind[] {
   if (settings.seasonReview.enabled && rituals.seasonReview.period && rituals.seasonReview.due && !rituals.seasonReview.status) due.push("seasonReview");
   return due;
 }
-export interface RitualRun { kind: RitualKind; period: string; status: RunStatus; ratings: RatingDto[]; planning?: PlanningAnswer | null }
+export interface RitualRun { kind: RitualKind; period: string; status: RunStatus; ratings: RatingDto[]; planning?: PlanningAnswer | null; reflection?: Reflection | null }
 
 export interface RitualTransport {
   /** The settings and today's rituals in the given timezone. */
@@ -40,6 +40,8 @@ export interface RitualTransport {
   weekly(timeZone: string): Promise<WeeklyReviewDto>;
   /** Ticket 14: each current-season goal's ratings across the season. */
   seasonReview(): Promise<SeasonReviewDto>;
+  /** Evening review redesign: today's goals, finished items and last "stop". */
+  evening(timeZone: string): Promise<EveningReviewDto>;
 }
 
 export function browserRitualTransport(fetcher: typeof fetch = fetch): RitualTransport {
@@ -66,6 +68,7 @@ export function browserRitualTransport(fetcher: typeof fetch = fetch): RitualTra
     record: (timeZone, run) => request("POST", zoned("/api/v1/rituals/runs", timeZone), run),
     weekly: async (timeZone) => required(await request<WeeklyReviewDto>("GET", zoned("/api/v1/rituals/weekly-review", timeZone)), "TASKS_UNAVAILABLE"),
     seasonReview: async () => required(await request<SeasonReviewDto>("GET", "/api/v1/rituals/season-review"), "TASKS_UNAVAILABLE"),
+    evening: async (timeZone) => required(await request<EveningReviewDto>("GET", zoned("/api/v1/rituals/evening-review", timeZone)), "TASKS_UNAVAILABLE"),
   };
 }
 
@@ -82,6 +85,7 @@ export function ritualTransport(): RitualTransport {
     record: (timeZone, run) => command("record_ritual_run", { timeZone, run }),
     weekly: (timeZone) => command("weekly_review", { timeZone }),
     seasonReview: () => command("season_review"),
+    evening: (timeZone) => command("evening_review", { timeZone }),
   };
 }
 
@@ -92,12 +96,15 @@ export const ritualKeys = {
   weekly: (userId: string) => ["user", userId, "rituals", "weekly"] as const,
   /** Ratings per season goal; refreshed with ritual and season changes. */
   seasonReview: (userId: string) => ["user", userId, "rituals", "season-review"] as const,
+  /** Today's finished tasks and events too: refetched whenever the review opens. */
+  evening: (userId: string) => ["user", userId, "rituals", "evening"] as const,
 };
 
 export const ritualQueries = (transport: RitualTransport) => ({
   state: (userId: string) => queryOptions({ queryKey: ritualKeys.all(userId), queryFn: () => transport.get(localZone()) }),
   weekly: (userId: string) => queryOptions({ queryKey: ritualKeys.weekly(userId), queryFn: () => transport.weekly(localZone()) }),
   seasonReview: (userId: string) => queryOptions({ queryKey: ritualKeys.seasonReview(userId), queryFn: () => transport.seasonReview() }),
+  evening: (userId: string) => queryOptions({ queryKey: ritualKeys.evening(userId), queryFn: () => transport.evening(localZone()), staleTime: 0 }),
 });
 
 /**

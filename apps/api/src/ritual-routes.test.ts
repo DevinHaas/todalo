@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { defaultRitualSettings, type RitualKind, type RitualRunDto, type RitualSettingsDto, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto } from "@todalo/server/ritual-dto";
+import { defaultRitualSettings, type DayItem, type EveningReviewDto, type RitualKind, type RitualRunDto, type RitualSettingsDto, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto } from "@todalo/server/ritual-dto";
 import type { WeekTask } from "@todalo/server/weekly-review";
 import type { DailyRitual, StoredRitualSettings } from "@todalo/server/rituals";
 import { createRitualRoutes } from "./ritual-routes";
@@ -20,7 +20,10 @@ const links = { projects: [{ goalId: "alice-v2", projectId: "p-v2" }], tasks: [{
 let weekTasks: (WeekTask & { userId: string })[];
 // Ticket 14: the users' current seasons (Alice's runs 5 Jan to 29 Mar 2026; Bob has none).
 let currentSeasons: Record<string, { id: string; startDate: string; lengthDays: number } | undefined>;
+// Evening review redesign: each user's finished tasks and events (any day; the fake filters by range).
+let dayItems: (DayItem & { userId: string })[];
 beforeEach(() => {
+  dayItems = [];
   currentSeasons = { alice: { id: "alice-s1", startDate: "2026-01-05", lengthDays: 84 } };
   weekTasks = [];
   settings = new Map();
@@ -67,6 +70,17 @@ const app = createRitualRoutes({
       checkIns: runs.filter(run => run.userId === userId && (run.kind === "checkIn" || run.kind === "eveningReview") && run.status === "completed" && run.period >= firstDay && run.period <= lastDay)
         .flatMap(run => run.ratings.map(({ goalId, rating }) => ({ goalId, day: run.period, rating }))),
       review: review && { id: review.id, kind: review.kind, period: review.period, status: review.status, ratings: review.ratings, planning: review.planning },
+    };
+  },
+  eveningInputs: async (userId, { from, to, day, now }) => {
+    const run = runs.find(item => item.userId === userId && item.kind === "eveningReview" && item.period === day) ?? null;
+    const earlier = runs.filter(item => item.userId === userId && item.kind === "eveningReview" && item.status === "completed" && item.period < day && item.reflection)
+      .sort((a, b) => b.period.localeCompare(a.period))[0];
+    return {
+      review: run && { id: run.id, kind: run.kind, period: run.period, status: run.status, ratings: run.ratings, planning: run.planning, reflection: run.reflection ?? null },
+      lastStop: earlier?.reflection?.stop.length ? { period: earlier.period, items: earlier.reflection.stop } : null,
+      day: dayItems.filter(item => item.userId === userId && item.start !== null && new Date(item.start) >= from && new Date(item.start) < to && (item.kind === "task" || new Date(item.start) <= now))
+        .map(({ userId: _, ...item }) => item),
     };
   },
   season: async (userId) => currentSeasons[userId] ?? null,
@@ -149,7 +163,7 @@ describe("ritual API", () => {
     const { run, rituals } = await response.json() as any;
     expect(run).toEqual({ id: "run-1", kind: "checkIn", period: "2026-03-09", status: "completed", ratings: [
       { goalId: "alice-fit", rating: "massive", context: "Ran 10k" }, { goalId: "alice-v2", rating: "not_relevant", context: null },
-    ], planning: null });
+    ], planning: null, reflection: null });
     expect(rituals.checkIn.status).toBe("completed");
     expect(startOf(rituals.checkIn.taskId)).toBe("2026-03-11T08:00:00.000Z");
     // Redoing the same day replaces the run instead of adding another.
@@ -359,5 +373,63 @@ describe("ritual API", () => {
       { kind: "checkIn", period: "2026-03-10", rating: "massive", context: null },
       { kind: "eveningReview", period: "2026-03-12", rating: "little", context: "Sick" },
     ]);
+  });
+});
+
+describe("Evening review redesign", () => {
+  const evening = async (user = "alice") => (await (await call("GET", `/rituals/evening-review${q}`, { user })).json()) as EveningReviewDto;
+  const reflection = { mood: 5, better: ["Start QC before opening messages"], stop: ["Checking my phone in bed"], kept: null, energy: [{ kind: "task", id: "run", title: "Morning run", rating: "energizing" }] };
+
+  it("needs a signed-in user", async () => {
+    expect((await call("GET", `/rituals/evening-review${q}`)).status).toBe(401);
+  });
+
+  it("returns today's goals, the day's finished tasks and past events, on the user's clock", async () => {
+    // 07:00 UTC is 08:00 in Zurich on Tuesday 10 March.
+    weekTasks = [{ userId: "alice", id: "run", projectId: null, status: "done", dueDate: new Date("2026-03-10T06:00:00Z"), dueDateEnd: new Date("2026-03-10T06:45:00Z"), completedAt: new Date("2026-03-10T06:50:00Z") }];
+    dayItems = [
+      { userId: "alice", kind: "task", id: "run", title: "Morning run", start: "2026-03-10T06:00:00.000Z", end: "2026-03-10T06:45:00.000Z", projectId: null },
+      { userId: "alice", kind: "event", id: "sync", title: "Team sync", start: "2026-03-10T06:30:00.000Z", end: "2026-03-10T07:00:00.000Z", projectId: null },
+      { userId: "alice", kind: "event", id: "later", title: "Dinner", start: "2026-03-10T18:00:00.000Z", end: "2026-03-10T19:00:00.000Z", projectId: null },
+      { userId: "alice", kind: "task", id: "yesterday", title: "Old", start: "2026-03-09T10:00:00.000Z", end: null, projectId: null },
+      { userId: "bob", kind: "task", id: "bob-book", title: "Read", start: "2026-03-10T06:00:00.000Z", end: null, projectId: null },
+    ];
+    const body = await evening();
+    expect(body.period).toBe("2026-03-10");
+    expect(body.status).toBeNull();
+    expect(body.day.map(item => item.id)).toEqual(["run", "sync"]);
+    expect(body.goals.find(goal => goal.goalId === "alice-fit")).toMatchObject({ completed: 1, scheduledMinutes: 45, keptMinutes: 45 });
+    expect(body.lastStop).toBeNull();
+  });
+
+  it("saves the reflection with the goal ratings and shows it back", async () => {
+    const response = await record({ kind: "eveningReview", period: "2026-03-10", status: "completed", ratings: [{ goalId: "alice-fit", rating: "solid" }], reflection });
+    expect(response.status).toBe(201);
+    expect(((await response.json()) as { run: RitualRunDto }).run.reflection).toEqual(reflection);
+    const body = await evening();
+    expect(body).toMatchObject({ status: "completed", reflection, ratings: [{ goalId: "alice-fit", rating: "solid", context: null }] });
+    expect((await read()).eveningReview.status).toBe("completed");
+  });
+
+  it("asks about the last earlier review's stop items the next evening", async () => {
+    await record({ kind: "eveningReview", period: "2026-03-08", status: "completed", ratings: [], reflection: { ...reflection, stop: ["Working after 21:00"] } });
+    expect((await evening()).lastStop).toEqual({ period: "2026-03-08", items: ["Working after 21:00"] });
+    expect((await evening("bob")).lastStop).toBeNull();
+    // Monday's review already asked about it; Monday named nothing new, so Tuesday asks nothing.
+    await record({ kind: "eveningReview", period: "2026-03-09", status: "completed", ratings: [], reflection: { ...reflection, stop: [] } });
+    expect((await evening()).lastStop).toBeNull();
+  });
+
+  it("refuses a reflection on another ritual, on a skip, or out of range", async () => {
+    const base = { kind: "eveningReview", period: "2026-03-10", status: "completed", ratings: [] };
+    for (const body of [
+      { ...base, kind: "weeklyReview", period: "2026-03-09", reflection },
+      { ...base, status: "skipped", reflection },
+      { ...base, reflection: { ...reflection, mood: 7 } },
+      { ...base, reflection: { ...reflection, better: ["x".repeat(201)] } },
+      { ...base, reflection: { ...reflection, energy: [reflection.energy[0], reflection.energy[0]] } },
+      { ...base, reflection: { ...reflection, extra: true } },
+    ]) expect((await record(body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+    expect((await record({ ...base, reflection: null })).status).toBe(201);
   });
 });

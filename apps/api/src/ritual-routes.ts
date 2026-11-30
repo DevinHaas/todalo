@@ -3,9 +3,9 @@ import { seasonProgress, todayIn } from "@todalo/server/season-days";
 import { zonedTaskDate } from "@todalo/server/dates";
 import {
   addDays, checkInDay, checkInPeriod, eveningReviewPeriod, ritualRunInput, ritualSettingsInput, weeklyReviewPeriod,
-  type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsInput, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto,
+  type EveningReviewDto, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsInput, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto,
 } from "@todalo/server/ritual-dto";
-import type { DailyRitual, SeasonReviewInputs, StoredRitualSettings, WeekInputs } from "@todalo/server/rituals";
+import type { DailyRitual, EveningInputs, SeasonReviewInputs, StoredRitualSettings, WeekInputs } from "@todalo/server/rituals";
 import { summariseWeek } from "@todalo/server/weekly-review";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
@@ -26,6 +26,8 @@ export interface RitualStore {
   /** Ticket 14: the current season's dates (null before the first) and the Season review's raw inputs. */
   season(userId: string): Promise<{ startDate: string; lengthDays: number } | null>;
   seasonReviewInputs(userId: string): Promise<SeasonReviewInputs>;
+  /** Evening review redesign: today's run, the day's finished items and the last "stop" (see getEveningInputs). */
+  eveningInputs(userId: string, range: { from: Date; to: Date; day: string; now: Date }): Promise<EveningInputs>;
   /** The clock (tests pin it). */
   now?: () => Date;
 }
@@ -101,6 +103,22 @@ export function createRitualRoutes(store: RitualStore) {
         period, nextWeek, status: review?.status ?? null, ratings: review?.ratings ?? [], planning: review?.planning ?? null,
         goals: summariseWeek({ ...inputs, from, to, zone }),
       } satisfies WeeklyReviewDto;
+    })
+    // Evening review redesign: everything the six steps need for today, on the user's clock.
+    .get("/rituals/evening-review", async ({ request, status }) => {
+      const userId = await store.verify(request.headers);
+      if (!userId) return status(401, UNAUTHENTICATED);
+      const zone = zoneOf(request), at = now();
+      const period = eveningReviewPeriod(todayIn(zone, at));
+      const from = zonedTaskDate(period, "00:00", zone)!, to = zonedTaskDate(addDays(period, 1), "00:00", zone)!;
+      const [week, evening] = await Promise.all([
+        store.weekInputs(userId, { from, to, firstDay: period, lastDay: period }),
+        store.eveningInputs(userId, { from, to, day: period, now: at }),
+      ]);
+      return {
+        period, status: evening.review?.status ?? null, ratings: evening.review?.ratings ?? [], reflection: evening.review?.reflection ?? null,
+        goals: summariseWeek({ ...week, from, to, zone }), day: evening.day, lastStop: evening.lastStop,
+      } satisfies EveningReviewDto;
     })
     // Ticket 14: each current-season goal's ratings across the season for the Season review's look-back.
     .get("/rituals/season-review", async ({ request, status }) => {

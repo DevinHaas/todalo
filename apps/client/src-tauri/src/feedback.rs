@@ -7,11 +7,15 @@ use tauri_plugin_haptics::{HapticsExt, NotificationFeedbackType};
 #[serde(rename_all = "camelCase")]
 pub enum FeedbackEvent {
     TaskCompleted,
+    /// A tactile slider crossed one of its steps (Evening review).
+    SliderStep,
 }
 
-fn pattern(event: FeedbackEvent) -> NotificationFeedbackType {
+fn pattern(event: FeedbackEvent) -> Option<NotificationFeedbackType> {
     match event {
-        FeedbackEvent::TaskCompleted => NotificationFeedbackType::Success,
+        FeedbackEvent::TaskCompleted => Some(NotificationFeedbackType::Success),
+        // A selection tick (UISelectionFeedbackGenerator), not a notification.
+        FeedbackEvent::SliderStep => None,
     }
 }
 
@@ -20,9 +24,12 @@ fn pattern(event: FeedbackEvent) -> NotificationFeedbackType {
 /// waits for Swift. The client ignores failures; they never fail a task write.
 #[tauri::command]
 pub async fn feedback(app: tauri::AppHandle, event: FeedbackEvent) -> Result<(), String> {
-    app.haptics()
-        .notification_feedback(pattern(event))
-        .map_err(|_| "FEEDBACK_FAILED".to_owned())
+    let haptics = app.haptics();
+    match pattern(event) {
+        Some(kind) => haptics.notification_feedback(kind),
+        None => haptics.selection_feedback(),
+    }
+    .map_err(|_| "FEEDBACK_FAILED".to_owned())
 }
 
 #[cfg(test)]
@@ -32,7 +39,9 @@ mod tests {
     #[test]
     fn accepts_only_semantic_events() {
         let event: FeedbackEvent = serde_json::from_str("\"taskCompleted\"").unwrap();
-        assert_eq!(pattern(event), NotificationFeedbackType::Success);
+        assert_eq!(pattern(event), Some(NotificationFeedbackType::Success));
+        let step: FeedbackEvent = serde_json::from_str("\"sliderStep\"").unwrap();
+        assert_eq!(pattern(step), None);
         assert!(serde_json::from_str::<FeedbackEvent>("\"error\"").is_err());
     }
 }

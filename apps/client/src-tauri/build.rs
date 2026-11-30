@@ -98,6 +98,7 @@ fn main() {
             "update_ritual_settings",
             "record_ritual_run",
             "weekly_review",
+            "evening_review",
             "season_review",
             "coach",
             "save_coach_provider",

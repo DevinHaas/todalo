@@ -11,7 +11,7 @@ import { navigateViewDate as legacyNavigate } from "../../web/lib/view-navigatio
 import type { TaskDto } from "./tasks";
 import {
   addDays, addMonths, blockFor, datedDetails, dayKey, planGroups, rescheduledDetails, dragRange, dropRange, dueDetails, durationOf, nextFreeSlot, goalOf, nextSlot, overlapColumns, scheduledDetails, unscheduledDetails, rangeAt, spanFor, taskItem, eachDay, extendWindow, labels, monthGrid, navigateViewDate, nextLayout, slotAt, tasksByDay,
-  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek,
+  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek, movedDetails,
 } from "./schedule";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
@@ -410,3 +410,27 @@ describe("Plan sidebar groups and the next free slot (goals tickets 14b, 14c)", 
     expect(dueDetails(task("Inbox", {}), "2026-02-23")).toMatchObject({ dueDate: "2026-02-22T23:00:00.000Z", dueDateEnd: null });
   });
 });
+
+describe("movedDetails (Evening review › Wrap up)", () => {
+  const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
+  const tue = () => new Date(2026, 11, 1);
+  it("keeps a timed task's time of day and length on the new day", () => {
+    const moved = movedDetails(task("t", { dueDate: local(2026, 11, 28, 9, 30), dueDateEnd: local(2026, 11, 28, 10, 15) }), tue());
+    expect([moved.dueDate, moved.dueDateEnd]).toEqual([local(2026, 12, 1, 9, 30), local(2026, 12, 1, 10, 15)]);
+  });
+  it("keeps an all-day task all-day", () => {
+    const moved = movedDetails(task("t", { dueDate: local(2026, 11, 28) }), tue());
+    expect([moved.dueDate, moved.dueDateEnd]).toEqual([local(2026, 12, 1), null]);
+  });
+  it("takes the picker's start and end time", () => {
+    const moved = movedDetails(task("t", { dueDate: local(2026, 11, 28) }), tue(), { start: "16:00", end: "17:30" });
+    expect([moved.dueDate, moved.dueDateEnd]).toEqual([local(2026, 12, 1, 16), local(2026, 12, 1, 17, 30)]);
+    const cleared = movedDetails(task("t", { dueDate: local(2026, 11, 28, 9), dueDateEnd: local(2026, 11, 28, 10) }), tue(), { start: "" });
+    expect([cleared.dueDate, cleared.dueDateEnd]).toEqual([local(2026, 12, 1), null]);
+  });
+  it("clears the date for No Date", () => {
+    const moved = movedDetails(task("t", { dueDate: local(2026, 11, 28, 9), dueDateEnd: local(2026, 11, 28, 10) }), undefined);
+    expect([moved.dueDate, moved.dueDateEnd]).toEqual([null, null]);
+  });
+});
+

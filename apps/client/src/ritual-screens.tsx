@@ -23,6 +23,7 @@ import { openPlanning } from "./planning-screens";
 import { patternMutations } from "./patterns";
 import { reportCoachError } from "./coach-errors";
 import { CardsSkeleton } from "./skeletons";
+import { EveningReview } from "./evening-review";
 
 // Goals ticket 11: ritual settings, the sidebar entry and the step runner in the right sidebar.
 
@@ -117,7 +118,7 @@ export function VoiceContext({ onText }: { onText: (text: string) => void }) {
 }
 
 const readyTitles = { checkIn: "Your Check-in is ready", eveningReview: "Your Evening review is ready", weeklyReview: "Your Weekly review is ready" } as const;
-const readyBodies = { checkIn: "Plan today: pick what to schedule.", eveningReview: "Rate today's progress on your goals.", weeklyReview: "Look back on the week and plan the next." } as const;
+const readyBodies = { checkIn: "Plan today: pick what to schedule.", eveningReview: "Three quiet minutes to close the day with Sprout.", weeklyReview: "Look back on the week and plan the next." } as const;
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /**
@@ -213,13 +214,12 @@ export function RitualHost({ userId }: { userId: string }) {
   const close = () => setOpen(null);
   // Ticket 14c: the Check-in runs in Today's Plan sidebar, beside the calendar.
   if (open === "checkIn") return <CheckInRitual userId={userId} state={query.data} onShowToday={() => { navigate("/today"); setPlan({ path: "/today" }); }} onClose={close} />;
+  // The Evening review redesign (2026-11-30): a full-window wind-down with Sprout (evening-review.tsx).
   if (open === "eveningReview") {
     const { period, status } = query.data.eveningReview;
-    const done = (run: Omit<RitualRun, "kind" | "period">) => { record.mutate({ kind: "eveningReview", period, ...run }); close(); };
-    return <RitualPanel key={period} copy={eveningReviewCopy(period)} goals={goals} status={status} pending={record.isPending} voice={voice}
-      final={(ratings, back) => <div className="flex items-center justify-between gap-2">{back || <span />}
-        <Button type="button" size="sm" disabled={record.isPending} onClick={() => done({ status: "completed", ratings })} data-ritual-action="done">Finish</Button></div>}
-      onFinish={() => undefined} onSkip={() => done({ status: "skipped", ratings: [] })} onClose={close} />;
+    return <EveningReview key={period} userId={userId} period={period} status={status} goals={goals} pending={record.isPending}
+      onFinish={(ratings, reflection) => record.mutate({ kind: "eveningReview", period, status: "completed", ratings, reflection })}
+      onSkip={() => { record.mutate({ kind: "eveningReview", period, status: "skipped", ratings: [] }); close(); }} onClose={close} />;
   }
   if (open === "seasonReview") {
     const current = shown?.season;
