@@ -11,6 +11,8 @@ import { createAuthRoutes } from "./auth-routes";
 import { membership } from "@todalo/server/members";
 import { createTaskRoutes } from "./task-routes";
 import { taskOperations } from "./task-operations";
+import { createMcpRoutes } from "./mcp-routes";
+import * as agentTokens from "@todalo/server/agent-tokens";
 import { createBulkRoutes } from "./bulk-routes";
 import { createProjectRoutes } from "./project-routes";
 import { createGoalRoutes } from "./goal-routes";
@@ -358,6 +360,21 @@ const app = createApi(dependencies)
   apply: todoistImport.applyImportPlan,
   promptDue: todoistImport.importPromptDue,
   promptSeen: todoistImport.markImportPromptSeen,
+})).use(createMcpRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  resolveToken: agentTokens.resolveAgentToken,
+  listTokens: agentTokens.listAgentTokens,
+  createToken: agentTokens.createAgentToken,
+  revokeToken: agentTokens.revokeAgentToken,
+  tasks: (userId, projectId) => getTasksForUser(userId, projectId),
+  task: getOwnedTask,
+  destinations: organization.getOrganizationDestinations,
+  labels: async (userId) => (await metadata.getMetadataForUser(userId)).labels,
+  // /api/mcp is outside /api/v1, so the after-response hook above doesn't see it.
+  written: (userId, task) => live.publish(userId, { topic: "sync", tasks: [task] }),
+  endpoint: process.env.MCP_PUBLIC_URL || undefined,
+  ...taskOperations,
 })).get("/*", ({ request }) => serveClient(request)).listen({
   port: Number(process.env.RAMBLE_PORT ?? 3001),
   hostname: process.env.RAMBLE_HOST ?? "0.0.0.0",

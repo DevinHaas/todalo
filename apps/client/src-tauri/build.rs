@@ -171,6 +171,9 @@ fn main() {
             "task_link",
             "search_tasks",
             "quick_find",
+            "agent_tokens",
+            "create_agent_token",
+            "revoke_agent_token",
         ]));
     tauri_build::try_build(attributes).expect("Cannot configure native command permissions");
 }

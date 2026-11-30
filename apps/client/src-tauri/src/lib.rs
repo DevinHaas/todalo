@@ -1,3 +1,4 @@
+mod agents;
 mod attachments;
 mod auth;
 mod bulk;
@@ -279,7 +280,10 @@ pub fn run() {
             links::next_link,
             links::task_link,
             search::search_tasks,
-            search::quick_find
+            search::quick_find,
+            agents::agent_tokens,
+            agents::create_agent_token,
+            agents::revoke_agent_token
         ])
         .run(tauri::generate_context!())
         .expect("Cannot launch todalo");

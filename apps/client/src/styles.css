@@ -685,6 +685,24 @@ input:focus-visible, textarea:focus-visible, .dropdown-trigger:focus-visible, .c
 .import-card { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--border); border-radius: calc(.5rem * var(--design-corners, 1)); justify-items: start; }
 .import-card fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .375rem; width: 100%; }
 .import-card legend { margin-bottom: .375rem; }
+/* Settings → Integrations → AI agents (MCP tokens and per-agent setup). */
+.agent-settings { display: grid; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.agent-settings .import-card { justify-items: stretch; }
+.agent-create-row, .agent-code-row { display: flex; gap: .5rem; align-items: flex-start; min-width: 0; }
+.agent-create-row > :first-child { flex: 1; min-width: 0; }
+.agent-fresh { display: grid; gap: .5rem; padding: .75rem; border-radius: calc(.375rem * var(--design-corners, 1)); background: var(--muted); }
+.agent-token, .agent-snippet { flex: 1; min-width: 0; margin: 0; padding: .5rem .625rem; border: 1px solid var(--border); border-radius: calc(.375rem * var(--design-corners, 1)); background: var(--background); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; line-height: 1.25rem; }
+.agent-token { overflow-wrap: anywhere; user-select: all; }
+.agent-snippet { overflow-x: auto; white-space: pre; }
+.agent-copy { flex: none; gap: .375rem; }
+.agent-copy svg { width: .875rem; height: .875rem; }
+.agent-tabs { display: flex; flex-wrap: wrap; gap: .375rem; }
+.agent-tabs .chip { min-height: 2rem; font-size: .8125rem; }
+.agent-tabs .chip[aria-checked="true"] { border-color: var(--foreground); background: var(--muted); font-weight: 500; }
+.agent-tokens { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: calc(.5rem * var(--design-corners, 1)); }
+.agent-token-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; }
+.agent-token-row + .agent-token-row { border-top: 1px solid var(--border); }
+@media (max-width: 640px) { .agent-create-row, .agent-code-row { flex-direction: column; align-items: stretch; } }
 .import-option { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; }
 .import-actions { display: flex; align-items: center; gap: 1rem; }
 .import-prompt { max-width: 26rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: calc(.75rem * var(--design-corners, 1)); background: var(--background, Canvas); color: inherit; }

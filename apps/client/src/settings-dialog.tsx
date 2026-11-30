@@ -12,6 +12,7 @@ import { SettingSwitch } from "./settings-views";
 import { CalendarSettingsScreen } from "./calendar-screens";
 import { ShortcutSettingsScreen } from "./keyboard-screens";
 import { ImportSettingsScreen } from "./import-screen";
+import { AgentSettingsScreen } from "./agent-screen";
 import { RitualSettingsScreen } from "./ritual-screens";
 import { CoachSettingsScreen } from "./coach-screens";
 import { BadgeCard, badgeSceneDefaults } from "@todalo/badge";
@@ -161,7 +162,7 @@ function sectionBody(id: SettingsSection, account: Account): ReactNode {
     case "rituals": return <RitualSettingsScreen userId={userId} />;
     case "coach": return <CoachSettingsScreen userId={userId} />;
     case "calendars": return <CalendarSettingsScreen userId={userId} />;
-    case "integrations": return <ImportSettingsScreen userId={userId} />;
+    case "integrations": return <><ImportSettingsScreen userId={userId} /><AgentSettingsScreen userId={userId} /></>;
   }
 }
 

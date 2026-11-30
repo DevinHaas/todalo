@@ -757,3 +757,14 @@ export const syncChanges = pgTable("sync_changes", {
   entityId: text("entity_id").notNull(),
   xid: bigint("xid", { mode: "number" }).notNull(),
 }, table => [primaryKey({ columns: [table.entity, table.entityId] }), index("sync_changes_user_xid_idx").on(table.userId, table.xid)]);
+
+// MCP personal access tokens for AI agents; only the SHA-256 hash is stored.
+export const agentTokens = pgTable("agent_tokens", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  hint: text("hint").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  lastUsedAt: timestamp("last_used_at"),
+}, table => [index("agent_tokens_user_idx").on(table.userId)]);
