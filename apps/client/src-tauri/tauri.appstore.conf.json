@@ -1,7 +1,7 @@
 {
   "bundle": {
     "macOS": {
-      "bundleVersion": "12",
+      "bundleVersion": "13",
       "signingIdentity": "3rd Party Mac Developer Application: Devin Hasler (BS65XAQ9NH)",
       "entitlements": "./Entitlements.plist",
       "files": {

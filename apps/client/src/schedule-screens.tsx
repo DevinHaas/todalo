@@ -109,7 +109,8 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const cache = useQueryClient();
   const ritualItems = useRitualTaskIds(userId);
   const ritual = useSyncExternalStore(planRitual.subscribe, planRitual.get);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // On a phone the Plan covers the whole screen, so it starts closed there.
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   const [projectId, setProjectId] = useState<string | null | undefined>(undefined);
   const [adding, setAdding] = useState(false);
   useEffect(() => {
