@@ -6,10 +6,11 @@
 // which are ordinary task writes. Skipping is always allowed.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, BatteryLow, Calendar, Check, Mic, Sparkles, Square, X, Zap } from "lucide-react";
+import { ArrowLeft, BatteryLow, Calendar, Check, Mic, Square, X, Zap } from "lucide-react";
 import { projectReads, reads, ritualReads } from "./runtime";
 import { goalGuess, moods, type DayItem, type EveningReviewDto, type ProgressRating, type RatingDto, type Reflection, type RunStatus } from "./rituals";
 import { BIG, SproutDrop } from "./sprout";
+import { Sprout as SproutMark } from "./sprout-face";
 import { hapticsSupported, nativeFeedback } from "./feedback";
 import { sounds } from "./sounds";
 import { createRambleRecorder, type RambleView } from "./ramble";
@@ -246,7 +247,7 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
       <button key={hint} type="button" className="er-chip" onClick={() => addNote(hint)}>+ {hint}</button>)}</div>
   </>;
   else if (step === "goals") body = <>
-    {heading("How did your goals move?", <><Sparkles className="er-spark" /> Sprout guessed from today's goal tasks. Slide to change.</>)}
+    {heading("How did your goals move?", <><SproutMark size={12} still className="er-spark" /> Sprout guessed from today's goal tasks. Slide to change.</>)}
     <div className="er-list">{goals.map(goal => {
       const summary = data.goals.find(item => item.goalId === goal.goalId);
       const value = PROGRESS.indexOf(ratingOf(goal.goalId));
@@ -254,7 +255,7 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
       return <div key={goal.goalId} className="er-row er-goal">
         <div className="er-goal-head"><span className="er-dot" style={{ background: goalColorValue(goal.color) }} />
           <div className="er-text">{goal.title}<small>{summary ? `${summary.completed} task${summary.completed === 1 ? "" : "s"} done${summary.keptMinutes ? ` · ${duration(summary.keptMinutes)}` : ""}` : "Nothing linked today"}</small></div>
-          <span className="er-rating">{guessed && <span className="er-guess"><Sparkles className="er-spark" /> guess · </span>}<b>{PROGRESS_LABELS[value]}</b></span></div>
+          <span className="er-rating">{guessed && <span className="er-guess"><SproutMark size={12} still className="er-spark" /> guess · </span>}<b>{PROGRESS_LABELS[value]}</b></span></div>
         <TactileSlider small guess={guessed} names={PROGRESS_LABELS} value={value} label={`Progress on ${goal.title}`}
           onCommit={at => setRatings(current => ({ ...current, [goal.goalId]: PROGRESS[at] ?? "not_relevant" }))} />
       </div>;

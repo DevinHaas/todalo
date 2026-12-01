@@ -7,7 +7,7 @@
 // this dialog: closing it before the draft keeps nothing.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import { coach, coachReads, goalReads, seasonReads } from "./runtime";
 import { coachKeys, draftMutations, type DraftsDto, type PlanningDto, type PlanningInput, type PlanningQuestionDto, type PlanningSource } from "./coach";
 import { DraftPanel } from "./draft-views";

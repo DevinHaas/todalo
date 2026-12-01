@@ -8,7 +8,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Trash2, X } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import { coach, coachReads, reads } from "./runtime";
 import { coachKeys, type DraftItemDto } from "./coach";
 import { draftTime, opIcons, opLabels } from "./draft-views";

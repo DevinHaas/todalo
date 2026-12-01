@@ -32,7 +32,7 @@ import { modalOpen } from "./keyboard";
 import { reportCoachError } from "./coach-errors";
 import { playCue } from "./sounds";
 import { CoachSproutSlot, LiquidCoach } from "./liquid-coach";
-import { Sprout, type SproutMood } from "./sprout";
+import { Sprout, type SproutMood } from "./sprout-face";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,

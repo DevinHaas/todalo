@@ -8,7 +8,7 @@
 // comes in as `suggest`.
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import { nextGoalColor, type GoalColor, type GoalDto, type GoalIcon as GoalIconName } from "./goals";
 import { FormError, GoalIcon } from "./goal-views";
 import { primaryGuideline, tooManyPrimary, type SeasonTier } from "./seasons";

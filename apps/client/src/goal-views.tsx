@@ -5,7 +5,7 @@ import {
   CalendarClock, Lightbulb, MessageCircle,
   Moon, Mountain, Music, Palette, Pencil, PenTool, PiggyBank, Plane, Plus, Rocket, Star, Sun, Target, Trophy, Unlink, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import { criteriaProgress, goalColorKeys, goalColorValue, goalIcons, type GoalColor, type GoalIcon as GoalIconName, type GoalDetailDto, type GoalDto, type GoalLinkKind, type GoalPatch, type MilestoneDto } from "./goals";
 import { bandLabels, type GoalBand, type GoalStatusDto, type SeasonTier } from "./seasons";
 import type { ReorderPosition } from "./bulk";

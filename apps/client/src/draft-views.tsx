@@ -8,7 +8,7 @@
 // Ticket 31: and new horizons ("To Later"); ticket 32: a tidy-up's Keep ("Stays as it is").
 import { useContext } from "react";
 import { ArrowRight, ArrowUpDown, Check, CircleCheck, CornerDownRight, Minus, Paperclip, Pin, Plus, Trash2, X } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import { Button, Hint, List, Spinner } from "./ui";
 import { draftCounts, type DraftDto, type DraftItemDto } from "./coach";
 import { dayKey, labels } from "./schedule";

@@ -7,7 +7,7 @@ import { ArrowUp, Check, ChevronDown, Paperclip, X } from "lucide-react";
 import "@fontsource-variable/geist";
 import "./ui/styles.css";
 import { CoachSproutSlot, LiquidCoach, useLiquidActive } from "./liquid-coach";
-import type { SproutMood } from "./sprout";
+import type { SproutMood } from "./sprout-face";
 import { LiquidPanel, useLiquidParams } from "./liquid-panel";
 import { Button, SegmentedControl, Switch, Textarea, cn } from "./ui";
 

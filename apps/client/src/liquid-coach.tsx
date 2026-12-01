@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { X } from "lucide-react";
 import { LiquidSim, cssColor, liquidDefaults, liquidRenderer, type Box, type LiquidColors, type LiquidParams } from "./liquid";
 import { cn } from "./ui";
-import { Sprout, onBrand, type SproutMood } from "./sprout";
+import { Sprout, onBrand, type SproutMood } from "./sprout-face";
 
 /** True while the liquid draws the bar's surface: the bar drops its own background, border and shadow. */
 const LiquidActive = createContext(false);

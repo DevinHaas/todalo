@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 import { ChevronDown, Hash, Heart, ListFilter, Pencil, Plus, Tag, Trash2 } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Hint, Input, InputGroup, InputGroupAddon,

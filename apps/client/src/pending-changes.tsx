@@ -8,7 +8,7 @@
 // struck through; a move names its new project or section.
 import { createContext, useContext, type CSSProperties } from "react";
 import { CornerDownRight, Paperclip } from "lucide-react";
-import { Sprout } from "./sprout";
+import { Sprout } from "./sprout-face";
 import type { DraftDto, DraftItemDto } from "./coach";
 import { draftTime } from "./draft-views";
 import { dayKey } from "./schedule";
