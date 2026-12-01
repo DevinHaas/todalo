@@ -12,12 +12,13 @@ import { EventRow } from "./calendar-views";
 import type { DraftItemDto } from "./coach";
 import { dayKey } from "./schedule";
 import { goalColorValue } from "./goals";
+import { cn } from "./ui";
 import { copyText, taskPath } from "./links";
 import { Dropdown, type Option } from "./popover";
 import { ComposerChoices } from "./composer";
 import { MilestoneTasks, TaskGoals, subtasksOf, treeIndex, useTaskTree, type TaskGoal } from "./task-tree";
 import { GoalIcon } from "./goal-views";
-import { PendingAttachments, PendingChip, PendingNewTasks, PendingSubtaskRows, ownLook, pendingRowClass, usePendingChanges } from "./pending-changes";
+import { CoachMark, PendingAttachments, PendingChip, PendingNewTasks, PendingSubtaskRows, changesDate, pendingRowClass, usePendingChanges } from "./pending-changes";
 import { CalendarSkeleton, TaskDetailSkeleton, TaskListSkeleton } from "./skeletons";
 
 // Pure screen views: no runtime/transport imports, so they render in tests.
@@ -151,8 +152,9 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
   // Goals ticket 31: a Later task stays listed, muted, with a "Later" chip.
   const later = task.horizon === "later" && task.status !== "done";
   return <div className={`${task.parentId ? "task-row child" : "task-row"} group/task ${pendingRowClass(change)}${later && !change ? " opacity-60" : ""}`} data-horizon={task.horizon ?? undefined} data-task-id={task.id} data-parent-id={task.parentId ?? undefined} hidden={hidden}
-    data-depth={depth || undefined} data-pending={change?.op} style={{ ...(depth ? { "--depth": depth } : {}), ...(change && !ownLook(change) && goal ? { outlineColor: goalColorValue(goal.color) } : {}) } as CSSProperties}
+    data-depth={depth || undefined} data-pending={change?.op} style={{ ...(depth ? { "--depth": depth } : {}) } as CSSProperties}
     data-done={task.status === "done" || undefined} data-selected={selected || undefined} data-region="task-row">
+    {change && <CoachMark />}
     {onSelect && <input type="checkbox" className="select-box" aria-label={`Select ${task.title}`} checked={Boolean(selected)} onChange={onSelect} />}
     {actions
       ? <button type="button" role="checkbox" aria-checked={task.status === "done"} aria-label={`Complete ${task.title}`} className="checkbox" data-priority={task.priority} style={ring} onClick={() => actions.complete(task)} />
@@ -161,7 +163,8 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
       <Link to={taskPath(task.id)} className="task-title" onClick={onOpen}>{task.title}{milestone && <MilestoneMark />}</Link>
       {edit && <button type="button" hidden data-edit onClick={() => edit(task.id)}>Edit {task.title}</button>}
       <div className="row-meta">
-        {date && <span className={isOverdue(task, now) ? "pill due overdue" : isDueToday(task, now) ? "pill due today" : "pill due"}><CalendarDays />{date}</span>}
+        {/* A pending new date: the current one struck through, the chip after it "→ the new one". */}
+        {date && <span className={cn(isOverdue(task, now) ? "pill due overdue" : isDueToday(task, now) ? "pill due today" : "pill due", changesDate(change) && "text-muted-foreground! line-through")} data-pending-was={changesDate(change) || undefined}><CalendarDays />{date}</span>}
         {change && <PendingChip change={change} />}
         <PendingAttachments items={under} />
         {task.recurrence && <span className="pill" aria-label={repeatLabel(task.recurrence)}><Repeat /></span>}

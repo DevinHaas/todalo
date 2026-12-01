@@ -24,7 +24,7 @@ export interface DraftStore {
   save(userId: string, draft: NewDraft): Promise<DraftRecord>;
   tasks(userId: string, ids: string[]): Promise<DraftTask[]>;
   /** Applies accepted items and records decisions atomically, then pushes the calendar. */
-  resolve(userId: string, draft: DraftRecord, decision: { accepted: AcceptedWrite[]; declined: string[] }): Promise<void>;
+  resolve(userId: string, draft: DraftRecord, decision: { accepted: AcceptedWrite[]; declined: string[] }): Promise<Record<string, string> | void>;
   /** Ticket 28: the overflow answered; closes the draft when nothing else is pending. */
   settleOverflow(userId: string, draft: DraftRecord): Promise<void>;
   /** Ticket 21: the goal's Coach recommendation unless dismissed, or null. */
@@ -33,6 +33,8 @@ export interface DraftStore {
   patterns?(userId: string): Promise<PatternRecord[]>;
   /** Ticket 26: the user's Energy ratings, sent with every draft. */
   energy?(userId: string): Promise<EnergyFact[]>;
+  /** The plan's project limit (members.ts projectAllowed), checked before a draft's new project is created. */
+  projectAllowed?(userId: string): Promise<boolean>;
   now?: () => Date;
 }
 
@@ -43,6 +45,7 @@ const NO_PROVIDER = { code: "NO_PROVIDER", message: "Connect an AI provider firs
 const NOT_FOUND = { code: "DRAFT_NOT_FOUND", message: "This draft is no longer open." } as const;
 const NO_RECOMMENDATION = { code: "NOT_FOUND", message: "This recommendation is no longer there." } as const;
 const CHANGED = { code: "TASK_CHANGED", message: "A task in this draft changed since the Coach drafted it. Draft again." } as const;
+const PLAN_LIMIT = { code: "PLAN_LIMIT", message: "Free includes 5 projects. Upgrade to Pro for unlimited projects." } as const;
 
 /**
  * Goals ticket 19: the Coach drafts today's plan (after or during the
@@ -82,16 +85,18 @@ export function createDraftRoutes(store: DraftStore) {
         if (accepted === "changed") return status(412, CHANGED);
         message = `${stale.length === 1 ? "1 change was" : `${stale.length} changes were`} left out: ${stale.length === 1 ? "its task" : "their tasks"} changed since the Coach drafted.`;
       }
+      // ponytail: one check for the draft's new projects together; a second one could pass the limit by one, like two quick creates.
+      if (accepted.some(write => write.op === "project") && store.projectAllowed && !await store.projectAllowed(userId)) return status(403, PLAN_LIMIT);
       decision = { accepted, declined: stale };
     } else {
       const declined = planDecline(draft, itemIds);
       if (declined === "missing") return status(404, NOT_FOUND);
       decision = { accepted: [], declined };
     }
-    await store.resolve(userId, draft, decision);
+    const created = await store.resolve(userId, draft, decision);
     if (accept) await declineStale(userId, draft.id, decision.accepted);
     const [after] = await store.drafts(userId, id);
-    return { draft: after ? toDraftDto(after) : null, ...(message && { message }) } satisfies DraftDayDto;
+    return { draft: after ? toDraftDto(after) : null, ...(message && { message }), ...(created && Object.keys(created).length > 0 && { projects: created }) } satisfies DraftDayDto;
   }
 
   /**

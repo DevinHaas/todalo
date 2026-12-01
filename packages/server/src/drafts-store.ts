@@ -198,6 +198,8 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
   // The accept is the user's confirmation, also of a milestone's open done criteria.
   if (completed.length) await completeTasks(userId, completed.map(id => ({ id })), undefined, true);
   if (deleted.length) await deleteTasks(userId, deleted);
+  // The new projects by their item, so the Coach bar can open the one it showed while pending.
+  return Object.fromEntries(madeProjects);
 }
 
 /** Ticket 28: the overflow answered (scheduled or dropped); the draft closes when nothing else is pending. */

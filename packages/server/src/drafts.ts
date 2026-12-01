@@ -84,6 +84,8 @@ export interface DraftDayDto {
   draft: DraftDto | null; message?: string; /** Ticket 17d: why the model call failed. */ error?: CoachErrorDto;
   /** Ticket 28: accepting the overflow: the day draft it became. */
   next?: DraftDto;
+  /** Accepting: the projects it created, by their "project" item's ID. */
+  projects?: Record<string, string>;
 }
 
 export interface DraftItemRecord {

@@ -22,6 +22,7 @@ import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, 
 import { Calendar, Popover } from "./popover";
 import { startTaskSelection } from "./bulk-views";
 import { useRowBudget } from "./views";
+import { CoachMark } from "./pending-changes";
 
 type Display = DisplaySettings & { set(change: Partial<DisplaySettings>): void };
 const DisplayContext = createContext<Display>({ ...defaultDisplay, set() {} });
@@ -434,10 +435,11 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
               draft={draftOf.get(item.task.id)} onOpen={() => open(item)} onDrag={(mode, event) => itemDown(item, mode, event)} />)}
             {placed.map((block, index) => <div key={block.itemId} data-draft-block={block.op} data-draft-item={block.itemId} role="img"
               aria-label={`Draft: ${block.op === "add" ? "add" : "move"} ${block.title}, ${labels.time(block.start)}–${labels.time(block.end)}`}
-              className="timed-block pointer-events-none z-[1] border border-dashed border-primary"
-              // Ticket 29: dashed all round in the goal's colour.
+              className="timed-block pointer-events-none z-[1] border border-dotted border-brand/65"
+              // Ticket 29: the pending frame (pending-changes.tsx), dotted all round in the goal's colour, the Coach in its corner.
               style={{ ...spanFor(block.start, block.end), ...tone(block.color), ...(block.color && { borderLeft: undefined, borderColor: block.color }), ...sideBySide(layout[events.length + tasks.length + index]!) }}>
-              <span className="timed-title">{block.title}</span><span className="timed-range">{labels.time(block.start)}–{labels.time(block.end)}</span>
+              <CoachMark />
+              <span className="timed-title pr-4">{block.title}</span><span className="timed-range">{labels.time(block.start)}–{labels.time(block.end)}</span>
             </div>)}
             {shown && sameDay(shown.start, day) && <div aria-hidden="true" data-ghost="" className="timed-block pointer-events-none z-[2] border border-dashed border-primary shadow-popover"
               style={{ ...spanFor(shown.start, shown.end), ...tone(shown.color) }}>
@@ -474,9 +476,9 @@ function BlockView({ item, style, draggable, lifted, draft, onOpen, onDrag }: { 
   // Tailwind's button reset outranks the legacy .timed-block layout and fill, so they are restated here.
   return <button type="button" className={cn("timed-block z-[1] flex flex-col justify-start bg-muted text-left", draggable && "touch-none", (lifted || draft === "move") && "opacity-40",
     // Ticket 29: a removed block is grey, dashed, hatched and struck through.
-    draft === "remove" && "border border-dashed border-border-strong bg-hatched opacity-60 [&_.timed-title]:line-through",
+    draft === "remove" && "border border-dotted border-border-strong bg-hatched opacity-60 [&_.timed-title]:line-through",
     // Ticket 30: one to delete is red, dashed and struck through; one to complete looks done (styles.css).
-    draft === "delete" && "border border-dashed border-destructive opacity-70 [&_.timed-title]:text-destructive [&_.timed-title]:line-through")}
+    draft === "delete" && "border border-dotted border-destructive opacity-70 [&_.timed-title]:text-destructive [&_.timed-title]:line-through")}
     data-block="task" data-task-id={item.task.id} data-done={item.done || undefined} data-draft={draft} style={{ ...spanFor(item.start, item.end), ...(draft !== "remove" && draft !== "delete" && tone(item.color)), ...style }}
     onClick={(event) => { event.stopPropagation(); onOpen(); }} onPointerDown={draggable ? (event) => onDrag("move", event) : undefined}>
     <span className="timed-title">{item.title}</span><span className="timed-range">{labels.time(item.start)}–{labels.time(item.end)}</span>

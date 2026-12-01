@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from "react";
-import { NavLink, useNavigate, useParams } from "react-router";
+import { Link, NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, Plus } from "lucide-react";
+import { FolderPlus, Hash, Plus } from "lucide-react";
 import type { Account } from "./session";
 import { projectReads, projects } from "./runtime";
 import { projectMutations, type NewProject, type ProjectChange, type ProjectDisplay } from "./projects";
@@ -19,7 +19,10 @@ import { datedDetails, deadlineDetails, dueDetails } from "./schedule";
 import { copyProjectLink } from "./links";
 import { inlineError, toasts } from "./toasts";
 import { defaultProjectDisplay } from "../../../packages/server/src/project-dto";
-import { SidebarSectionHeader, cn, sidebarItemClassName } from "./ui";
+import { Hint, PageHeader, SidebarSectionHeader, cn, sidebarItemClassName } from "./ui";
+import { PendingProjectTasks, usePendingChanges } from "./pending-changes";
+import { PENDING_PROJECT, pendingProjectPath } from "./draft-places";
+import { Sprout } from "./sprout-face";
 import { SidebarSkeleton } from "./skeletons";
 
 function useProjectMutations(userId: string) {
@@ -55,17 +58,40 @@ export function ProjectsSidebar({ userId }: { userId: string }) {
   const prefetch = (id: string) => () => void cache.prefetchQuery(projectReads.detail(userId, id));
   if (query.isPending) return <SidebarSkeleton rows={4} label="Loading projects" />;
   const active = (query.data ?? []).filter(project => !project.archived);
+  // The Coach's proposed new projects, dashed, until accepted.
+  const proposed = usePendingChanges().projects;
   // Always shown (the old Projects link in the views is gone): the heading opens the projects page.
   return <section className="ui flex flex-col" aria-label="My Projects">
     <SidebarSectionHeader title={<NavLink to="/projects" end className="no-underline hover:text-foreground">My Projects</NavLink>} />
     {active.map(project => <NavLink key={project.id} to={`/projects/${encodeURIComponent(project.id)}`} className={cn(sidebarItemClassName, "flex-none!")} onPointerEnter={prefetch(project.id)} onFocus={prefetch(project.id)}>
       <Hash style={{ color: project.color ?? "var(--color-priority-4)" }} /><span className="flex-1 truncate">{project.name}</span>
     </NavLink>)}
-    {!active.length && <NavLink to="/projects" end className={cn(sidebarItemClassName, "flex-none! text-muted-foreground")}><Plus /><span className="truncate">Add a project</span></NavLink>}
+    {proposed.map(item => <NavLink key={item.id} to={pendingProjectPath(item.id)} className={cn(sidebarItemClassName, "flex-none! text-muted-foreground outline-1 outline-dashed -outline-offset-1 outline-brand")} data-pending-project={item.id}>
+      <FolderPlus className="text-brand" /><span className="flex-1 truncate"><span className="sr-only">Coach draft, new project: </span>{item.title}</span>
+    </NavLink>)}
+    {!active.length && !proposed.length && <NavLink to="/projects" end className={cn(sidebarItemClassName, "flex-none! text-muted-foreground")}><Plus /><span className="truncate">Add a project</span></NavLink>}
   </section>;
 }
 
 export function ProjectScreen({ account }: { account: Account }) {
+  const { id = "" } = useParams();
+  return id.startsWith(PENDING_PROJECT) ? <PendingProjectScreen itemId={id.slice(PENDING_PROJECT.length)} /> : <SavedProjectScreen account={account} />;
+}
+
+/** A new project the Coach proposes: its name and the tasks that would go in, dashed, until ✓ creates it (the Coach bar then opens the real one). */
+function PendingProjectScreen({ itemId }: { itemId: string }) {
+  const item = usePendingChanges().projects.find(row => row.id === itemId);
+  if (!item) return <div><h1 className="page-title">Project not found</h1><p className="state">The Coach's proposal is no longer open.</p><Link className="text-action" to="/projects">Back to My Projects</Link></div>;
+  return <div data-pending-project-page={item.id}>
+    <div className="ui">
+      <PageHeader title={<span className="rounded-md px-1.5 text-muted-foreground outline-1 outline-dashed outline-brand"><span className="sr-only">Coach draft, new project: </span>{item.title}</span>} icon={<Sprout size={24} still />} className="mb-1" />
+      <Hint className="mb-3 text-xs">{item.reason || "A new project from the Coach."} Nothing is created until you accept it in the Coach bar.</Hint>
+    </div>
+    <PendingProjectTasks project={item.id} />
+  </div>;
+}
+
+function SavedProjectScreen({ account }: { account: Account }) {
   const userId = account.user.id;
   const { id = "" } = useParams();
   const navigate = useNavigate();

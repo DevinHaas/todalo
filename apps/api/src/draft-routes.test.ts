@@ -24,6 +24,8 @@ let sharing: Set<string>;
 let attachments: string[];
 /** Ticket 26: each user's Energy ratings. */
 let energy: Map<string, EnergyFact[]>;
+/** Users at the Free plan's project limit. */
+let full: Set<string>;
 
 const task = (userId: string, id: string, extra: Partial<DraftTask> = {}) =>
   tasks.set(id, { userId, id, title: id, status: "todo", projectId: null, parentId: null, dueDate: null, dueDateEnd: null, updatedAt: v1, goalIds: [], ...extra });
@@ -42,6 +44,7 @@ beforeEach(() => {
   sharing = new Set();
   attachments = [];
   energy = new Map();
+  full = new Set();
   task("alice", "run", { dueDate: new Date("2026-02-05T23:00:00Z"), goalIds: ["fit"] } as Partial<DraftTask>); // overdue
   task("alice", "meeting", { dueDate: new Date("2026-02-09T09:00:00Z"), dueDateEnd: new Date("2026-02-09T10:00:00Z") }); // 10:00-11:00
   task("alice", "admin", { dueDate: new Date("2026-02-09T14:00:00Z") }); // 15:00-15:30
@@ -123,6 +126,7 @@ const app = createDraftRoutes({
   },
   recommendation: async (userId, goalId) => advice.get(`${userId}:${goalId}`) ?? null,
   energy: async (userId) => energy.get(userId) ?? [],
+  projectAllowed: async (userId) => !full.has(userId),
   now: () => clock,
 });
 
@@ -588,6 +592,33 @@ describe("complete, delete and move (ticket 30)", () => {
     // Declining touches no other draft.
     await call("POST", "/coach/drafts/c2/decline", { user: "alice", body: { itemIds: ["c2-done"] } });
     expect(day.items[1]!.state).toBe("pending");
+  });
+});
+
+describe("a new project from the chat", () => {
+  const chatDraft = () => {
+    const draft = { id: "c1", userId: "alice", status: "open" as const, kind: "chat" as const, period: "chat", summary: "", createdAt: clock, items: [
+      { id: "p", op: "project" as const, taskId: null, title: "Thesis", startAt: clock, endAt: null, goalId: null, reason: "", seenUpdatedAt: null, state: "pending" as const },
+      { id: "a", op: "add" as const, taskId: null, title: "Outline", startAt: clock, endAt: null, goalId: null, reason: "", seenUpdatedAt: null, state: "pending" as const, parentItemId: "p", place: { projectId: null, sectionId: null, label: "Thesis", keepsDate: true as const } },
+    ] };
+    drafts.push(draft);
+    return draft;
+  };
+
+  it("refuses to create it past the Free plan's project limit, and leaves the draft as it was", async () => {
+    full.add("alice");
+    chatDraft();
+    const response = await call("POST", "/coach/drafts/c1/accept", { user: "alice", body: { itemIds: ["a"] } });
+    expect(response.status).toBe(403);
+    expect((await response.json() as { code: string }).code).toBe("PLAN_LIMIT");
+    expect(drafts[0]!.items.map(row => row.state)).toEqual(["pending", "pending"]);
+  });
+
+  it("declines it without asking the plan", async () => {
+    full.add("alice");
+    chatDraft();
+    expect((await call("POST", "/coach/drafts/c1/decline", { user: "alice", body: { itemIds: ["p"] } })).status).toBe(200);
+    expect(drafts[0]!.items.map(row => row.state)).toEqual(["declined", "declined"]);
   });
 });
 

@@ -321,6 +321,7 @@ const app = createApi(dependencies)
   tasks: drafts.getDraftTasks,
   resolve: drafts.resolveDraft,
   settleOverflow: drafts.settleOverflow,
+  projectAllowed,
   recommendation: coach.getRecommendation,
   patterns: coachPatterns.getPatterns,
   energy: energy.coachEnergy,

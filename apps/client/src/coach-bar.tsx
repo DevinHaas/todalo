@@ -18,15 +18,20 @@
 import { AddButton, usePhone } from "./mobile-nav";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, X } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, X } from "lucide-react";
 import { coach, coachReads, goalReads, reads } from "./runtime";
 import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto } from "./coach";
 import type { LiquidParams } from "./liquid";
 import { draftOps, type DraftOp } from "../../../packages/server/src/drafts";
 import { documentProblem } from "../../../packages/server/src/coach-documents";
+import { replyBlocks } from "../../../packages/server/src/coach-chat";
 import { TIDY_PROMPT, staleTasks } from "../../../packages/server/src/task-dto";
 import { draftTime, opIcons, opLabels, overflowQuestion, useParentTitle } from "./draft-views";
-import { dayKey } from "./schedule";
+import { dayKey, parseDayKey } from "./schedule";
+import { showCalendarDay, useDisplay } from "./schedule-views";
+import { proLocked } from "./paywall";
+import { draftPlaces, pendingProjectPath, type DraftPlaceLink } from "./draft-places";
 import { goalColorValue } from "./goals";
 import { localZone } from "./seasons";
 import { modalOpen } from "./keyboard";
@@ -97,6 +102,29 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Where the latest reply's changes show when that is more than one place (one opens by itself).
+  const [places, setPlaces] = useState<DraftPlaceLink[]>([]);
+  // The phone: a reply with changes shows its lead sentence only, so the page has the room.
+  const [brief, setBrief] = useState(false);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const display = useDisplay();
+  /** Where the changes are, being opened: a time slot opens the calendar on its day once the page is there. */
+  const [showing, setShowing] = useState<DraftPlaceLink | null>(null);
+  const show = (place: DraftPlaceLink) => { setShowing(place); if (pathname !== place.path) navigate(place.path); };
+  useEffect(() => {
+    if (!showing || pathname !== showing.path) return;
+    if (showing.day) {
+      // The calendar is Pro: on Free the page keeps its layout (its list shows the changes too) and no paywall opens.
+      if (!proLocked()) {
+        if (display.layout !== "calendar") display.set({ layout: "calendar" });
+        if (showing.path === "/upcoming" && display.calendarRange !== "week") display.set({ calendarRange: "week" });
+      }
+      showCalendarDay(parseDayKey(showing.day));
+    }
+    setShowing(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per place opened, after the route has changed
+  }, [showing, pathname]);
   /** A moment the face shows for a while: talking as a reply lands, at work as its changes appear, pleased when they're accepted. */
   const [beat, setBeat] = useState<SproutMood | null>(null);
   useEffect(() => {
@@ -113,26 +141,35 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     if (prompt) setText(prompt);
     field.current?.focus();
   }, [focus, prompt]);
+  /** A message that didn't go through comes back into the field, unless something new was typed meanwhile. */
+  const restore = (body: string) => setText(current => current.trim() ? current : body);
   const setChat = (next: Partial<CoachChatDto>) => cache.setQueryData<CoachChatDto>(coachKeys.chat(userId), current => ({ messages: [], ...current, ...next }));
 
   const send = useMutation({
     mutationFn: (body: string) => coach.sendChat(localZone(), body),
-    onMutate: () => { setMessage(null); setReplyOpen(true); },
+    // The field empties as the message goes, so the next one can be written while the Coach thinks.
+    onMutate: (body) => { setMessage(null); setReplyOpen(true); setPlaces([]); setBrief(false); setText(current => current.trim() === body ? "" : current); },
     onSuccess: (result, body) => {
-      // Ticket 17d: a failed model call toasts (Retry sends the same text); the field keeps it.
-      if (reportCoachError(result.error, { retry: () => send.mutate(body) })) { setReplyOpen(false); return; }
-      if (result.message) { setMessage(result.message); setReplyOpen(false); return; }
+      // Ticket 17d: a failed model call toasts (Retry sends the same text); the field gets it back.
+      if (reportCoachError(result.error, { retry: () => send.mutate(body) })) { setReplyOpen(false); restore(body); return; }
+      if (result.message) { setMessage(result.message); setReplyOpen(false); restore(body); return; }
       setChat({ messages: result.messages, ...(result.documents && { documents: result.documents }) });
       // A reply may also have revised another draft's pending changes: the views show them at once.
       void cache.invalidateQueries({ queryKey: coachKeys.drafts(userId) });
       if (result.draft) setReviewing(false);
       setBeat(result.draft ? "act" : "speak");
-      setText(current => current === body ? "" : current);
+      if (result.draft) {
+        // Changes in one place open it; in several they get links under the reply. The bar stays open either way.
+        const found = draftPlaces(result.draft, dayKey(new Date()));
+        if (found.length === 1) show(found[0]!); else setPlaces(found);
+        // The phone: the keyboard goes and the reply shrinks to its lead, so the changes have the screen.
+        if (phone) { field.current?.blur(); setBrief(true); }
+      }
     },
-    onError: () => setReplyOpen(false),
+    onError: (_error, body) => { setReplyOpen(false); restore(body); },
     meta: { action: () => "send your message to the Coach" },
   });
-  // Ticket 32: askCoach sends at once; the field shows the request until the reply.
+  // Ticket 32: askCoach sends at once, like a typed message.
   useEffect(() => {
     if (focus && sending && prompt && !send.isPending) send.mutate(prompt);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new askCoach sends
@@ -150,7 +187,15 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     onSuccess: (result) => setChat({ documents: result.documents }),
     meta: { action: () => "remove the document" },
   });
-  const decide = useMutation({ mutationFn: writes.decide, onSuccess: (result, { accept }) => { setMessage(result.message ?? null); if (accept) setBeat("done"); }, meta: { action: ({ accept }: { accept: boolean }) => accept ? "accept the changes" : "decline the changes" } });
+  const decide = useMutation({ mutationFn: writes.decide, onSuccess: (result, { accept }) => {
+    setMessage(result.message ?? null);
+    if (accept) setBeat("done");
+    // A new project is real now: its pending page (and link) becomes the project's own.
+    const real = (path: string) => { const id = Object.entries(result.projects ?? {}).find(([item]) => path === pendingProjectPath(item))?.[1]; return id ? `/projects/${encodeURIComponent(id)}` : null; };
+    const here = real(pathname);
+    if (here) navigate(here, { replace: true });
+    setPlaces(current => current.map(place => ({ ...place, path: real(place.path) ?? place.path })));
+  }, meta: { action: ({ accept }: { accept: boolean }) => accept ? "accept the changes" : "decline the changes" } });
   const overflow = useMutation({ mutationFn: writes.overflow, onSuccess: (result) => setMessage(result.message ?? result.next?.summary ?? null), meta: { action: ({ schedule }: { schedule: boolean }) => schedule ? "schedule the tasks that didn't fit" : "drop the tasks that didn't fit" } });
 
   const documents = chat.data?.documents ?? [];
@@ -219,7 +264,12 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
       {replyOpen && (send.isPending || reply) && <section aria-label="Coach reply" aria-live="polite" data-coach-reply=""
         className="flex items-start gap-2.5 rounded-xl border border-border bg-background p-3 shadow-popover">
         {send.isPending ? <span className="flex flex-1 items-center gap-1.5 text-sm text-muted-foreground" role="status"><Spinner />The Coach is thinking…</span>
-          : <p className="flex-1 whitespace-pre-wrap text-sm">{reply}</p>}
+          : <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Reply text={reply ?? ""} brief={brief} />
+            {brief && <button type="button" className="self-start text-xs text-muted-foreground underline underline-offset-2" onClick={() => setBrief(false)} data-coach-reply-more="">Show all</button>}
+            {places.length > 1 && <nav aria-label="Where the changes are" className="flex flex-wrap gap-1" data-coach-places="">{places.map(place =>
+              <Button key={place.path} type="button" variant="outline" size="xs" className="rounded-full" onClick={() => show(place)} aria-current={pathname === place.path ? "page" : undefined}>{place.label}<ArrowRight /></Button>)}</nav>}
+          </div>}
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Close reply" title="Close (Esc)" onClick={() => setReplyOpen(false)}><X /></Button>
       </section>}
       {draft && reviewing && <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-background p-1 shadow-popover" data-coach-review="">
@@ -334,6 +384,15 @@ function ChangeGroups({ draft, deciding, onDecide, onOverflow }: { draft: DraftD
       <Button type="button" size="sm" disabled={deciding} onClick={() => onOverflow(true)} data-draft-action="overflow-schedule">Yes</Button>
     </div>}
   </div>;
+}
+
+/** The Coach's reply: its key point first, the rest as a short list, the words that matter in bold; `brief`: the key point only. */
+function Reply({ text, brief = false }: { text: string; brief?: boolean }) {
+  const line = (parts: string[]) => parts.map((part, index) => index % 2 ? <strong key={index} className="font-semibold">{part}</strong> : part);
+  const blocks = replyBlocks(text);
+  return <div className="flex min-w-0 flex-col gap-1.5 text-sm">{(brief ? blocks.slice(0, 1).map(block => ({ list: false, lines: block.lines.slice(0, 1) })) : blocks).map((block, index) => block.list
+    ? <ul key={index} className="flex list-disc flex-col gap-0.5 pl-4 marker:text-muted-foreground">{block.lines.map((parts, item) => <li key={item}>{line(parts)}</li>)}</ul>
+    : block.lines.map((parts, item) => <p key={`${index}-${item}`}>{line(parts)}</p>))}</div>;
 }
 
 function DocumentChip({ document, disabled, onRemove }: { document: CoachDocumentDto; disabled: boolean; onRemove(): void }) {

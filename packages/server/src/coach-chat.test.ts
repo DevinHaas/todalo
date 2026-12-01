@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CoachModelError } from "./coach";
-import { chatExtras, chatFacts, chatMessages, chatSchema, parseChatReply, tidyIntent } from "./coach-chat";
+import { chatExtras, chatFacts, chatMessages, chatSchema, parseChatReply, replyBlocks, tidyIntent } from "./coach-chat";
 import { weekPlan, type DraftTask } from "./drafts";
 import { staleTasks } from "./task-dto";
 
@@ -322,5 +322,14 @@ describe("chatMessages", () => {
   it("ticket 29: sends images with the new message", () => {
     const image = { mediaType: "image/png", data: "aGk=" };
     expect(chatMessages({} as never, [], "what is this?", [image]).at(-1)).toEqual({ role: "user", content: "what is this?", images: [image] });
+  });
+
+  it("cuts a reply into a lead sentence, a list and bold words", () => {
+    expect(replyBlocks("You have **2 hours** free.\n\n- Ship v2 first\n* Then **email**\nDone.")).toEqual([
+      { list: false, lines: [["You have ", "2 hours", " free."]] },
+      { list: true, lines: [["Ship v2 first"], ["Then ", "email", ""]] },
+      { list: false, lines: [["Done."]] },
+    ]);
+    expect(replyBlocks("**Bold** start")).toEqual([{ list: false, lines: [["", "Bold", " start"]] }]);
   });
 });

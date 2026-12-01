@@ -17,7 +17,7 @@ import { copyText, taskPath } from "./links";
 import { Calendar, Dropdown, Popover, type Option } from "./popover";
 import { Composer, ComposerChoices, priorityOptions } from "./composer";
 import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
-import { PendingAttachments, usePendingChanges } from "./pending-changes";
+import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
 import { GoalPicker, GoalSuggestion, MilestoneToggle, type GoalSlots, type MilestoneSlots } from "./goal-views";
 import { moveCriterion, type CriterionDto } from "./goals";
 import { EnergyToggle, type EnergySlots } from "./energy-screens";
@@ -371,7 +371,8 @@ function Subtasks({ task, tree, onComplete, onOpen, onAdd }: {
     </SectionHeader>
     {open && <div className="sheet-subtasks">
       {before.map(row)}
-      {drafted.map(item => <div key={item.id} className="sheet-subtask rounded-md outline-1 outline-dashed -outline-offset-1 outline-brand" data-pending-task={item.id}>
+      {drafted.map(item => <div key={item.id} className={`sheet-subtask ${pendingFrame}`} data-pending-task={item.id}>
+        <CoachMark />
         <span className="sheet-subtask-title text-muted-foreground"><span className="sr-only">Coach draft, new sub-task: </span>{item.title}</span>
       </div>)}
       {onAdd && (adding ? <div className="dialog quick-add inline-quick-add">

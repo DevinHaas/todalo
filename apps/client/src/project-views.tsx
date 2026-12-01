@@ -17,6 +17,7 @@ import {
 } from "./ui";
 import { dateInputValue, shortDateLabel, treeOrder, type NewTask, type TaskDto } from "./tasks";
 import { Composer, Failure, listTree, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
+import { PendingProjectTasks } from "./pending-changes";
 import { SortableRow, SortableTasks, dragAnnouncements, startTaskSelection, useDragSensors } from "./bulk-views";
 import { reorderAnchor, type ReorderPosition } from "./bulk";
 import {
@@ -569,6 +570,7 @@ export function ProjectView({ state, onRetry, write, project: projectActions, se
     </div>
     {layout === "list" && selection?.toolbar}
     {files}
+    <PendingProjectTasks project={project.id} />
     {layout === "calendar" && calendar ? calendar(shown)
       : layout === "board" ? <ProjectBoard {...body} />
       : layout === "table" ? <ProjectTable {...body} />
