@@ -13,15 +13,13 @@ import { BIG, SproutDrop } from "./sprout";
 import { Sprout as SproutMark } from "./sprout-face";
 import { hapticsSupported, nativeFeedback } from "./feedback";
 import { sounds } from "./sounds";
-import { createRambleRecorder, type RambleView } from "./ramble";
-import { platform } from "./ramble-screen";
 import { Popover } from "./popover";
 import { DatePanel } from "./composer";
 import { shortDateLabel, todaySections, type TaskDto } from "./tasks";
 import { hasDueTime, movedDetails } from "./schedule";
 import { useTaskWrites } from "./task-writes";
 import { goalColorValue } from "./goals";
-import { reviewTurn, speak, stopSpeaking, talkPreference, withoutTags, type ReviewTurn } from "./voice";
+import { reviewTurn, speak, stopSpeaking, talkPreference, useDictation, withoutTags, type ReviewTurn } from "./voice";
 import "./evening-review.css";
 
 export interface ReviewGoal { goalId: string; title: string; color: Parameters<typeof goalColorValue>[0] }
@@ -101,34 +99,6 @@ function Sprout({ mood, state, size = 156 }: { mood: number; state: "idle" | "li
   useEffect(() => { drop.current?.setMood(mood); }, [mood]);
   useEffect(() => { drop.current?.set(state); }, [state]);
   return <div ref={host} className="er-sprout" role="img" aria-label={`Sprout looks ${moods[Math.round(mood * 6)]!.toLowerCase()}`} />;
-}
-
-/** Dictation through Ramble's capture (as VoiceContext): the phrases come back as text when the user stops. */
-function useDictation(onText: (text: string) => void) {
-  const [view, setView] = useState<RambleView | null>(null);
-  const recorder = useRef<ReturnType<typeof createRambleRecorder> | null>(null);
-  const latest = useRef(onText);
-  latest.current = onText;
-  const said = (current: RambleView | null) => (current?.state?.todos ?? []).map(todo => todo.title).join(". ");
-  const stop = () => {
-    const text = said(recorder.current?.view() ?? null);
-    recorder.current?.dispose(); recorder.current = null; setView(null);
-    if (text) latest.current(text);
-  };
-  useEffect(() => () => recorder.current?.dispose(), []);
-  const open = () => {
-    recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false }), setView);
-    recorder.current.open();
-  };
-  return {
-    listening: recorder.current !== null,
-    listen: () => { if (!recorder.current) open(); },
-    hint: view ? view.error ?? (said(view) || (view.status === "listening" ? "Listening…" : "Starting microphone…")) : null,
-    toggle: () => {
-      if (recorder.current) { stop(); return; }
-      open();
-    },
-  };
 }
 
 const minutesOf = (item: DayItem) => item.start && item.end ? Math.max(0, Math.round((Date.parse(item.end) - Date.parse(item.start)) / 60_000)) : null;

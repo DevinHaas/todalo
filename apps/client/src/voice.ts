@@ -1,7 +1,10 @@
 // Voice review experiment: Sprout speaks (Eleven v4 Turbo through the API, the
 // key never leaves the server) and the Coach answers spoken review turns.
 // In Tauri, fixed Rust commands attach the Keychain bearer (voice.rs).
+import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { createRambleRecorder, type RambleView } from "./ramble";
+import { platform } from "./ramble-screen";
 import type { ReviewTurnDto, ReviewTurnInput } from "../../../packages/server/src/coach-review-voice";
 
 export type { ReviewTurnDto };
@@ -112,4 +115,32 @@ async function play(load: () => Promise<Blob | string>): Promise<string | null> 
     audio.play().catch(done);
   });
   return null;
+}
+
+/** Dictation through Ramble's capture (as VoiceContext): the phrases come back as text when the user stops. */
+export function useDictation(onText: (text: string) => void) {
+  const [view, setView] = useState<RambleView | null>(null);
+  const recorder = useRef<ReturnType<typeof createRambleRecorder> | null>(null);
+  const latest = useRef(onText);
+  latest.current = onText;
+  const said = (current: RambleView | null) => (current?.state?.todos ?? []).map(todo => todo.title).join(". ");
+  const stop = () => {
+    const text = said(recorder.current?.view() ?? null);
+    recorder.current?.dispose(); recorder.current = null; setView(null);
+    if (text) latest.current(text);
+  };
+  useEffect(() => () => recorder.current?.dispose(), []);
+  const open = () => {
+    recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false }), setView);
+    recorder.current.open();
+  };
+  return {
+    listening: recorder.current !== null,
+    listen: () => { if (!recorder.current) open(); },
+    hint: view ? view.error ?? (said(view) || (view.status === "listening" ? "Listening…" : "Starting microphone…")) : null,
+    toggle: () => {
+      if (recorder.current) { stop(); return; }
+      open();
+    },
+  };
 }

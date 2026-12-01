@@ -19,7 +19,7 @@ import { AddButton, usePhone } from "./mobile-nav";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Mic, Paperclip, Sparkles, Square, X } from "lucide-react";
 import { freeLabel, planOffer } from "./plan-offer";
 import { coach, coachReads, goalReads, reads } from "./runtime";
 import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto } from "./coach";
@@ -41,6 +41,7 @@ import { playCue } from "./sounds";
 import { CoachSproutSlot, LiquidCoach } from "./liquid-coach";
 import type { SproutMood } from "./sprout-face";
 import { markStep } from "./onboarding";
+import { speak, stopSpeaking, useDictation } from "./voice";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -148,6 +149,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const restore = (body: string) => setText(current => current.trim() ? current : body);
   const setChat = (next: Partial<CoachChatDto>) => cache.setQueryData<CoachChatDto>(coachKeys.chat(userId), current => ({ messages: [], ...current, ...next }));
 
+  // Talking to the Coach: what you say is sent when you stop, and that reply is read aloud.
+  const spoken = useRef(false);
   const send = useMutation({
     mutationFn: (body: string) => coach.sendChat(localZone(), body),
     // The field empties as the message goes, so the next one can be written while the Coach thinks.
@@ -157,6 +160,9 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
       if (reportCoachError(result.error, { retry: () => send.mutate(body) })) { setReplyOpen(false); restore(body); return; }
       if (result.message) { setMessage(result.message); setReplyOpen(false); restore(body); return; }
       setChat({ messages: result.messages, ...(result.documents && { documents: result.documents }) });
+      const answer = result.messages.filter(item => item.role === "assistant").at(-1)?.content;
+      if (spoken.current && answer) void speak(answer.replace(/[*_#`>]|^\s*[-•]\s*/gm, "")).then(failed => { if (failed) setMessage(failed); });
+      spoken.current = false;
       // A reply may also have revised another draft's pending changes: the views show them at once.
       void cache.invalidateQueries({ queryKey: coachKeys.drafts(userId) });
       if (result.draft) setReviewing(false);
@@ -172,6 +178,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     onError: (_error, body) => { setReplyOpen(false); restore(body); },
     meta: { action: () => "send your message to the Coach" },
   });
+  const dictation = useDictation(said => { const body = [text.trim(), said].filter(Boolean).join(" "); spoken.current = true; setText(""); send.mutate(body); });
   // Ticket 32: askCoach sends at once, like a typed message.
   useEffect(() => {
     if (focus && sending && prompt && !send.isPending) send.mutate(prompt);
@@ -247,7 +254,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
     return () => window.removeEventListener("keydown", close);
   }, [replyOpen, reviewing]);
   // The Coach's face: thinking while it answers, else the latest moment, else listening while you write.
-  const mood: SproutMood = send.isPending ? "think" : beat ?? (open && text.trim() ? "listen" : "idle");
+  const mood: SproutMood = send.isPending ? "think" : beat ?? (dictation.listening || (open && text.trim()) ? "listen" : "idle");
   const submit = () => { const body = text.trim(); if (body && !send.isPending) send.mutate(body); };
   // The pending changes: above the field while open, beside the button while closed (never hidden).
   const pill = draft && <div role="group" aria-label="Coach changes" data-coach-draft={draft.id}
@@ -314,6 +321,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
           {documents.map(document => <DocumentChip key={document.id} document={document} disabled={remove.isPending} onRemove={() => remove.mutate(document.id)} />)}
           {upload.isPending && <li className="flex items-center gap-1 text-xs text-muted-foreground" role="status"><Spinner />Reading…</li>}
         </ul>}
+        {dictation.hint && <Hint className="px-1 text-xs" role="status" aria-live="polite" data-coach-dictation="">{dictation.hint}</Hint>}
         {message && <Hint className="px-1 text-xs text-destructive" role="alert">{message}</Hint>}
         {!message && offer?.message && <Hint className="px-1 text-xs" role="status" data-plan-message="">{offer.message}</Hint>}
         {/* B: planning first when the Plan sidebar is shown, then the backlog tidy-up (Sprout stays on the Coach button). */}
@@ -341,6 +349,10 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
               // With nothing above it open, Escape goes on to the liquid, which closes the bar.
               if (event.key === "Escape" && (replyOpen || reviewing)) { event.preventDefault(); setReplyOpen(false); setReviewing(false); }
             }} />
+          <Button type="button" variant={dictation.listening ? "default" : "ghost"} size="icon" className="size-control!" aria-pressed={dictation.listening}
+            aria-label={dictation.listening ? "Stop and send" : "Talk to the Coach"} title={dictation.listening ? "Stop and send" : "Talk to the Coach"}
+            disabled={send.isPending} onClick={() => { stopSpeaking(); dictation.toggle(); }} data-coach-bar-action="talk">
+            {dictation.listening ? <Square /> : <Mic />}</Button>
           <Button type="submit" size="icon" className="size-control!" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || send.isPending} data-coach-bar-action="send">
             {send.isPending ? <Spinner /> : <ArrowUp />}
           </Button>
