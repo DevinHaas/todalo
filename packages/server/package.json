@@ -44,7 +44,6 @@
     "./nudges-store": "./src/nudges-store.ts",
     "./push": "./src/push.ts",
     "./push-store": "./src/push-store.ts",
-    "./agent-tokens": "./src/agent-tokens.ts",
     "./coach-suggestions": "./src/coach-suggestions.ts",
     "./coach-suggestions-store": "./src/coach-suggestions-store.ts",
     "./settings": "./src/settings.ts",

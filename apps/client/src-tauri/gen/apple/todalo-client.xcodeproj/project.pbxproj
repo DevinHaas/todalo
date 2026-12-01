@@ -660,6 +660,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				DEVELOPMENT_TEAM = BS65XAQ9NH;
 				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client.widgets;
 				PRODUCT_NAME = TodaloWidgets;
 				SDKROOT = iphoneos;
@@ -683,6 +684,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				DEVELOPMENT_TEAM = BS65XAQ9NH;
 				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client.widgets;
 				PRODUCT_NAME = TodaloWidgets;
 				SDKROOT = iphoneos;

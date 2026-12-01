@@ -132,6 +132,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.todalo.client.widgets
+        DEVELOPMENT_TEAM: BS65XAQ9NH
         PRODUCT_NAME: TodaloWidgets
         SWIFT_VERSION: "5.0"
         ARCHS: [arm64]
