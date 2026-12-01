@@ -1,0 +1,32 @@
+/* Talk with Sprout lab (talk-lab.tsx): the proposed voice bar and planning stage,
+   built only from the Evening review's tokens and pieces (evening-review.css). */
+.talk-bar { gap: .375rem; }
+.talk-caption { flex: 1; min-width: 0; padding: 0 .25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-muted-foreground); }
+.talk-caption q { color: var(--color-foreground); quotes: "“" "”"; }
+.er-mic.speaking { background: var(--color-brand); color: #fff; }
+.er-mic.thinking { background: var(--color-muted); color: var(--color-muted-foreground); }
+.talk-dots { display: flex; gap: 3px; }
+.talk-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: talk-dot 1s ease-in-out infinite; }
+.talk-dots i:nth-child(2) { animation-delay: .15s; } .talk-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes talk-dot { 50% { opacity: .25; transform: translateY(-2px); } }
+.talk-wave { display: inline-flex; align-items: center; gap: 2px; height: 14px; margin-right: .5rem; vertical-align: -2px; }
+.talk-wave i { width: 3px; border-radius: 2px; background: var(--color-brand); animation: talk-wave .9s ease-in-out infinite; }
+.talk-wave i:nth-child(1) { height: 6px; } .talk-wave i:nth-child(2) { height: 12px; animation-delay: .1s; } .talk-wave i:nth-child(3) { height: 9px; animation-delay: .2s; } .talk-wave i:nth-child(4) { height: 14px; animation-delay: .3s; } .talk-wave i:nth-child(5) { height: 7px; animation-delay: .4s; }
+@keyframes talk-wave { 50% { transform: scaleY(.45); } }
+
+/* What Sprout says: the review's bubble with a small "Sprout" mark. */
+.er-says .talk-who { display: flex; align-items: center; gap: .375rem; margin-bottom: .125rem; font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-brand); }
+
+/* Planning: the Coach's options as large chips; the picked one inverts like the review's toggles. */
+.talk-options { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .25rem; }
+.talk-options .er-chip { font-size: .875rem; padding: .5rem 1rem; }
+.talk-options .er-chip[aria-pressed="true"] { background: var(--color-foreground); color: var(--color-background); box-shadow: none; }
+.talk-goal { display: flex; align-items: center; gap: .375rem; margin-bottom: .5rem; font-size: .75rem; color: var(--color-muted-foreground); }
+.talk-tick { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 6px; background: var(--color-foreground); color: var(--color-background); }
+.talk-tick svg { width: 12px; height: 12px; }
+.talk-when { flex: none; font-size: .75rem; color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* The "states" sheet. */
+.talk-sheet { padding: 2rem; display: grid; gap: 1.25rem; max-width: 640px; }
+.talk-sheet h3 { margin: 0 0 .25rem; font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted-foreground); }
+.talk-sheet .er-say { margin: 0; }
