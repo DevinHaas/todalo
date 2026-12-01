@@ -375,3 +375,40 @@ describe("sub-tasks and attachments (ticket 29)", () => {
     expect(planAccept(declined, ["step"], [task("run")])).toBe("missing");
   });
 });
+
+describe("coach actions: projects, labels and edits", () => {
+  const base = { startAt: now, endAt: null, goalId: null, reason: "", seenUpdatedAt: null, state: "pending" as const };
+  const draft: DraftRecord = {
+    id: "d3", kind: "chat", period: "2026-02-09", summary: "", createdAt: now,
+    items: [
+      { ...base, id: "proj", op: "project", taskId: null, title: "Dimetra" },
+      { ...base, id: "kick", op: "add", taskId: null, title: "Kickoff", place: { projectId: null, sectionId: null, label: "Dimetra", keepsDate: true, projectItemId: "proj" } },
+      { ...base, id: "agenda", op: "subtask", taskId: null, title: "Agenda", parentItemId: "kick" },
+      { ...base, id: "tag", op: "label", taskId: null, title: "client" },
+      { ...base, id: "edit", op: "edit", taskId: "run", title: "run", seenUpdatedAt: now, changes: { priority: 1, addLabels: ["client"] } },
+    ],
+  };
+  const ids = (writes: ReturnType<typeof planAccept>) => Array.isArray(writes) ? writes.map(write => write.itemId) : writes;
+
+  it("accepts a task with its new project, and a sub-task with both, in the draft's order", () => {
+    expect(ids(planAccept(draft, ["kick"], []))).toEqual(["proj", "kick"]);
+    expect(ids(planAccept(draft, ["agenda"], []))).toEqual(["proj", "kick", "agenda"]);
+    const made = { ...draft, items: draft.items.map(item => item.id === "proj" ? { ...item, state: "accepted" as const } : item) };
+    expect(ids(planAccept(made, ["kick"], []))).toEqual(["kick"]);
+  });
+
+  it("declining a new project declines its tasks and theirs", () => {
+    expect(planDecline(draft, ["proj"])).toEqual(["proj", "kick", "agenda"]);
+    const declined = { ...draft, items: draft.items.map(item => item.id === "proj" ? { ...item, state: "declined" as const } : item) };
+    expect(planAccept(declined, ["kick"], [])).toBe("missing");
+  });
+
+  it("an edit carries its changes and is stale once the task changed", () => {
+    expect(planAccept(draft, ["edit"], [task("run", { updatedAt: now })])).toEqual([expect.objectContaining({ op: "edit", taskId: "run", changes: { priority: 1, addLabels: ["client"] } })]);
+    expect(planAccept(draft, ["edit"], [task("run", { updatedAt: new Date(now.getTime() + 1) })])).toBe("changed");
+  });
+
+  it("counts them", () => {
+    expect(draftCounts(draft.items)).toBe("1 added, 1 sub-task, 1 new project, 1 new label, 1 edited");
+  });
+});

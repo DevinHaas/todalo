@@ -281,7 +281,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
 }
 
 /** One group per kind of change, in the draft's order ("Added 4", "Moved 1"…). */
-const groupLabels: Record<DraftOp, string> = { add: "Added", move: "Moved", remove: "Removed", subtask: "Sub-tasks", attach: "Attached", complete: "Completed", delete: "Deleted", horizon: "Re-sorted", keep: "Kept" };
+const groupLabels: Record<DraftOp, string> = { add: "Added", move: "Moved", remove: "Removed", subtask: "Sub-tasks", attach: "Attached", complete: "Completed", delete: "Deleted", horizon: "Re-sorted", keep: "Kept", project: "New projects", label: "New labels", edit: "Edited" };
 
 /**
  * The review under the pill: the pending changes grouped by kind. A group opens to its changes;

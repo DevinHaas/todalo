@@ -16,6 +16,9 @@
 // Inbox's unsorted ones after them, Later never), ranked goal tier, priority,
 // then how they wait; chat drafts set a task's horizon ("horizon").
 // Ticket 32: a tidy-up keeps a stale task as it is ("keep": only its reviewedAt is stamped).
+// Coach actions (2026-12-01): chat drafts also create projects ("project") and
+// labels ("label"), edit a task ("edit": title, status, priority, labels), and
+// put new tasks in a project (an existing one or one created above in the draft).
 import { z } from "zod";
 import { CoachModelError, type CoachErrorDto, type CoachMessage, type CoachSchema } from "./coach";
 import { zonedTaskDate } from "./dates";
@@ -23,8 +26,11 @@ import { effectiveHorizon, type Horizon } from "./task-dto";
 
 /** What a day or week draft (and the model's schedule items) can do. */
 export const scheduleOps = ["add", "move", "remove"] as const;
-/** Ticket 29: plus a new sub-task and an attached document (chat drafts); ticket 30: completing and deleting a task; ticket 31: setting its horizon; ticket 32: keeping it (tidy-up). */
-export const draftOps = [...scheduleOps, "subtask", "attach", "complete", "delete", "horizon", "keep"] as const;
+/**
+ * Ticket 29: plus a new sub-task and an attached document (chat drafts); ticket 30: completing and deleting a task; ticket 31: setting its horizon; ticket 32: keeping it (tidy-up).
+ * Coach actions: a new project, a new label, and editing a task.
+ */
+export const draftOps = [...scheduleOps, "subtask", "attach", "complete", "delete", "horizon", "keep", "project", "label", "edit"] as const;
 export type DraftOp = typeof draftOps[number];
 export type DraftItemState = "pending" | "accepted" | "declined";
 /**
@@ -53,12 +59,22 @@ export interface DraftItemDto {
   place?: DraftPlace;
   /** Ticket 31: the horizon a "horizon" item sets. */
   horizon?: Horizon;
+  /** Coach actions: what an "edit" changes (also priority, status and labels of an "add", "subtask" or "move"). */
+  changes?: DraftChanges;
 }
+/**
+ * Coach actions: a task's new title ("edit" only), status (never done: that is
+ * "complete"), priority (1 highest) and labels added or removed by name (a
+ * missing label is created on accept, case aside).
+ */
+export interface DraftChanges { title?: string; status?: "todo" | "in_progress"; priority?: number; addLabels?: string[]; removeLabels?: string[] }
 /**
  * Ticket 30: where a "move" puts the task (projectId null: the Inbox), with the
  * name the user reads ("Health › Errands"); keepsDate: only the place changes.
+ * Coach actions: a new task goes there too (keepsDate: it has no date), and
+ * projectItemId names a "project" item of the same draft (its project once accepted).
  */
-export interface DraftPlace { projectId: string | null; sectionId: string | null; label: string; keepsDate?: true }
+export interface DraftPlace { projectId: string | null; sectionId: string | null; label: string; keepsDate?: true; projectItemId?: string }
 /** Ticket 28: a task that did not fit the open time; not placed until the user schedules the overflow. */
 export interface DraftOverflowDto { title: string; minutes: number; reason: string }
 export interface DraftDto { id: string; kind: DraftKind; period: string; summary: string; createdAt: string; items: DraftItemDto[]; overflow?: DraftOverflowDto[] }
@@ -78,12 +94,17 @@ export interface DraftItemRecord {
   place?: DraftPlace | null;
   /** Ticket 31. */
   horizon?: Horizon | null;
+  /** Coach actions. */
+  changes?: DraftChanges | null;
 }
 /** Ticket 28: an overflow task as stored (jsonb, so seenUpdatedAt is ISO); taskId null for a new task. */
 export interface DraftOverflow { taskId: string | null; title: string; minutes: number; goalId: string | null; reason: string; seenUpdatedAt: string | null }
 export interface DraftRecord { id: string; kind: DraftKind; period: string; summary: string; createdAt: Date; items: DraftItemRecord[]; overflow?: DraftOverflow[] | null }
-/** Ticket 29: a new item names a new parent task by its index in the draft's items (saveDraft turns it into parentItemId). */
-export type NewDraftItem = Omit<DraftItemRecord, "id" | "state" | "parentItemId"> & { parentIndex?: number };
+/**
+ * Ticket 29: a new item names a new parent task by its index in the draft's items (saveDraft turns it into parentItemId).
+ * Coach actions: and a new project of the draft by its index (saveDraft turns it into place.projectItemId).
+ */
+export type NewDraftItem = Omit<DraftItemRecord, "id" | "state" | "parentItemId"> & { parentIndex?: number; projectIndex?: number };
 export interface NewDraft { kind: DraftKind; period: string; summary: string; items: NewDraftItem[]; overflow?: DraftOverflow[] }
 
 export const toDraftDto = (draft: DraftRecord): DraftDto => ({
@@ -92,7 +113,7 @@ export const toDraftDto = (draft: DraftRecord): DraftDto => ({
     id: item.id, op: item.op, taskId: item.taskId, title: item.title, start: item.startAt.toISOString(), end: item.endAt?.toISOString() ?? null,
     goalId: item.goalId, reason: item.reason, state: item.state, ...(item.criteria && { criteria: item.criteria }),
     ...(item.parentId && { parentId: item.parentId }), ...(item.parentItemId && { parentItemId: item.parentItemId }), ...(item.documentId && { documentId: item.documentId }),
-    ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }),
+    ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }), ...(item.changes && { changes: item.changes }),
   })),
   ...(draft.overflow?.length ? { overflow: draft.overflow.map(({ title, minutes, reason }) => ({ title, minutes, reason })) } : {}),
 });
@@ -100,6 +121,7 @@ export const toDraftDto = (draft: DraftRecord): DraftDto => ({
 const opWords: Record<DraftOp, (count: number) => string> = {
   add: () => "added", move: () => "moved", remove: () => "removed", subtask: count => count === 1 ? "sub-task" : "sub-tasks", attach: () => "attached",
   complete: () => "completed", delete: () => "deleted", horizon: () => "re-sorted", keep: () => "kept",
+  project: count => count === 1 ? "new project" : "new projects", label: count => count === 1 ? "new label" : "new labels", edit: () => "edited",
 };
 /** "4 added, 1 moved, 1 removed" (ticket 29: ", 2 sub-tasks, 1 attached"; ticket 30: ", 2 completed, 1 deleted"; ticket 31: ", 3 re-sorted") over the items still to decide. */
 export function draftCounts(items: readonly Pick<DraftItemDto, "op" | "state">[]) {
@@ -117,6 +139,8 @@ export interface DraftTask {
   horizon?: Horizon | null; priority?: number; createdAt?: Date;
   /** Ticket 32: the last Keep of a tidy-up (staleTasks). */
   reviewedAt?: Date | null;
+  /** Coach actions: its labels' names. */
+  labels?: string[];
 }
 export interface DayContext {
   tasks: DraftTask[];
@@ -131,6 +155,8 @@ export interface DayContext {
   shareEventTitles?: boolean;
   /** Ticket 30: the projects and sections a chat "move" may put a task in. */
   destinations?: { projects: { id: string; name: string }[]; sections: { id: string; projectId: string; name: string }[] };
+  /** Coach actions: the user's label names. */
+  labels?: string[];
 }
 /** Ticket 28: a calendar event; all-day ones (start and end at UTC midnight, end exclusive) never block time. */
 export interface BusyEvent { title: string; start: Date; end: Date; allDay: boolean }
@@ -584,6 +610,8 @@ export interface AcceptedWrite {
   place?: DraftPlace | null;
   /** Ticket 31: the horizon a "horizon" item sets (its times are not written). */
   horizon?: Horizon | null;
+  /** Coach actions. */
+  changes?: DraftChanges | null;
 }
 
 /** A task the item changes, or the existing task it goes under, was edited, completed or deleted since the Coach drafted. */
@@ -612,31 +640,45 @@ export function planAccept(draft: DraftRecord, itemIds: readonly string[] | unde
   const pending = draft.items.filter(item => item.state === "pending");
   const chosen = itemIds ? [...new Set(itemIds)].map(id => pending.find(item => item.id === id)) : pending;
   if (chosen.some(item => !item)) return "missing";
-  const ids = new Set((chosen as DraftItemRecord[]).map(item => item.id));
-  for (const item of chosen as DraftItemRecord[]) {
-    const parent = item.parentItemId ? draft.items.find(other => other.id === item.parentItemId) : undefined;
-    if (item.parentItemId && (!parent || parent.state === "declined")) return "missing";
-    if (parent?.state === "pending") ids.add(parent.id);
-  }
+  const ids = new Set<string>();
+  // What an item needs first: its new parent task, and (coach actions) its new project, and theirs in turn.
+  const bring = (item: DraftItemRecord): boolean => {
+    if (ids.has(item.id)) return true;
+    ids.add(item.id);
+    return dependencies(item).every(id => {
+      const needed = draft.items.find(other => other.id === id);
+      return needed && needed.state !== "declined" && (needed.state === "accepted" || bring(needed));
+    });
+  };
+  if (!(chosen as DraftItemRecord[]).every(bring)) return "missing";
   const writes: AcceptedWrite[] = [];
   for (const item of draft.items.filter(row => ids.has(row.id))) {
     if (staleItem(item, current)) return "changed";
     writes.push({
       itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, goalId: item.goalId, dueDate: item.startAt, dueDateEnd: item.endAt, ...(item.criteria && { criteria: item.criteria }),
       ...(item.parentId && { parentId: item.parentId }), ...(item.parentItemId && { parentItemId: item.parentItemId }), ...(item.documentId && { documentId: item.documentId }),
-      ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }),
+      ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }), ...(item.changes && { changes: item.changes }),
     });
   }
   return writes;
 }
 
-/** Declining: the pending items among `itemIds` (all when omitted); "missing" as in planAccept. Ticket 29: a declined new task takes what goes under it along. */
+/** The items of the same draft an item needs: its new parent task (ticket 29) and its new project (coach actions). */
+const dependencies = (item: Pick<DraftItemRecord, "parentItemId" | "place">) => [item.parentItemId, item.place?.projectItemId].filter((id): id is string => Boolean(id));
+
+/**
+ * Declining: the pending items among `itemIds` (all when omitted); "missing" as in planAccept. Ticket 29: a declined new task takes what goes under it along.
+ * Coach actions: a declined new project takes its new tasks (and theirs) along.
+ */
 export function planDecline(draft: DraftRecord, itemIds: readonly string[] | undefined): string[] | "missing" {
   const pending = new Set(draft.items.filter(item => item.state === "pending").map(item => item.id));
   if (!itemIds) return [...pending];
   const ids = [...new Set(itemIds)];
   if (!ids.every(id => pending.has(id))) return "missing";
-  return [...ids, ...draft.items.filter(item => item.parentItemId && ids.includes(item.parentItemId) && pending.has(item.id) && !ids.includes(item.id)).map(item => item.id)];
+  for (let index = 0; index < ids.length; index++) {
+    for (const item of draft.items) if (pending.has(item.id) && !ids.includes(item.id) && dependencies(item).includes(ids[index]!)) ids.push(item.id);
+  }
+  return ids;
 }
 
 /**

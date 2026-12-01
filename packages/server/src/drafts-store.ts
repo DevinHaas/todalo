@@ -4,7 +4,7 @@
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { db } from "@todalo/db";
-import { coachDocuments, coachDraftItems, coachDrafts, goalTasks, taskAttachments, tasks, userSettings } from "@todalo/db/schema";
+import { coachDocuments, coachDraftItems, coachDrafts, goalProjects, goalTasks, labels, projects, taskAttachments, taskLabels, tasks, userSettings } from "@todalo/db/schema";
 import { storeFile } from "./storage";
 import { atomically, completeTasks, deleteTasks } from "./bulk";
 import { getCalendarEventsForUser } from "./calendar-connections";
@@ -13,7 +13,7 @@ import { getOrganizationDestinations, moveTasks } from "./organization";
 import { getRitualSettings } from "./rituals";
 import { getCurrentSeason } from "./seasons";
 import { syncToCalendar } from "./tasks";
-import { planDecline, type AcceptedWrite, type DayContext, type DraftRecord, type DraftTask, type NewDraft } from "./drafts";
+import { planDecline, type AcceptedWrite, type DayContext, type DraftChanges, type DraftRecord, type DraftTask, type NewDraft } from "./drafts";
 import type { DraftRevision } from "./coach-chat";
 
 // Ticket 31: horizon, priority and createdAt rank the tasks to plan.
@@ -28,14 +28,20 @@ const taskColumns = {
 export async function getDayContext(userId: string, due?: { from: Date; to: Date }): Promise<DayContext> {
   // Ticket 28: the events Today shows (enabled calendars, accounts showing events, no echoes of our own tasks).
   // Ticket 30: and the projects and sections a chat move may use.
-  const [rows, current, links, rituals, events, [settings], destinations] = await Promise.all([
+  // Coach actions: and the labels, each task's by name.
+  const [rows, current, links, rituals, events, [settings], destinations, names, tagged] = await Promise.all([
     db.select(taskColumns).from(tasks).where(and(eq(tasks.userId, userId), due && gte(tasks.dueDate, due.from), due && lt(tasks.dueDate, due.to))),
     getCurrentSeason(userId), getGoalLinks(userId), getRitualSettings(userId), getCalendarEventsForUser(userId),
     db.select({ share: userSettings.coachShareEventTitles }).from(userSettings).where(eq(userSettings.userId, userId)),
     getOrganizationDestinations(userId),
+    db.select({ id: labels.id, name: labels.name }).from(labels).where(eq(labels.userId, userId)).orderBy(labels.sortOrder, labels.name),
+    db.select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.userId, userId)),
   ]);
+  const labelName = new Map(names.map(label => [label.id, label.name]));
+  const labelsOf = new Map<string, string[]>();
+  for (const link of tagged) labelsOf.set(link.taskId, [...labelsOf.get(link.taskId) ?? [], labelName.get(link.labelId) ?? ""].filter(Boolean));
   return {
-    tasks: rows, links,
+    tasks: rows.map(row => ({ ...row, labels: labelsOf.get(row.id) ?? [] })), links, labels: names.map(label => label.name),
     goals: (current?.goals ?? []).map(goal => ({ goalId: goal.goalId, title: goal.title, tier: goal.tier, archivedAt: goal.archivedAt })),
     fixedTaskIds: Object.values(rituals.taskIds).filter(id => id !== null),
     events: events.map(({ title, start, end, allDay }) => ({ title, start, end, allDay })),
@@ -61,9 +67,10 @@ export async function getOpenDrafts(userId: string, draftId?: string): Promise<D
 export async function saveDraft(userId: string, draft: NewDraft): Promise<DraftRecord> {
   const id = crypto.randomUUID();
   const ids = draft.items.map(() => crypto.randomUUID());
-  // Ticket 29: a sub-task or attachment under a new task of this draft points at that task's item.
-  const items = draft.items.map(({ parentIndex, ...item }, position) => ({
-    ...item, criteria: item.criteria ?? null, parentItemId: parentIndex === undefined ? null : ids[parentIndex]!, id: ids[position]!, userId, draftId: id, position, state: "pending" as const,
+  // Ticket 29: a sub-task or attachment under a new task of this draft points at that task's item; coach actions: a task in a new project at that project's.
+  const items = draft.items.map(({ parentIndex, projectIndex, ...item }, position) => ({
+    ...item, criteria: item.criteria ?? null, changes: item.changes ?? null, parentItemId: parentIndex === undefined ? null : ids[parentIndex]!, id: ids[position]!, userId, draftId: id, position, state: "pending" as const,
+    ...(projectIndex !== undefined && item.place && { place: { ...item.place, projectItemId: ids[projectIndex]! } }),
   }));
   const writes: BatchItem<"pg">[] = [
     db.update(coachDrafts).set({ status: "closed" }).where(and(eq(coachDrafts.userId, userId), eq(coachDrafts.kind, draft.kind), eq(coachDrafts.period, draft.period), eq(coachDrafts.status, "open"))),
@@ -87,6 +94,10 @@ export async function saveDraft(userId: string, draft: NewDraft): Promise<DraftR
  * ponytail: those run after the items are marked accepted; a failure there
  * leaves the item accepted with the task unchanged (the toast says the accept
  * failed, and the task is still there to change by hand).
+ * Coach actions: new projects (linked to their goal) and labels in the batch,
+ * the project's ID kept on its item (`place`) for tasks accepted later; new
+ * tasks go to their place; an edit sets title, status and priority; labels
+ * are added (created when missing, by name, case aside) and removed.
  */
 export async function resolveDraft(userId: string, draft: DraftRecord, { accepted, declined }: { accepted: AcceptedWrite[]; declined: string[] }) {
   const writes: BatchItem<"pg">[] = [];
@@ -94,10 +105,32 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
   // Ticket 29: what sub-tasks and attachments need: their existing parents' place and the documents' bytes.
   const parentIds = [...new Set(accepted.flatMap(write => write.op === "subtask" && write.parentId ? [write.parentId] : []))];
   const documentIds = [...new Set(accepted.flatMap(write => write.documentId ? [write.documentId] : []))];
-  const [parents, documents] = await Promise.all([
+  const named = accepted.some(write => write.op === "label" || write.changes?.addLabels?.length || write.changes?.removeLabels?.length);
+  const [parents, documents, owned] = await Promise.all([
     parentIds.length ? db.select({ id: tasks.id, projectId: tasks.projectId, sectionId: tasks.sectionId }).from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, parentIds))) : [],
     documentIds.length ? db.select().from(coachDocuments).where(and(eq(coachDocuments.userId, userId), inArray(coachDocuments.id, documentIds))) : [],
+    named ? db.select({ id: labels.id, name: labels.name }).from(labels).where(eq(labels.userId, userId)) : [],
   ]);
+  // Coach actions: labels by name (created in this batch when missing), and what an item sets on its task.
+  const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+  const labelIds = new Map(owned.map(label => [key(label.name), label.id]));
+  const labelId = (name: string) => {
+    let id = labelIds.get(key(name));
+    if (!id) { id = crypto.randomUUID(); labelIds.set(key(name), id); writes.push(db.insert(labels).values({ id, userId, name })); }
+    return id;
+  };
+  const mark = (taskId: string, changes: DraftChanges | null | undefined) => {
+    const add = [...new Set(changes?.addLabels?.map(labelId) ?? [])];
+    const remove = (changes?.removeLabels ?? []).flatMap(name => labelIds.get(key(name)) ?? []);
+    if (add.length) writes.push(db.insert(taskLabels).values(add.map(id => ({ userId, taskId, labelId: id }))).onConflictDoNothing());
+    if (remove.length) writes.push(db.delete(taskLabels).where(and(eq(taskLabels.userId, userId), eq(taskLabels.taskId, taskId), inArray(taskLabels.labelId, remove))));
+  };
+  const fields = (changes: DraftChanges | null | undefined) => ({
+    ...(changes?.title && { title: changes.title }), ...(changes?.status && { status: changes.status }), ...(changes?.priority && { priority: changes.priority }),
+  });
+  // A new project's ID by its item (created in this batch or accepted earlier), and a place with it filled in.
+  const madeProjects = new Map(draft.items.flatMap(item => item.op === "project" && item.state === "accepted" && item.place?.projectId ? [[item.id, item.place.projectId] as const] : []));
+  const placeOf = (place: AcceptedWrite["place"]) => place?.projectItemId ? { projectId: madeProjects.get(place.projectItemId) ?? null, sectionId: null } : { projectId: place?.projectId ?? null, sectionId: place?.sectionId ?? null };
   // A new task's ID by its item, for what goes under it (created in this batch or accepted earlier).
   const created = new Map(draft.items.flatMap(item => item.taskId && item.state === "accepted" ? [[item.id, item.taskId] as const] : []));
   const parentOf = (write: AcceptedWrite) => write.parentId ?? created.get(write.parentItemId ?? "") ?? null;
@@ -109,25 +142,38 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
     // Ticket 32: a Keep is not an edit: only the stamp that makes the task fresh again (updatedAt stays, open editors stay valid).
     else if (write.op === "keep") writes.push(db.update(tasks).set({ reviewedAt: new Date(), updatedAt: sql`${tasks.updatedAt}` }).where(and(eq(tasks.id, write.taskId!), eq(tasks.userId, userId))));
     else if (write.op === "horizon") writes.push(db.update(tasks).set({ horizon: write.horizon ?? null, updatedAt: new Date() }).where(and(eq(tasks.id, write.taskId!), eq(tasks.userId, userId))));
-    else if (write.place?.keepsDate) continue;
+    else if (write.op === "project") {
+      const projectId = crypto.randomUUID();
+      writes.push(db.insert(projects).values({ id: projectId, userId, name: write.title }));
+      if (write.goalId) writes.push(db.insert(goalProjects).values({ userId, goalId: write.goalId, projectId }).onConflictDoNothing());
+      writes.push(db.update(coachDraftItems).set({ place: { projectId, sectionId: null, label: write.title } }).where(and(eq(coachDraftItems.id, write.itemId), eq(coachDraftItems.userId, userId))));
+      madeProjects.set(write.itemId, projectId);
+    } else if (write.op === "label") labelId(write.title);
     else if (write.op === "subtask") {
       const parentId = parentOf(write);
-      const place = parents.find(row => row.id === parentId) ?? { projectId: null, sectionId: null };
+      // A sub-task of a new task of this draft goes where that task went.
+      const place = parents.find(row => row.id === parentId) ?? placeOf(draft.items.find(item => item.id === write.parentItemId)?.place);
       const taskId = crypto.randomUUID();
-      writes.push(db.insert(tasks).values({ id: taskId, userId, title: write.title, parentId, projectId: place.projectId, sectionId: place.sectionId }));
+      writes.push(db.insert(tasks).values({ id: taskId, userId, title: write.title, parentId, projectId: place.projectId, sectionId: place.sectionId, ...fields(write.changes) }));
       writes.push(db.update(coachDraftItems).set({ taskId }).where(and(eq(coachDraftItems.id, write.itemId), eq(coachDraftItems.userId, userId))));
       created.set(write.itemId, taskId);
+      mark(taskId, write.changes);
     } else if (write.op === "attach") {
       const taskId = parentOf(write);
       const document = documents.find(row => row.id === write.documentId);
       if (taskId && document) writes.push(db.insert(taskAttachments).values({ userId, taskId, name: document.name, mediaType: document.mediaType, byteSize: document.byteSize, content: await storeFile(Buffer.from(document.content, "base64")) }));
     } else if (write.taskId) {
-      writes.push(db.update(tasks).set({ ...times, updatedAt: new Date() }).where(and(eq(tasks.id, write.taskId), eq(tasks.userId, userId))));
-      touched.push(write.taskId);
+      // New times (unless only its place changes, after the batch) and, coach actions, what the item sets.
+      const dated = write.op !== "edit" && !write.place?.keepsDate;
+      const set = { ...(dated && times), ...fields(write.changes) };
+      if (Object.keys(set).length) writes.push(db.update(tasks).set({ ...set, updatedAt: new Date() }).where(and(eq(tasks.id, write.taskId), eq(tasks.userId, userId))));
+      if (dated || write.changes?.title) touched.push(write.taskId);
+      mark(write.taskId, write.changes);
     } else {
-      // A new task lands in the Inbox; the item keeps pointing at it.
+      // A new task lands in its place (the Inbox by default; without a date when it keeps none); the item keeps pointing at it.
       const taskId = crypto.randomUUID();
-      writes.push(db.insert(tasks).values({ id: taskId, userId, title: write.title, ...times }));
+      writes.push(db.insert(tasks).values({ id: taskId, userId, title: write.title, ...(!write.place?.keepsDate && times), ...placeOf(write.place), ...fields(write.changes) }));
+      mark(taskId, write.changes);
       // Ticket 23: a drafted milestone is the goal link with its done criteria (milestones.ts).
       const milestoneCriteria = write.criteria?.map(text => ({ text, done: false })) ?? null;
       if (write.goalId) writes.push(db.insert(goalTasks).values({ userId, goalId: write.goalId, taskId, milestoneCriteria }).onConflictDoNothing());
@@ -147,7 +193,7 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
     writes.push(db.update(coachDrafts).set({ status: "closed" }).where(and(eq(coachDrafts.id, draft.id), eq(coachDrafts.userId, userId))));
   }
   await atomically(writes);
-  for (const write of accepted) if (write.place) await moveTasks(userId, [write.taskId!], { projectId: write.place.projectId, sectionId: write.place.sectionId });
+  for (const write of accepted) if (write.op === "move" && write.place) await moveTasks(userId, [write.taskId!], placeOf(write.place));
   for (const taskId of touched) await syncToCalendar(userId, taskId);
   // The accept is the user's confirmation, also of a milestone's open done criteria.
   if (completed.length) await completeTasks(userId, completed.map(id => ({ id })), undefined, true);

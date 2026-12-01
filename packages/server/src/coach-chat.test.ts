@@ -51,7 +51,7 @@ describe("due-day tasks, sub-tasks and attachments (ticket 29)", () => {
     expect(facts.tasks.every(row => Number(row.ref.slice(1)) > plan.scheduled.size + plan.toPlan.size)).toBe(true);
     expect(facts.documents).toEqual([{ ref: "d1", name: "syllabus.pdf", kind: "pdf", text: "Week 1: essay" }]);
     const ops = (chatSchema.schema as { properties: { items: { items: { properties: { op: { enum: string[] } }; required: string[] } } } }).properties.items.items;
-    expect(ops.properties.op.enum).toEqual(["add", "move", "remove", "subtask", "attach", "complete", "delete", "horizon", "keep"]);
+    expect(ops.properties.op.enum).toEqual(["add", "move", "remove", "subtask", "attach", "complete", "delete", "horizon", "keep", "project", "label", "edit"]);
     expect(ops.required).toEqual(expect.arrayContaining(["parent", "document", "day"]));
   });
 
@@ -130,6 +130,81 @@ describe("complete, delete and move (ticket 30)", () => {
     ["an unknown place", [item("move", { task: "t2", project: "p9" })], /place p9/],
     ["a section of another project", [item("move", { task: "t2", project: "p1", section: "s1" })], /place s1/],
     ["a day in the past", [item("move", { task: "t2", day: "2026-02-01" })], /day "2026-02-01"/],
+  ])("drops the draft for %s", (_, items, why) => {
+    const result = parse(items);
+    expect(result.draft).toBeNull();
+    expect(result.reply).toMatch(why);
+  });
+});
+
+describe("coach actions: projects, labels and edits", () => {
+  const context = {
+    tasks: [task("run"), task("report", { title: "Report", projectId: "work", labels: ["urgent"], priority: 2, status: "in_progress" as const }), task("ritual", { title: "Check-in" })],
+    fixedTaskIds: ["ritual"], labels: ["urgent", "Home"],
+    destinations: { projects: [{ id: "work", name: "Work" }], sections: [{ id: "admin", projectId: "work", name: "Admin" }] },
+  };
+  const extras = chatExtras(plan, context, []);
+  const other = (title: string) => [...extras.others].find(([, row]) => row.title === title)![0];
+  const parse = (items: unknown[]) => parseChatReply(reply(items), plan, extras);
+
+  it("shows each task's project, labels, priority and status, and the labels", () => {
+    const facts = chatFacts(plan, new Map(), extras, false);
+    expect(facts.labels).toEqual(["urgent", "Home"]);
+    expect(facts.tasks.find(row => row.title === "Report")).toMatchObject({ project: "Work", labels: ["urgent"], priority: 2, inProgress: true });
+    expect(facts.toPlan[0]).not.toHaveProperty("priority");
+  });
+
+  it("creates a project with undated tasks in it, a sub-task under one, and a label", () => {
+    const draft = parse([
+      item("project", { title: "Dimetra", goal: "g1" }),
+      item("add", { title: "Kickoff call", project: "#1", priority: 1, addLabels: ["@client"] }),
+      item("subtask", { title: "Agenda", parent: "#2" }),
+      item("label", { title: "@client" }),
+      item("add", { title: "Contract review", day: "2026-02-12", project: "p1", section: "s1" }),
+    ]).draft!;
+    expect(draft.items.map(row => [row.op, row.title, row.goalId, row.place ?? null, row.projectIndex ?? null, row.parentIndex ?? null, row.changes ?? null])).toEqual([
+      ["project", "Dimetra", "fit", null, null, null, null],
+      ["add", "Kickoff call", null, { projectId: null, sectionId: null, label: "Dimetra", keepsDate: true }, 0, null, { priority: 1, addLabels: ["client"] }],
+      ["subtask", "Agenda", null, null, null, 1, null],
+      ["label", "client", null, null, null, null, null],
+      ["add", "Contract review", null, { projectId: "work", sectionId: "admin", label: "Work › Admin" }, null, null, null],
+    ]);
+  });
+
+  it("an undated new task without a place goes to the Inbox", () => {
+    expect(parse([item("add", { title: "Call Ana" })]).draft!.items[0]!.place).toEqual({ projectId: null, sectionId: null, label: "Inbox", keepsDate: true });
+  });
+
+  it("edits a task: rename, status, priority, labels; a move with only marks is an edit; an add of an existing task to a place is a move", () => {
+    const draft = parse([
+      item("edit", { task: other("Report"), title: "Q1 report", status: "todo", priority: 1, addLabels: ["Home"], removeLabels: ["urgent"] }),
+      item("move", { task: "t2", addLabels: ["errand"] }),
+      item("add", { task: "t1", project: "#1" }),
+    ]);
+    expect(draft.draft).toBeNull();
+    expect(draft.reply).toMatch(/place #1/);
+    const edited = parse([
+      item("edit", { task: other("Report"), title: "Q1 report", status: "todo", priority: 1, addLabels: ["Home"], removeLabels: ["urgent"] }),
+      item("move", { task: "t2", addLabels: ["errand"] }),
+    ]).draft!;
+    expect(edited.items.map(row => [row.op, row.taskId, row.changes])).toEqual([
+      ["edit", "report", { title: "Q1 report", status: "todo", priority: 1, addLabels: ["Home"], removeLabels: ["urgent"] }],
+      ["edit", "run", { addLabels: ["errand"] }],
+    ]);
+    expect(parse([item("project", { title: "New" }), item("add", { task: "t2", project: "#1" })]).draft!.items[1]).toMatchObject({ op: "move", taskId: "run", place: { label: "New", keepsDate: true }, projectIndex: 0 });
+  });
+
+  it.each([
+    ["a project that exists", [item("project", { title: "work" })], /project "work" already exists/],
+    ["a label that exists", [item("label", { title: "@Urgent" })], /label "Urgent" already exists/],
+    ["the same project twice", [item("project", { title: "X" }), item("project", { title: "x" })], /already exists/],
+    ["a #N that is not a project above", [item("add", { title: "A" }), item("add", { title: "B", project: "#1" })], /place #1/],
+    ["a section of a new project", [item("project", { title: "X" }), item("add", { title: "B", project: "#1", section: "s1" })], /place #1/],
+    ["an edit without a change", [item("edit", { task: "t2" })], /without a change/],
+    ["an edit to done", [item("edit", { task: "t2", status: "done" })], /status "done"/],
+    ["a priority out of range", [item("edit", { task: "t2", priority: 7 })], /priority 7/],
+    ["an edit of a fixed task", [item("edit", { task: other("Check-in"), priority: 1 })], /cannot change/],
+    ["a task edited and moved", [item("edit", { task: "t2", priority: 1 }), item("move", { task: "t2", day: "2026-02-12" })], /t2 appears twice/],
   ])("drops the draft for %s", (_, items, why) => {
     const result = parse(items);
     expect(result.draft).toBeNull();

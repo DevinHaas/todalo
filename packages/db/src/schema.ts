@@ -534,7 +534,8 @@ export const coachDraftItems = pgTable("coach_draft_items", {
   draftId: text("draft_id").notNull().references(() => coachDrafts.id, { onDelete: "cascade" }),
   position: integer("position").notNull(),
   // Goals ticket 30: "complete" and "delete" (chat drafts, when the user asks); ticket 31: "horizon"; ticket 32: "keep".
-  op: text("op", { enum: ["add", "move", "remove", "subtask", "attach", "complete", "delete", "horizon", "keep"] }).notNull(),
+  // Coach actions (2026-12-01): "project", "label" and "edit".
+  op: text("op", { enum: ["add", "move", "remove", "subtask", "attach", "complete", "delete", "horizon", "keep", "project", "label", "edit"] }).notNull(),
   taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   startAt: timestamp("start_at").notNull(),
@@ -551,9 +552,12 @@ export const coachDraftItems = pgTable("coach_draft_items", {
   parentItemId: text("parent_item_id"),
   documentId: text("document_id").references(() => coachDocuments.id, { onDelete: "cascade" }),
   // Goals ticket 30: a "move" to another project or section (drafts.ts DraftPlace); checked again when accepted.
-  place: jsonb("place").$type<{ projectId: string | null; sectionId: string | null; label: string; keepsDate?: true }>(),
+  // Coach actions: a new task goes there too; projectItemId: a "project" item of the same draft.
+  place: jsonb("place").$type<{ projectId: string | null; sectionId: string | null; label: string; keepsDate?: true; projectItemId?: string }>(),
   // Goals ticket 31: the horizon a "horizon" item sets.
   horizon: text("horizon", { enum: ["now", "next", "later"] }),
+  // Coach actions: an "edit" (and an add, sub-task or move) sets these (drafts.ts DraftChanges).
+  changes: jsonb("changes").$type<{ title?: string; status?: "todo" | "in_progress"; priority?: number; addLabels?: string[]; removeLabels?: string[] }>(),
 }, table => [index("coach_draft_items_draft_idx").on(table.draftId)]);
 
 // Goals ticket 21: a goal's last Coach recommendation, reused while inputsHash

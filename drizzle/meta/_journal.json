@@ -393,6 +393,13 @@
       "when": 1796073214059,
       "tag": "0055_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796114638879,
+      "tag": "0056_coach_draft_changes",
+      "breakpoints": true
     }
   ]
 }
