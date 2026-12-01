@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprout at small sizes: keeping its face readable</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css (light and dark). Strokes follow todalo-logo.svg. */
+  :root { --brand:#dc4c3e; --fg:#202020; --bg:#ffffff; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080; --border:#e6e6e6; --border-subtle:#f0f0f0;
+    --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3); }
+  body { --being:var(--brand); --ink:var(--fg); }
+  body.dark { --brand:#de4c4a; --fg:#e6e6e6; --bg:#1e1e1e; --muted:#2a2a2a; --mfg:#a3a3a3; --subtle:#8a8a8a; --border:#3d3d3d; --border-subtle:#2c2c2c; }
+  body.inkcol { --being:var(--fg); --ink:var(--brand); }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); transition:background .3s, color .3s; }
+  header.top { padding:14px 20px 4px; }
+  header.top h1 { font-size:15px; margin:0; }
+  header.top p { margin:2px 0 0; color:var(--mfg); max-width:900px; }
+  .ctl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 20px 10px; }
+  .ctl b { font-weight:600; margin-right:2px; }
+  .ctl .sep { width:1px; height:18px; background:var(--border); margin:0 6px; }
+  .chip { font:inherit; font-size:12px; border:0; border-radius:999px; padding:3px 10px; background:var(--bg); color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); cursor:pointer; }
+  .chip.on { background:var(--fg); color:var(--bg); box-shadow:none; }
+  table { border-collapse:collapse; margin:0 20px; }
+  th { font-size:11px; font-weight:500; color:var(--subtle); text-align:center; padding:0 10px 6px; white-space:nowrap; }
+  th:first-child { text-align:left; padding-left:0; }
+  td { border-top:1px solid var(--border-subtle); padding:12px 10px; text-align:center; vertical-align:middle; }
+  td:first-child { text-align:left; padding-left:0; width:230px; }
+  td:first-child b { display:block; font-size:13px; }
+  td:first-child span { color:var(--mfg); font-size:12px; }
+  tr.pick td:first-child b::after { content:"Recommended"; margin-left:6px; font-size:10.5px; font-weight:500; padding:1px 6px; border-radius:999px; background:var(--muted); color:var(--mfg); vertical-align:1px; }
+  td.mag { padding:8px 6px; }
+  canvas.zoom { width:108px; height:108px; image-rendering:pixelated; border-radius:6px; box-shadow:inset 0 0 0 1px var(--border); background:var(--bg); display:block; margin:auto; }
+  .cell { display:grid; place-items:center; min-width:40px; }
+  .being { overflow:visible; display:block; cursor:pointer; }
+  .being line { stroke:var(--being); stroke-linecap:round; }
+  .being line.ink { stroke:var(--ink); }
+  h2 { font-size:13px; margin:20px 20px 8px; }
+  .ctx { display:flex; gap:16px; padding:0 20px; flex-wrap:wrap; }
+  .surface { width:420px; background:var(--bg); border-radius:var(--r-xl); box-shadow:var(--shadow-popover); }
+  body.dark .surface { box-shadow:0 0 0 1px var(--border); }
+  .chd { display:flex; align-items:center; gap:7px; padding:9px 10px; font-size:12px; font-weight:600; color:var(--mfg); }
+  .chd .st { font-weight:400; color:var(--subtle); }
+  .rv { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:12.5px; }
+  .rv .sp { flex:1; }
+  .rv .approve { height:26px; padding:0 10px; border-radius:var(--r-lg); background:var(--brand); color:#fff; display:inline-flex; align-items:center; font-size:12px; font-weight:500; }
+  .notes { padding:14px 20px 30px; color:var(--mfg); max-width:1000px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Sprout at small sizes: keeping its face readable</h1>
+  <p>The same young bonsai in four treatments, at real sizes. The two boxes on the right magnify the 20px version so you can see the actual pixels a screen gets, on a regular 1× screen and on Retina (2×). Move the pointer: the pupils follow it.</p>
+</header>
+<div class="ctl">
+  <b>State</b>
+  <button class="chip on" data-s="auto">Auto</button><button class="chip" data-s="idle">Idle</button><button class="chip" data-s="listen">Listening</button><button class="chip" data-s="think">Thinking</button><button class="chip" data-s="speak">Talking</button><button class="chip" data-s="act">Changing your plan</button><button class="chip" data-s="done">Done</button>
+  <span class="sep"></span><b>Theme</b><button class="chip on" data-t="light">Light</button><button class="chip" data-t="dark">Dark</button>
+  <span class="sep"></span><b>Colour</b><button class="chip on" data-c="brand">Red tree, ink face</button><button class="chip" data-c="ink">Ink tree, red face</button>
+</div>
+<table>
+  <thead><tr><th></th><th>16px</th><th>20px · header</th><th>28px · review bar</th><th>44px · resting</th><th>96px · empty chat</th><th>20px on 1×</th><th>20px on 2×</th></tr></thead>
+  <tbody id="T"></tbody>
+</table>
+<h2>In place · recommended treatment</h2>
+<div class="ctx">
+  <div class="surface"><div class="chd"><span id="H1"></span>Coach<span class="st" id="HS">· thinking</span></div></div>
+  <div class="surface"><div class="rv"><span id="H2"></span><span><b>3 changes</b> <span style="color:var(--mfg)">this week</span></span><span class="sp"></span><span class="approve">Approve 3</span></div></div>
+</div>
+<ul class="notes">
+  <li><b>Ink pupils</b> sit inside the gaps, so each eye is a white eye with a dark pupil. The pupils carry the expression: they look up when it's thinking, follow the pointer, and turn into closed lids (– –) for blinking and for the happy "done" face.</li>
+  <li><b>Optical sizing</b> works the way icon fonts do: below 40px the canopy gets bigger, the trunk shrinks to two strokes, and the eyes grow. At 96px it's the same tree as the logo.</li>
+  <li><b>Finer grain on its own</b> (more, thinner lines) looks sharp on Retina, but the face disappears on a 1× screen. Thin lines fall between pixels.</li>
+  <li><b>Dark mode:</b> the pupils switch to the light ink, and the eye whites become the dark background. The face stays readable without a special case.</li>
+</ul>
+<script>
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wob = (t, s) => Math.sin(t * 1.7 + s) * .5 + Math.sin(t * 2.9 + s * 1.3) * .3 + Math.sin(t * 5.3 + s * 2.1) * .2;
+const voice = (t, i) => clamp(.5 + .5 * wob(t * 2.4, i * 1.9), 0, 1) * (.55 + .45 * Math.abs(Math.sin(t * 3.3 + i * .4)));
+const blinkAt = (t, seed) => { const P = 3.6 + seed, ph = (t + seed * 1.7) % P; return ph < .16 ? Math.sin(ph / .16 * Math.PI) : 0; };
+const ease = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+const hidden = () => ({ y:40, a:52, b:52, o:0 });
+
+function row(y, x0, x1, gaps = []) {
+  const g = gaps.filter(g => g.w > 0 && g.c - g.w / 2 > x0 + 1 && g.c + g.w / 2 < x1 - 1).sort((a, b) => a.c - b.c).slice(0, 2);
+  const p = [x0]; g.forEach(q => p.push(q.c - q.w / 2, q.c + q.w / 2)); p.push(x1);
+  const out = []; for (let i = 0; i < p.length; i += 2) out.push({ y, a:p[i], b:p[i + 1], o:1 });
+  while (out.length < 3) out.push({ ...out[out.length - 1] });
+  return out;
+}
+
+// The young bonsai. opt: rows, sw (stroke), ink (dark pupils and mouth), optical (big head for small sizes)
+function sprout(be, t) {
+  const { rows:n, sw, ink, optical } = be.opt, s = be.state, el = t - be.since;
+  let eye = optical ? 15 : 9, gx = be.gaze.x, gy = be.gaze.y, mouth = 0, amp = false, lean = 0, hop = 0, grow = 0, lids = false;
+  let blink = be.still ? 0 : blinkAt(t, be.seed);
+  if (s === "listen") { amp = true; eye += 3; blink = 0; gx *= .3; gy *= .3; }
+  if (s === "think") { gx = .9; gy = -.9; blink = 0; }
+  if (s === "speak") mouth = 4 + 9 * clamp(wob(t * 4, 2) + .3, 0, 1);
+  if (s === "act") { lean = ease(el * 2); eye -= 3; gx = 1; gy = 0; }
+  if (s === "done") { mouth = 14; lids = true; grow = ease(el * 1.5); hop = el < 1.2 ? Math.abs(Math.sin(el * 7)) * 4 * (1 - el / 1.2) : 0; }
+  if (t - be.poke < .4) { blink = 1; hop -= 3; }
+  const top = optical ? 10 : 16, bot = optical ? 92 : 88, cut = optical ? .72 : .6, cv = optical ? .34 : .27, ch = optical ? .4 : .34, cw = optical ? 47 : 44;
+  const step = (bot - top) / (n - 1), rows = [], canopy = [];
+  for (let i = 0; i < n; i++) {
+    const y = top + step * i, v = i / (n - 1);
+    if (i === n - 1) { rows.push({ y, x:50, hw:optical ? 24 : 26 }); continue; }
+    if (v < cut) {
+      const k = (v - cv) / ch, hw0 = cw * Math.sqrt(Math.max(.06, 1 - k * k));
+      const sway = be.still ? 0 : Math.sin(t * 1.3 + v * 3) * 2 * (1 - v);
+      rows.push({ y:y - hop, x:52 + sway + lean * 12 * (1 - v) + (s === "act" ? Math.sin(t * 6 + i) * 1.5 : 0), hw:amp ? hw0 * (.74 + .3 * voice(t, i)) : hw0, canopy:true });
+      canopy.push(i); continue;
+    }
+    const tv = clamp((v - cut) / Math.max(.01, (n - 2) / (n - 1) - cut), 0, 1);
+    rows.push({ y, x:52 - tv * 14, hw:5 + (1 - tv) * 4 });
+  }
+  const tall = optical || n >= 10;
+  let ei = Math.round(canopy.length * (optical ? .42 : .5)) - (tall ? 1 : 0);
+  if (!ink && gy < -.45) ei -= 1;
+  ei = clamp(ei, 0, canopy.length - (tall ? 2 : 1));
+  const er = canopy[ei], er2 = tall ? canopy[ei + 1] : er, mr = canopy[Math.min(canopy.length - 1, ei + (tall ? 2 : 1) + (n >= 10 && !optical ? 1 : 0))];
+  const ex = optical ? 15 : 12, shiftX = ink ? 0 : gx * 6;
+  const vis = ink ? eye : eye * (1 - blink), gw = vis > .3 ? vis + sw : 0;
+  const out = [];
+  rows.forEach((r, i) => {
+    const gaps = [];
+    if (i === er || i === er2) gaps.push({ c:r.x - ex + shiftX, w:gw }, { c:r.x + ex + shiftX, w:gw });
+    else if (i === mr && mouth > .3) gaps.push({ c:r.x + gx * 2, w:mouth + sw });
+    else if (r.canopy && n >= 10 && !optical && i % 3 === 0) gaps.push({ c:r.x + ((i * 37) % 50) - 25, w:sw + 3 });
+    out.push(...row(r.y, r.x - r.hw, r.x + r.hw, gaps));
+  });
+  // leaves
+  for (let j = 0; j < 3; j++) {
+    if (s === "think" && j < 2) { const P = 2.2, ph = ((t + j * 1.1) % P) / P, x0 = 30 + j * 38, dx = Math.sin(ph * TAU * 1.5) * 6; out.push({ y:34 + ph * 54, a:x0 + dx - 4, b:x0 + dx + 4, o:ph < .85 ? 1 : (1 - ph) / .15 }); }
+    else if (s === "act") { const P = 1.1, ph = ((t + j * .37) % P) / P; out.push({ y:26 + j * 12 - ph * 6, a:70 + ph * 40, b:78 + ph * 40, o:1 - ph }); }
+    else if (s === "done" && j === 0) out.push({ y:(optical ? 2 : 6) - hop, a:50 - 8 * grow, b:50 + 8 * grow, o:grow });
+    else out.push(hidden());
+  }
+  // ink: two pupils and a mouth
+  if (ink) {
+    const R = rows[er], R2 = rows[er2], ye = (R.y + R2.y) / 2, pd = Math.min(eye * (optical ? .85 : .72), tall ? step * (optical ? 1.25 : 1.05) : sw * 1.6);
+    const closed = lids || blink > .5;
+    for (const side of [-1, 1]) {
+      const cx = R.x + side * ex;
+      if (closed) out.push({ y:ye + (lids ? 1 : 0), a:cx - eye * .42, b:cx + eye * .42, o:1, w:sw * .9, ink:true });
+      else { const px = cx + gx * (eye - pd) * .5, py = ye + gy * (tall ? step * .35 : 0); out.push({ y:py, a:px, b:px + .01, o:1, w:pd, ink:true }); }
+    }
+    if (mouth > .3) { const M = rows[mr], L = Math.max(.01, mouth * .8 - sw * .9); out.push({ y:M.y, a:M.x + gx * 2 - L / 2, b:M.x + gx * 2 + L / 2, o:1, w:sw * .9, ink:true }); }
+    else out.push({ ...hidden(), ink:true, w:sw });
+  } else out.push(hidden(), hidden(), hidden());
+  return out;
+}
+
+const all = [];
+let colors = {};
+const readColors = () => { const cs = getComputedStyle(document.body); colors = { being:cs.getPropertyValue("--being").trim(), ink:cs.getPropertyValue("--ink").trim() }; };
+class Being {
+  constructor(host, opt, size, canvasRes = 0) {
+    Object.assign(this, { opt, size, res:canvasRes, seed:Math.random() * 2, state:"idle", since:0, poke:-9, gaze:{ x:0, y:0 }, cur:null });
+    this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (canvasRes) {
+      this.cv = document.createElement("canvas"); this.cv.className = "zoom"; this.cv.width = this.cv.height = size * canvasRes; host.appendChild(this.cv); this.ctx = this.cv.getContext("2d");
+    } else {
+      this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); this.svg.setAttribute("class", "being"); this.svg.setAttribute("viewBox", "0 0 100 100");
+      this.svg.setAttribute("width", size); this.svg.setAttribute("height", size); host.appendChild(this.svg); this.lines = [];
+      this.svg.onclick = () => this.poke = performance.now() / 1000;
+    }
+    all.push(this);
+  }
+  set(s) { if (s !== this.state) { this.state = s; this.since = performance.now() / 1000; } }
+  frame(t, dt) {
+    const T = sprout(this, t), sw = this.opt.sw;
+    if (!this.cur || this.cur.length !== T.length) this.cur = T.map(x => ({ ...x, w:x.w ?? sw }));
+    const f = 1 - Math.exp(-dt * 12);
+    T.forEach((g, i) => { const c = this.cur[i]; for (const k of ["y", "a", "b", "o"]) c[k] += (g[k] - c[k]) * f; c.w += ((g.w ?? sw) - c.w) * f; c.ink = !!g.ink; });
+    if (this.ctx) return this.paint();
+    while (this.lines.length < this.cur.length) { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); this.svg.appendChild(l); this.lines.push(l); }
+    this.cur.forEach((c, i) => { const l = this.lines[i];
+      l.setAttribute("x1", c.a.toFixed(2)); l.setAttribute("x2", Math.max(c.a, c.b).toFixed(2)); l.setAttribute("y1", c.y.toFixed(2)); l.setAttribute("y2", c.y.toFixed(2));
+      l.setAttribute("opacity", clamp(c.o, 0, 1).toFixed(2)); l.setAttribute("stroke-width", c.w.toFixed(2)); l.classList.toggle("ink", c.ink); });
+  }
+  paint() {
+    const x = this.ctx, k = this.size * this.res / 100;
+    x.clearRect(0, 0, this.cv.width, this.cv.height); x.lineCap = "round";
+    for (const c of this.cur) { if (c.o < .02) continue; x.globalAlpha = clamp(c.o, 0, 1); x.strokeStyle = c.ink ? colors.ink : colors.being; x.lineWidth = c.w * k;
+      x.beginPath(); x.moveTo(c.a * k, c.y * k); x.lineTo(Math.max(c.a + .01, c.b) * k, c.y * k); x.stroke(); }
+  }
+}
+readColors();
+let last = performance.now() / 1000;
+(function loop() { const t = performance.now() / 1000, dt = Math.min(.05, t - last); last = t; all.forEach(b => b.frame(t, dt)); requestAnimationFrame(loop); })();
+addEventListener("pointermove", e => all.forEach(b => { const el = b.svg || b.cv, r = el.getBoundingClientRect(); if (!r.width) return;
+  b.gaze.x = clamp((e.clientX - r.left - r.width / 2) / 260, -1, 1); b.gaze.y = clamp((e.clientY - r.top - r.height / 2) / 200, -1, 1); }));
+
+// four treatments
+const fine = px => { const n = clamp(Math.round(px * 2 / 4.4), 7, 14); return { rows:n, sw:72 / (n - 1) * .42, ink:false, optical:false }; };
+const BIG = { rows:11, sw:3.4 };
+const VARIANTS = [
+  { name:"Gaps (today)", note:"Eyes and mouth are only gaps in the lines.", opt:px => px < 40 ? { rows:6, sw:6 } : BIG, ink:false },
+  { name:"Ink pupils", note:"Dark pupils sit in the gaps, and the mouth is a dark stroke.", opt:px => px < 40 ? { rows:6, sw:6 } : BIG, ink:true },
+  { name:"Ink pupils + optical size", note:"Below 40px the head is bigger, the trunk shorter and the eyes larger.", opt:px => px < 40 ? { rows:7, sw:5.2, optical:true } : BIG, ink:true, pick:true },
+  { name:"Finer grain, no ink", note:"More, thinner lines; the number of lines scales with size.", opt:fine, ink:false },
+];
+const T = document.getElementById("T"), SIZES = [16, 20, 28, 44, 96];
+for (const v of VARIANTS) {
+  const tr = document.createElement("tr"); if (v.pick) tr.className = "pick";
+  tr.innerHTML = `<td><b>${v.name}</b><span>${v.note}</span></td>` + SIZES.map(() => `<td><div class="cell"></div></td>`).join("") + `<td class="mag"></td><td class="mag"></td>`;
+  T.appendChild(tr);
+  const cells = tr.querySelectorAll(".cell");
+  SIZES.forEach((px, i) => new Being(cells[i], { ink:v.ink, optical:false, ...v.opt(px) }, px));
+  const mags = tr.querySelectorAll(".mag");
+  new Being(mags[0], { ink:v.ink, optical:false, ...v.opt(20) }, 20, 1);
+  new Being(mags[1], { ink:v.ink, optical:false, ...v.opt(20) }, 20, 2);
+}
+const pick = VARIANTS[2];
+const inPlace = [new Being(document.getElementById("H1"), { ink:true, ...pick.opt(20) }, 20), new Being(document.getElementById("H2"), { ink:true, ...pick.opt(20) }, 20)];
+
+const ORDER = ["idle", "listen", "think", "speak", "act", "done"], LABEL = { idle:"", listen:"· listening", think:"· thinking", speak:"", act:"· changing your plan", done:"" };
+let auto = true, ai = 0;
+const setAll = s => { all.forEach(b => b.set(s)); document.getElementById("HS").textContent = LABEL[s];
+  document.querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x.dataset.s === s || (auto && x.dataset.s === "auto"))); };
+setInterval(() => { if (auto) setAll(ORDER[ai = (ai + 1) % ORDER.length]); }, 2600);
+setAll("idle");
+document.querySelectorAll("[data-s]").forEach(x => x.onclick = () => { auto = x.dataset.s === "auto"; setAll(auto ? ORDER[ai] : x.dataset.s); });
+document.querySelectorAll("[data-t]").forEach(x => x.onclick = () => { document.body.classList.toggle("dark", x.dataset.t === "dark"); document.querySelectorAll("[data-t]").forEach(y => y.classList.toggle("on", y === x)); readColors(); });
+document.querySelectorAll("[data-c]").forEach(x => x.onclick = () => { document.body.classList.toggle("inkcol", x.dataset.c === "ink"); document.querySelectorAll("[data-c]").forEach(y => y.classList.toggle("on", y === x)); readColors(); });
+</script>
+</body>
+</html>

@@ -38,6 +38,13 @@
     "./coach-season-setup": "./src/coach-season-setup.ts",
     "./coach-patterns": "./src/coach-patterns.ts",
     "./coach-patterns-store": "./src/coach-patterns-store.ts",
+    "./energy": "./src/energy.ts",
+    "./energy-store": "./src/energy-store.ts",
+    "./nudges": "./src/nudges.ts",
+    "./nudges-store": "./src/nudges-store.ts",
+    "./push": "./src/push.ts",
+    "./push-store": "./src/push-store.ts",
+    "./agent-tokens": "./src/agent-tokens.ts",
     "./coach-suggestions": "./src/coach-suggestions.ts",
     "./coach-suggestions-store": "./src/coach-suggestions-store.ts",
     "./settings": "./src/settings.ts",
@@ -70,8 +77,10 @@
     "./dates": "./src/dates.ts",
     "./todoist-import": "./src/todoist-import.ts",
     "./todoist-import-run": "./src/todoist-import-run.ts",
+    "./onboarding-input": "./src/onboarding-input.ts",
     "./members": "./src/members.ts",
-    "./founders": "./src/founders.ts"
+    "./founders": "./src/founders.ts",
+    "./plans": "./src/plans.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -86,6 +95,10 @@
     "drizzle-orm": "^0.45.2",
     "googleapis": "^173.0.0",
     "unpdf": "^2.1.0",
+    "web-push": "^4.0.0",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/web-push": "^3.6.4"
   }
 }

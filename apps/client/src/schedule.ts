@@ -9,13 +9,14 @@ import type { TaskDetails, TaskDto } from "./tasks";
 import { isOverdue, treeOrder } from "./tasks";
 import { effectiveHorizon } from "../../../packages/server/src/task-dto";
 import { OVERFLOW_HOURS } from "../../../packages/server/src/drafts";
+import type { ProjectDisplay } from "../../../packages/server/src/project-dto";
 
 export type Layout = "list" | "board" | "calendar";
 export type CalendarRange = "week" | "month";
 export type ViewDateAction = "today" | "next-week" | "previous-week";
 /** Legacy DisplaySettingsProvider defaults; kept in memory for the session, as legacy did. */
-export interface DisplaySettings { layout: Layout; showCompleted: boolean; calendarRange: CalendarRange }
-export const defaultDisplay: DisplaySettings = { layout: "list", showCompleted: false, calendarRange: "month" };
+export interface DisplaySettings extends Pick<ProjectDisplay, "sorting" | "deadline" | "priority" | "label"> { layout: Layout; showCompleted: boolean; calendarRange: CalendarRange }
+export const defaultDisplay: DisplaySettings = { layout: "list", showCompleted: false, calendarRange: "month", sorting: "manual", deadline: "all", priority: "all", label: "all" };
 
 export const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 /** date-fns addDays: same local wall time `n` calendar days later (not n × 24h). */
@@ -64,6 +65,8 @@ export const labels = {
     return `${base} · ${weekday}`;
   },
   weekday: (date: Date) => weekdayShort.format(date),
+  /** "MMMM" */
+  monthName: (date: Date) => monthLong.format(date),
   /** "MMMM yyyy" */
   month: (date: Date) => `${monthLong.format(date)} ${date.getFullYear()}`,
   /** "MMM d" */

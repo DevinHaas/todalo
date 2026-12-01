@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router";
 import { Blocks, Camera, CalendarDays, Sunrise, ChevronLeft, Keyboard, PanelLeft, Palette, Search, Settings, UserRound, X } from "lucide-react";
 import { Sprout } from "./sprout-face";
@@ -10,6 +10,9 @@ import { AppearanceSettingsScreen, SidebarSettingsScreen } from "./personalizati
 import { SmartDatesSettingScreen } from "./settings-screen";
 import { GoalsHiddenSettingScreen } from "./goal-screens";
 import { SettingSwitch } from "./settings-views";
+import { openSetup } from "./onboarding";
+import { openPaywall } from "./paywall";
+import { isPaid } from "../../../packages/server/src/plans";
 import { CalendarSettingsScreen } from "./calendar-screens";
 import { ShortcutSettingsScreen } from "./keyboard-screens";
 import { ImportSettingsScreen } from "./import-screen";
@@ -53,6 +56,13 @@ function AccountSection({ account }: { account: Account }) {
         {photo.error && <span className="account-photo-error" role="alert">{photo.error}</span>}
       </div>
       <button type="button" className="button outline" disabled={pending} onClick={async () => { setPending(true); await session.signOut(); setPending(false); }}>{pending ? "Please wait…" : "Log out"}</button>
+    </section>
+    <section className="account-plan" aria-labelledby="plan-title">
+      <div>
+        <h3 id="plan-title" className="account-section-title">Plan</h3>
+        <p>{member?.plan === "lifetime" ? "todalo Lifetime. Thank you for backing todalo." : member?.plan === "pro" ? "todalo Pro." : "Free: seasons, goals and up to 5 projects."}</p>
+      </div>
+      {!isPaid(member?.plan ?? "free") && <button type="button" className="button" onClick={() => openPaywall("settings")}>Upgrade to Pro</button>}
     </section>
     {member && <section className="account-membership" aria-labelledby="membership-title">
       <h3 id="membership-title" className="account-section-title">Membership</h3>
@@ -135,6 +145,8 @@ function SoundPicker({ slot, title }: { slot: SoundSlot; title: string }) {
 }
 
 function GeneralSection({ userId }: { userId: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [feel, setFeel] = useState(haptics.enabled);
   const [audible, setAudible] = useState(sounds.enabled);
   return <div className="settings-general">
@@ -148,6 +160,10 @@ function GeneralSection({ userId }: { userId: string }) {
     </>}
     {hapticsSupported && <SettingSwitch title="Haptic feedback" hint="Feel a tap when you complete a task." checked={feel}
       onChange={(on) => { haptics.set(on); setFeel(on); }} />}
+    <div className="setting-card">
+      <span><span className="setting-title">Onboarding</span><span className="setting-hint">Walk through setup again and restart the Getting started list.</span></span>
+      <button type="button" className="button outline" onClick={() => { navigate(settingsBackground(location) ?? "/today"); openSetup(); }}>Replay</button>
+    </div>
   </div>;
 }
 
@@ -167,6 +183,8 @@ function sectionBody(id: SettingsSection, account: Account): ReactNode {
   }
 }
 
+const sheet = () => matchMedia("(max-width: 767px)").matches;
+
 /**
  * Settings modal (`/settings/:section`) over the screen it was opened from: a searchable
  * category list and the chosen page. Narrow screens show one column: `/settings` is the
@@ -183,7 +201,42 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
   const shown = known ?? settingsSections[0];
   const results = searchSettings(query);
   const go = (to: To) => navigate(to, { replace: true, state: location.state });
-  const close = () => navigate(background);
+  const drag = useRef<{ id: number; y: number; time: number; moved: boolean } | null>(null);
+  const closing = useRef(false);
+  // The phone's sheet drops (from wherever a swipe left it) and the dim fades before the route leaves.
+  const close = () => {
+    const el = dialog.current, backdrop = el?.parentElement;
+    if (closing.current) return;
+    if (!el || !backdrop || !sheet() || matchMedia("(prefers-reduced-motion: reduce)").matches) return navigate(background);
+    closing.current = true;
+    const ease = { duration: 280, easing: "cubic-bezier(.32, .72, 0, 1)", fill: "forwards" as const };
+    backdrop.animate([{ backgroundColor: getComputedStyle(backdrop).backgroundColor }, { backgroundColor: "transparent" }], ease);
+    el.animate([{ transform: el.style.transform || "none" }, { transform: "translateY(100%)" }], ease).onfinish = () => navigate(background);
+  };
+  // A finger on the handle or a header pulls the sheet down; far or fast enough closes it. The
+  // pointer is captured only once it moves, so taps on the header's buttons stay clicks.
+  const grab = (event: PointerEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (sheet() && target.closest(".settings-grab, .settings-nav-head, .settings-pane-head") && !target.closest("button, a, input"))
+      drag.current = { id: event.pointerId, y: event.clientY, time: event.timeStamp, moved: false };
+  };
+  const pull = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current, el = dialog.current;
+    if (!start || !el || start.id !== event.pointerId) return;
+    const dy = Math.max(0, event.clientY - start.y);
+    if (!start.moved && dy < 6) return;
+    if (!start.moved) { start.moved = true; event.currentTarget.setPointerCapture(event.pointerId); }
+    el.style.transform = `translateY(${dy}px)`;
+  };
+  const release = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current, el = dialog.current;
+    drag.current = null;
+    if (!start?.moved || !el) return;
+    const dy = event.clientY - start.y;
+    if (dy > 120 || (dy > 30 && dy / (event.timeStamp - start.time) > .5)) return close();
+    el.animate([{ transform: el.style.transform }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    el.style.transform = "";
+  };
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -200,7 +253,9 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
   return <div className="dialog-backdrop settings-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="settings-page-title" tabIndex={-1}
       className="settings-dialog" data-section={param ? "open" : undefined}
+      onPointerDown={grab} onPointerMove={pull} onPointerUp={release} onPointerCancel={release}
       onKeyDown={(event) => { if (event.key === "Escape" && (event.target as Element).closest('[role="dialog"]') === dialog.current) close(); }} data-region="settings">
+      <div className="settings-grab" aria-hidden="true" />
       <nav className="settings-nav" aria-label="Settings">
         <div className="settings-nav-head"><h2 className="settings-title">Settings</h2>
           <button type="button" className="icon-button settings-close-narrow" aria-label="Close settings" onClick={close}><X /></button></div>

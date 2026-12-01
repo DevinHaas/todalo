@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach: talk full screen, step aside for changes</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css. Icons are Lucide (lucide-react 1.23). */
+  :root {
+    --brand:#dc4c3e; --brand-hover:#c3392c; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --today:#058527;
+    --r-md:4px; --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+    --ease:cubic-bezier(.32,.72,0,1);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--fg); }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { display:flex; align-items:center; gap:12px; padding:14px 20px 6px; }
+  header.top h1 { font-size:15px; margin:0; }
+  header.top p { margin:2px 0 0; color:var(--mfg); max-width:860px; }
+  header.top .ctl { margin-left:auto; display:flex; gap:8px; }
+  .btn { font:inherit; font-size:13px; border:0; border-radius:var(--r-lg); padding:6px 12px; background:var(--brand); color:#fff; cursor:pointer; }
+  .btn.outline { background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); }
+  .row { display:flex; gap:26px; padding:10px 20px 8px; overflow-x:auto; align-items:flex-start; }
+  .col { flex:none; }
+  .col h2 { font-size:13px; margin:0 0 8px; }
+  .state { display:flex; gap:6px; padding:0 20px 6px; font-size:11.5px; color:var(--subtle); align-items:center; }
+  .state span { padding:2px 8px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); transition:background .2s, color .2s; }
+  .state span.on { background:var(--fg); color:#fff; box-shadow:none; }
+
+  /* calendar (shared) */
+  .hr { position:absolute; left:0; right:0; border-top:1px solid var(--border-subtle); }
+  .hr span { position:absolute; left:5px; top:-7px; font-size:9.5px; color:var(--subtle); background:#fff; padding-right:3px; }
+  .cols { position:absolute; inset:0 0 0 var(--axis); display:grid; grid-template-columns:repeat(5,1fr); }
+  .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .blk { position:absolute; left:2px; right:3px; border-radius:var(--r-md); background:var(--bg); border-left:3px solid var(--bd); padding:2px 5px; font-size:10.5px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .35s, box-shadow .35s, opacity .35s; }
+  .blk b { font-weight:600; }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border:1px dashed var(--bd); border-left:0; border-radius:inherit; }
+  .blk.from { opacity:.3; background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk .x { position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:#fff; color:var(--mfg); display:grid; place-items:center; box-shadow:0 0 0 1px var(--border); }
+  .blk .x svg { width:9px; height:9px; }
+  .blk:not(.ghost) .x { display:none; }
+  .now { position:absolute; left:0; right:0; border-top:1.5px solid var(--brand); z-index:2; }
+
+  /* coach surface (shared) */
+  .coach { position:absolute; z-index:8; background:#fff; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-popover); }
+  .chd { flex:none; display:flex; align-items:center; gap:6px; padding:6px 6px 0 12px; height:32px; font-size:12px; font-weight:600; color:var(--mfg); transition:height .45s var(--ease), opacity .3s; }
+  .chd .mk { color:var(--brand); display:flex; }
+  .chd .sp { flex:1; }
+  .thread { flex:1 1 0; min-height:0; padding:8px 12px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; scrollbar-width:none; transition:opacity .3s; }
+  .thread > :first-child { margin-top:auto; }
+  .review { flex:none; height:0; overflow:hidden; opacity:0; transition:height .45s var(--ease), opacity .3s; }
+  .rv { display:flex; align-items:center; gap:6px; padding:8px 8px 4px 12px; font-size:12.5px; }
+  .rv .mk { color:var(--brand); display:flex; }
+  .rv .mk svg { width:14px; height:14px; }
+  .rv .sum b { font-weight:600; }
+  .rv .sum span { color:var(--mfg); }
+  .rv .sp { flex:1; }
+  .rv .ok { color:var(--mfg); display:flex; align-items:center; gap:5px; }
+  .rv .ok svg { color:var(--today); width:13px; height:13px; }
+  .rv .ok .u { margin-left:8px; display:inline-flex; gap:4px; align-items:center; color:var(--fg); }
+  .rv .ok .u svg { color:var(--mfg); }
+  .approve { height:26px; white-space:nowrap; padding:0 10px; border-radius:var(--r-lg); background:var(--brand); color:#fff; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; transition:transform .15s, background .15s; }
+  .approve svg { width:13px; height:13px; }
+  .approve.press { transform:scale(.9); background:var(--brand-hover); }
+  .discard { font-size:12px; color:var(--mfg); padding:0 4px; }
+  .applied .approve, .applied .discard, .applied .up, .applied .hint, .applied .rmic { display:none; }
+  .rv .hint { white-space:nowrap; }
+
+  .msg-u { align-self:flex-end; max-width:82%; animation:in .3s ease-out both; }
+  .msg-u .b { background:var(--muted); border-radius:12px 12px 3px 12px; padding:6px 10px; font-size:12.5px; }
+  .msg-u .b.live { color:var(--mfg); }
+  .msg-u .via { display:flex; align-items:center; gap:4px; color:var(--subtle); font-size:10.5px; margin-top:3px; justify-content:flex-end; }
+  .msg-u .via svg { width:11px; height:11px; }
+  .msg-c { display:flex; gap:8px; font-size:12.5px; animation:in .3s ease-out both; }
+  .msg-c .mk { color:var(--brand); padding-top:1px; display:flex; }
+  .msg-c .mk svg { width:14px; height:14px; }
+  .msg-c .body { flex:1; min-width:0; }
+  .act { display:inline-flex; align-items:center; gap:6px; margin-top:5px; font-size:11.5px; color:var(--mfg); padding:3px 9px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); }
+  .act svg { width:12px; height:12px; color:var(--brand); }
+  .act.done svg { color:var(--today); }
+  .act .u { display:inline-flex; gap:3px; align-items:center; color:var(--fg); margin-left:4px; }
+  .act .u svg { color:var(--mfg); }
+
+  .ib { width:28px; height:28px; border-radius:var(--r-lg); display:grid; place-items:center; color:var(--mfg); flex:none; transition:background .2s, color .2s, box-shadow .2s; }
+  .ib svg { width:15px; height:15px; }
+  .ib.send { background:var(--brand); color:#fff; } .ib.send.off { background:#ececec; }
+  .ib.mic.live { background:var(--brand); color:#fff; border-radius:50%; animation:pulse 1.2s infinite; }
+  .ib.hl { background:var(--muted); color:var(--fg); box-shadow:0 0 0 2px rgb(220 76 62 / .35); }
+  .bar { display:flex; align-items:center; gap:2px; padding:5px; }
+  .bar .f { flex:1; min-width:0; padding:5px 6px; font-size:13px; color:var(--subtle); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgb(220 76 62 / .14); } }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; flex:none; color:var(--brand); vertical-align:middle; }
+  .wave i { width:2px; background:currentColor; border-radius:1px; height:3px; animation:wv .9s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.12s } .wave i:nth-child(3) { animation-delay:.24s } .wave i:nth-child(4) { animation-delay:.36s } .wave i:nth-child(5) { animation-delay:.48s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:12px } }
+
+  /* states: .compact (today's Coach), .full (just talking), .review (changes on the calendar), .brief (quick follow-up while reviewing) */
+  .review-on .review, .brief .review { opacity:1; height:40px; }
+  .phone.review-on .review, .phone.brief .review { height:88px; }
+  .review-on .thread { opacity:0; padding-top:0; padding-bottom:0; }
+  .review-on .chd, .brief .chd { height:0; opacity:0; }
+
+  /* mac */
+  .mac { position:relative; width:760px; height:540px; background:#fff; border-radius:10px; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 18px 44px rgba(0,0,0,.18); overflow:hidden; --axis:40px; }
+  .traffic { position:absolute; left:12px; top:11px; display:flex; gap:6px; z-index:9; } .traffic i { width:10px; height:10px; border-radius:50%; background:#e2e2e2; }
+  .side { position:absolute; left:0; top:0; bottom:0; width:132px; background:#fcfaf8; border-right:1px solid #f0eeeb; padding:36px 10px 0; font-size:12px; color:var(--mfg); }
+  .side .add { display:flex; align-items:center; gap:6px; color:var(--brand); font-weight:600; margin-bottom:10px; }
+  .side div.n { padding:4px 0; }
+  .main { position:absolute; left:132px; right:0; top:0; bottom:0; }
+  .tb { height:44px; display:flex; align-items:center; gap:8px; padding:8px 14px 0; font-weight:600; font-size:15px; }
+  .heads { display:grid; grid-template-columns:var(--axis) repeat(5,1fr); font-size:10.5px; color:var(--subtle); text-align:center; padding:4px 0; border-bottom:1px solid var(--border-subtle); }
+  .heads .t { color:var(--brand); font-weight:600; }
+  .grid { position:absolute; left:0; right:0; top:70px; bottom:0; }
+  .mac .coach { left:89px; width:450px; bottom:14px; height:236px; border-radius:var(--r-xl); transition:left .5s var(--ease), width .5s var(--ease), bottom .5s var(--ease), height .5s var(--ease), border-radius .5s var(--ease); }
+  .mac .full .coach, .mac.full .coach { left:0; width:628px; bottom:0; height:540px; border-radius:0; box-shadow:none; }
+  .mac.full .chd { height:44px; padding:8px 10px 0 16px; border-bottom:1px solid var(--border-subtle); font-size:13px; }
+  .mac.full .thread { padding:14px calc(50% - 240px); gap:12px; }
+  .mac.full .inp { padding:0 calc(50% - 250px) 18px; }
+  .mac.full .bar { box-shadow:inset 0 0 0 1px var(--border); border-radius:var(--r-xl); }
+  .mac.review-on .coach { height:84px; }
+  .mac.brief .coach { height:230px; }
+  .mac .inp { flex:none; transition:padding .5s var(--ease); }
+
+  /* phone */
+  .phone { position:relative; width:320px; height:700px; background:#fff; border-radius:42px; box-shadow:0 0 0 8px #1d1d1f, 0 16px 40px rgba(0,0,0,.18); overflow:hidden; --axis:28px; }
+  .ptb { height:76px; padding:42px 16px 0; display:flex; align-items:center; font-weight:700; font-size:20px; }
+  .pheads { display:grid; grid-template-columns:var(--axis) repeat(5,1fr); font-size:10px; color:var(--subtle); text-align:center; padding:2px 0 4px; border-bottom:1px solid var(--border-subtle); }
+  .pheads .t { color:var(--brand); font-weight:600; }
+  .pgrid { position:absolute; left:0; right:4px; top:104px; height:460px; }
+  .phone .blk { font-size:9px; padding:1px 3px; left:1px; right:2px; border-left-width:2px; }
+  .phone .hr span { font-size:8.5px; left:3px; }
+  .phone .coach { left:0; right:0; bottom:0; top:300px; border-radius:16px 16px 0 0; box-shadow:0 -4px 20px rgb(0 0 0 / .12); transition:top .5s var(--ease), border-radius .5s var(--ease); padding-bottom:22px; }
+  .phone .grab { width:36px; height:4px; border-radius:2px; background:#d9d9d9; margin:6px auto 0; flex:none; transition:opacity .3s; }
+  .phone.full .coach { top:0; border-radius:0; box-shadow:none; padding-top:40px; }
+  .phone.full .grab { opacity:0; }
+  .phone.full .chd { border-bottom:1px solid var(--border-subtle); height:40px; padding-bottom:6px; font-size:14px; }
+  .phone.review-on .coach { top:578px; }
+  .phone.brief .coach { top:396px; }
+  .vin { flex:none; display:flex; align-items:center; justify-content:center; gap:22px; padding-top:8px; position:relative; height:76px; transition:height .45s var(--ease), opacity .3s; overflow:hidden; }
+  .vin .big { width:52px; height:52px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; }
+  .vin .big svg { width:22px; height:22px; }
+  .vin .big.live { animation:pulse 1.2s infinite; }
+  .vin .side-b { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; color:var(--mfg); background:var(--muted); }
+  .vin .lbl { position:absolute; bottom:2px; left:0; right:0; text-align:center; font-size:10.5px; color:var(--subtle); }
+  .phone.review-on .vin, .phone.brief .vin { height:0; opacity:0; }
+  .phone .rv { flex-wrap:wrap; padding:8px 12px 0; }
+  .phone .rv .row2 { width:100%; display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .phone .rv .row2 .hint { flex:1; font-size:11.5px; color:var(--subtle); }
+  .phone .rv .ib.mic { background:var(--muted); color:var(--fg); border-radius:50%; width:34px; height:34px; }
+  .phone .rv .ib.mic.live { background:var(--brand); color:#fff; }
+  .phone .approve { height:32px; padding:0 14px; font-size:13px; }
+
+  .notes { padding:0 20px 30px; color:var(--mfg); max-width:1120px; }
+  .notes li { margin:3px 0; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></symbol>
+  <symbol id="chev-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+</svg>
+<header class="top">
+  <div>
+    <h1>Coach: talk full screen, step aside for changes</h1>
+    <p>An expand icon in the Coach's top-right corner opens it full screen, like a normal chat. While you're only talking, the chat stays. As soon as the Coach is about to change something, the chat folds away and the calendar shows the changes for you to approve. A follow-up opens the chat for a moment, then it folds away again while the change happens.</p>
+  </div>
+  <div class="ctl"><button class="btn" id="play">Play</button><button class="btn outline" id="slow">Speed 1×</button></div>
+</header>
+<div class="state" id="S"><b style="font-weight:600;color:var(--fg)">State</b><span data-s="compact">Coach</span><span data-s="full">Full screen · talking</span><span data-s="review-on">Changes · review</span><span data-s="brief">Follow-up</span></div>
+<div class="row">
+  <div class="col"><h2>macOS · the Coach bar (bottom centre) with an expand icon</h2><div class="mac" id="M"></div></div>
+  <div class="col"><h2>iPhone · the Coach sheet with an expand icon</h2><div class="phone" id="P"></div></div>
+</div>
+<ul class="notes">
+  <li><b>Two states, one switch the Coach controls.</b> Talking keeps the chat. When a reply contains changes, the chat folds into a one-line review bar and the calendar takes the screen.</li>
+  <li><b>Follow-ups don't leave the review.</b> Speaking or typing in the review bar opens a short slice of the chat. When the Coach adjusts the plan, the slice folds away and the block moves.</li>
+  <li><b>Approve returns you to where you were.</b> If you started in full screen, you go back to the chat, with a receipt and Undo.</li>
+  <li><b>You stay in charge.</b> The expand / collapse icon always wins; the up arrow in the review bar reopens the chat without approving. Each dashed block has an × to drop just that change.</li>
+</ul>
+<script>
+let speed = +new URLSearchParams(location.search).get("speed") || 1;
+const wait = ms => new Promise(r => setTimeout(r, ms / speed));
+const EASE = "cubic-bezier(.32,.72,0,1)";
+const icon = id => `<svg class="i"><use href="#${id}"/></svg>`;
+const wave = `<span class="wave"><i></i><i></i><i></i><i></i><i></i></span>`;
+const rect = el => el.getBoundingClientRect();
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"] };
+const BLOCKS = [[0,9,11,"Deep work","blue"],[1,9,10.5,"Write essay","purple"],[1,14,15,"Design review","blue"],[2,8.5,8.75,"Standup","blue"],[2,9.5,11.5,"Deep work","blue"],[2,16.5,17.5,"Gym","green"],[3,8.5,8.75,"Standup","blue"],[3,10,11.5,"Essay draft","purple"],[4,13,15,"Deep work","blue"]];
+const DAYS = ["Mon 9","Tue 10","Wed 11","Thu 12","Fri 13"];
+
+function grid(host, H0, H1, h) {
+  const px = (h - 8) / (H1 - H0), y = t => 4 + (t - H0) * px;
+  let s = ""; for (let t = H0; t < H1; t += 2) s += `<div class="hr" style="top:${y(t)}px"><span>${t}</span></div>`;
+  host.innerHTML = s + `<div class="cols">${"<div></div>".repeat(5)}</div>`;
+  const cols = host.querySelector(".cols");
+  const place = (el, b) => Object.assign(el.style, { top:y(b.s) + "px", height:Math.max(11, (b.e - b.s) * px - 2) + "px" });
+  const block = (b, ghost) => {
+    const el = document.createElement("div"); el.className = "blk" + (ghost ? " ghost" : "");
+    el.style.setProperty("--bg", COL[b.c][0]); el.style.setProperty("--bd", COL[b.c][1]);
+    el.innerHTML = `<b>${b.t}</b><span class="x">${icon("x")}</span>`; place(el, b); cols.children[b.d].appendChild(el); return el;
+  };
+  const els = {}; BLOCKS.forEach(([d, s, e, t, c]) => { els[d + t] = block({ d, s, e, t, c }); });
+  cols.children[2].insertAdjacentHTML("beforeend", `<div class="now" style="top:${y(13.33)}px"></div>`);
+  return { block, els };
+}
+async function morph(from, el, ms = 700) {
+  const a = rect(from), b = rect(el);
+  await el.animate([
+    { transform:`translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.max(.2, a.height / b.height)})`, opacity:.35, transformOrigin:"0 0" },
+    { transform:"none", opacity:1, transformOrigin:"0 0" }], { duration:ms / speed, easing:EASE }).finished;
+}
+
+function coachShell(isMac) {
+  const inp = isMac
+    ? `<div class="inp"><div class="bar"><span class="ib">${icon("paperclip")}</span><div class="f">Ask the Coach or ask for a change…</div><span class="ib mic">${icon("mic")}</span><span class="ib send off">${icon("arrow-up")}</span></div></div>`
+    : `<div class="vin"><span class="side-b">${icon("keyboard")}</span><span class="big mic">${icon("mic")}</span><span class="side-b" style="visibility:hidden"></span><span class="lbl">Tap to talk</span></div>`;
+  const rvMic = isMac ? "" : `<div class="row2"><span class="ib mic rmic">${icon("mic")}</span><span class="hint">Ask for a change</span><span class="discard">Discard</span><span class="approve">${icon("check")}Approve 3</span></div>`;
+  const rvRight = isMac ? `<span class="discard">Discard</span><span class="approve">${icon("check")}Approve 3</span>` : "";
+  return `<div class="coach">
+      ${isMac ? "" : `<div class="grab"></div>`}
+      <div class="chd"><span class="mk">${icon("sparkles")}</span>Coach<span class="sp"></span><span class="ib exp" title="Full screen">${icon("max")}</span></div>
+      <div class="thread"><div class="msg-c"><span class="mk">${icon("sparkles")}</span><div class="body">Ask, plan or add. Just talk.</div></div></div>
+      <div class="review"><div class="rv"><span class="mk">${icon("sparkles")}</span><span class="sum"><b>3 changes</b> <span>this week</span></span><span class="ib up" title="Show chat">${icon("chev-up")}</span><span class="sp"></span>${rvRight}${rvMic}</div></div>
+      ${inp}
+    </div>`;
+}
+
+function build(isMac) {
+  const root = document.getElementById(isMac ? "M" : "P");
+  root.className = isMac ? "mac compact" : "phone compact";
+  if (isMac) {
+    root.innerHTML = `<div class="traffic"><i></i><i></i><i></i></div>
+      <div class="side"><div class="add">${icon("plus")}Add task</div><div class="n">Inbox</div><div class="n">Today</div><div class="n" style="color:var(--fg);font-weight:600">Upcoming</div><div class="n">Goals</div></div>
+      <div class="main"><div class="tb">Upcoming</div><div class="heads"><span></span>${DAYS.map((d, i) => `<span class="${i === 2 ? "t" : ""}">${d}</span>`).join("")}</div><div class="grid"></div>${coachShell(true)}</div>`;
+  } else {
+    root.innerHTML = `<div class="ptb">This week</div><div class="pheads"><span></span>${DAYS.map((d, i) => `<span class="${i === 2 ? "t" : ""}">${d.replace(" ", "<br>")}</span>`).join("")}</div><div class="pgrid"></div>${coachShell(false)}`;
+  }
+  const g = isMac ? grid(root.querySelector(".grid"), 8, 20, 470) : grid(root.querySelector(".pgrid"), 8, 20, 460);
+  const $ = s => root.querySelector(s);
+  const thread = $(".thread");
+  let st = "compact";
+  const stick = () => { const t0 = performance.now(); const f = () => { thread.scrollTop = thread.scrollHeight; if (performance.now() - t0 < 700) requestAnimationFrame(f); }; f(); };
+  const dev = { g, thread, root, isMac,
+    get state() { return st; },
+    async set(s) {
+      root.classList.remove(st); st = s; root.classList.add(s);
+      if (isMac) document.querySelectorAll("#S span").forEach(x => x.classList.toggle("on", x.dataset.s === s));
+      $(".exp").innerHTML = icon(s === "full" ? "min" : "max");
+      stick(); await wait(560);
+    },
+    async press(sel) { const el = $(sel); el.classList.add("hl"); await wait(380); el.classList.remove("hl"); },
+    async speak(text) {
+      const mic = st === "review-on" || st === "brief" ? (isMac ? $(".bar .mic") : $(".rmic")) : $(".mic");
+      mic.classList.add("live"); if (!isMac && st !== "brief") $(".lbl").textContent = "Listening… tap to stop";
+      const m = document.createElement("div"); m.className = "msg-u"; m.innerHTML = `<div class="b live"></div>`; thread.appendChild(m);
+      const b = m.firstChild, w = text.split(" ");
+      for (let i = 1; i <= w.length; i++) { b.textContent = w.slice(0, i).join(" "); thread.scrollTop = thread.scrollHeight; await wait(100); }
+      mic.classList.remove("live"); b.classList.remove("live"); if (!isMac) $(".lbl").textContent = "Tap to talk";
+      m.insertAdjacentHTML("beforeend", `<div class="via">${icon("mic")}Spoken</div>`); thread.scrollTop = thread.scrollHeight;
+      await wait(350);
+    },
+    async say(text) {
+      const c = document.createElement("div"); c.className = "msg-c"; c.innerHTML = `<span class="mk">${icon("sparkles")}</span><div class="body"><span class="txt"></span></div>`;
+      thread.appendChild(c); const t = c.querySelector(".txt"), w = text.split(" ");
+      for (let i = 1; i <= w.length; i++) { t.textContent = w.slice(0, i).join(" "); thread.scrollTop = thread.scrollHeight; await wait(36); }
+      return c.querySelector(".body");
+    },
+    // a reply that contains changes: show "Planning…", then fold the chat away
+    async act(label) {
+      const body = thread.lastElementChild.querySelector(".body");
+      body.insertAdjacentHTML("beforeend", `<br><span class="act">${wave}${label}</span>`); thread.scrollTop = thread.scrollHeight;
+      await wait(900); return body.querySelector(".act:last-child");
+    },
+    sum(html) { $(".rv .sum").innerHTML = html; },
+    approveBtn: () => $(".approve"),
+  };
+  return dev;
+}
+
+async function run(dev) {
+  const { g } = dev;
+  await wait(900);
+  // 1 · open full screen from the corner icon
+  await dev.press(".exp"); await dev.set("full");
+  await wait(300);
+  // 2 · just talking: the chat stays
+  await dev.speak("This week feels like too much. I don't even know where to start.");
+  await dev.say("That's a lot to hold. What's weighing on you most right now?");
+  await wait(900);
+  await dev.speak("The investor update, mostly. And I keep pushing the essay. Oh, and I have to call the dentist.");
+  await dev.say("Those three fit this week. Want me to place them?");
+  await wait(900);
+  // 3 · an action: chat folds away, calendar shows the changes
+  await dev.speak("Yes, do it.");
+  await dev.say("Placing them in your week.");
+  const actChip = await dev.act("3 changes");
+  await dev.set("review-on");
+  const iu = g.block({ d:2, s:14, e:16, t:"Investor update", c:"purple" }, true);
+  await iu.animate([{ opacity:0, transform:"translateY(-14px) scale(.96)" }, { opacity:1, transform:"none" }], { duration:500 / speed, easing:EASE }).finished;
+  await wait(250);
+  const essay0 = g.els["3Essay draft"];
+  let essay = g.block({ d:0, s:14, e:15.5, t:"Essay draft", c:"purple" }, true);
+  essay0.classList.add("from"); await morph(essay0, essay);
+  await wait(250);
+  const dent = g.block({ d:3, s:9, e:9.5, t:"Call dentist", c:"green" }, true);
+  await dent.animate([{ opacity:0, transform:"translateY(-14px) scale(.96)" }, { opacity:1, transform:"none" }], { duration:500 / speed, easing:EASE }).finished;
+  await wait(1600);
+  // 4 · follow-up: the chat opens briefly, then folds while the block moves
+  await dev.set("brief");
+  await dev.speak("Can the essay go on Friday morning instead?");
+  await dev.say("Sure. Friday 9:00–10:30, before your deep work.");
+  await wait(700);
+  await dev.set("review-on");
+  const essay2 = g.block({ d:4, s:9, e:10.5, t:"Essay draft", c:"purple" }, true);
+  await morph(essay, essay2); essay.remove(); essay = essay2;
+  await wait(1700);
+  // 5 · approve: blocks go solid, back to the chat with a receipt
+  const ap = dev.approveBtn(); ap.classList.add("press"); await wait(170); ap.classList.remove("press");
+  dev.root.querySelectorAll(".blk.ghost").forEach((el, i) => setTimeout(() => el.classList.remove("ghost"), i * 90 / speed));
+  dev.root.querySelectorAll(".blk.from").forEach(el => el.animate([{ opacity:.3 }, { opacity:0 }], { duration:400 / speed, fill:"forwards" }));
+  dev.root.classList.add("applied");
+  dev.sum(`<span class="ok">${icon("check")}3 changes applied<span class="u">${icon("undo")}Undo</span></span>`);
+  await wait(1500);
+  actChip.classList.add("done"); actChip.innerHTML = `${icon("check")}3 changes applied<span class="u">${icon("undo")}Undo</span>`;
+  await dev.set("full");
+  await dev.say("Done. Wednesday afternoon is for the investor update, Friday morning for the essay, and the dentist is Thursday at 9. How does the week feel now?");
+}
+let running = false;
+async function play() { if (running) return; running = true; await Promise.all([run(build(true)), run(build(false))]); running = false; }
+document.getElementById("play").onclick = play;
+document.getElementById("slow").onclick = e => { speed = speed === 1 ? .5 : speed === .5 ? 2 : 1; e.target.textContent = `Speed ${speed}×`; };
+play();
+</script>
+</body>
+</html>

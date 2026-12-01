@@ -17,7 +17,7 @@ const tint = (color: string, percent: number): CSSProperties => ({ backgroundCol
 
 /** Legacy EventRow: list sections and all-day rows. */
 export function EventRow({ event }: { event: CalendarEventDto }) {
-  return <a className="event-row" {...link(event)}>
+  return <a className="event-row" {...link(event)} data-event-id={event.id}>
     <span className="event-dot" style={dot(event.color)} />
     <span className="event-title">{event.title}</span>
     {!event.allDay && <span className="event-time">{labels.time(new Date(event.start))}</span>}
@@ -26,7 +26,7 @@ export function EventRow({ event }: { event: CalendarEventDto }) {
 
 /** Legacy EventChip: month cells. */
 export function EventChip({ event }: { event: CalendarEventDto }) {
-  return <a className="event-chip" style={tint(event.color, 20)} {...link(event)}>
+  return <a className="event-chip" style={tint(event.color, 20)} {...link(event)} data-event-id={event.id}>
     <span className="event-dot small" style={dot(event.color)} /><span className="event-title">{event.title}</span>
   </a>;
 }
@@ -34,7 +34,7 @@ export function EventChip({ event }: { event: CalendarEventDto }) {
 /** Legacy TimedEventBlock: schedule columns, placed like task blocks. */
 export function EventBlock({ event, style }: { event: CalendarEventDto; style?: CSSProperties }) {
   const block = blockFor(event.start, event.end);
-  return <a className="event-block" style={{ top: block.top, height: block.height, borderColor: event.color, ...tint(event.color, 15), ...style }} {...link(event)}>
+  return <a className="event-block" style={{ top: block.top, height: block.height, borderColor: event.color, ...tint(event.color, 15), ...style }} {...link(event)} data-event-id={event.id}>
     <span className="timed-title">{event.title}</span><span className="timed-range">{labels.time(block.start)}–{labels.time(block.end)}</span>
   </a>;
 }

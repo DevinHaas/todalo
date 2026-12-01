@@ -313,7 +313,7 @@ export function TaskCollectionView({ kind, state, onRetry, ...slots }: Collectio
   if (!state.data) return <div className="collection"><h1 className="page-title">{kind === "label" ? "Label not found" : "Filter not found"}</h1>
     <p className="state">This {kind} does not exist or you do not have access to it.</p>{manage}</div>;
   return <div className="collection">
-    <div className="project-header"><h1 className="page-title">{state.data.name}</h1>{!slots.layout && slots.selection?.control}</div>
+    <div className="project-header"><h1 className="page-title">{state.data.name}</h1></div>
     {state.data.description && <p className="state">{state.data.description}</p>}
     {manage}
     {state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}

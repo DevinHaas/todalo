@@ -4,13 +4,15 @@ import { metadataReads, tasks } from "./runtime";
 import { taskUrl } from "./links";
 import { operationId, taskMutations } from "./tasks";
 import { nativeFeedback } from "./feedback";
+import { markStep } from "./onboarding";
 import type { RowActions } from "./views";
 
 /** The signed-in user's task writes (taskMutations) for any screen. */
 export function useTaskWrites(userId: string) {
   const cache = useQueryClient();
-  const writes = useMemo(() => taskMutations(tasks, cache, userId, nativeFeedback), [cache, userId]);
-  const create = useMutation(writes.create);
+  // Onboarding's checklist ticks "Check off a task" and "Add a task" from here.
+  const writes = useMemo(() => taskMutations(tasks, cache, userId, { play: (event) => { if (event === "taskCompleted") markStep("complete"); nativeFeedback.play(event); } }), [cache, userId]);
+  const create = useMutation({ ...writes.create, mutationFn: async (task: Parameters<typeof writes.create.mutationFn>[0]) => { const saved = await writes.create.mutationFn(task); markStep("add"); return saved; } });
   const complete = useMutation(writes.complete);
   const remove = useMutation(writes.remove);
   const update = useMutation(writes.update);

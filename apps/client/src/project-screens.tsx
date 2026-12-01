@@ -99,7 +99,7 @@ export function ProjectScreen({ account }: { account: Account }) {
     due: (task, day) => update(task, day ? dueDetails(task, day) : datedDetails(task, { dueDate: null, dueDateEnd: null })),
     deadline: (task, day) => update(task, deadlineDetails(task, day)),
   };
-  const calendarDisplay = { layout: "calendar" as const, showCompleted: display.showCompleted, calendarRange: display.calendarRange,
+  const calendarDisplay = { layout: "calendar" as const, showCompleted: display.showCompleted, calendarRange: display.calendarRange, sorting: display.sorting, deadline: display.deadline, priority: display.priority, label: display.label,
     set: (change: { calendarRange?: ProjectDisplay["calendarRange"]; showCompleted?: boolean }) => void project.update({ display: { ...display, ...change } }).catch(() => {}) };
   return <ProjectView
     key={id}

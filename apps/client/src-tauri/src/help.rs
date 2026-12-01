@@ -16,6 +16,20 @@ pub fn open_help(app: tauri::AppHandle, article: Option<String>) -> Result<(), S
         .map_err(|_| FAILED.to_owned())
 }
 
+/// The paywall's Terms and Privacy links: two fixed pages, not a general URL opener.
+#[tauri::command]
+pub fn open_legal(app: tauri::AppHandle, page: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = match page.as_str() {
+        "terms" => "https://todalo.app/terms",
+        "privacy" => "https://todalo.app/privacy",
+        _ => return Err("This page does not exist.".to_owned()),
+    };
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|_| "The page could not be opened.".to_owned())
+}
+
 fn help_url(article: Option<&str>) -> Option<String> {
     let links: serde_json::Value = serde_json::from_str(LINKS).ok()?;
     let base = links["base"].as_str()?;

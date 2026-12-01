@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { CalendarCheck, CalendarRange, CircleCheck, Moon, Sunrise, X } from "lucide-react";
+import { CalendarCheck, CalendarRange, Check, ChevronRight, CircleCheck, Moon, Sunrise, X } from "lucide-react";
 import { Sprout } from "./sprout-face";
-import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsDto, type RitualsDto, type RunStatus, type WeekGoalSummary } from "./rituals";
+import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsDto, type RitualsDto, type RunStatus, type TimelineItem, type WeekGoalSummary } from "./rituals";
 import { GoalIcon } from "./goal-views";
 import {
   Badge, Button, Field, FieldContent, FieldDescription, FieldLabel, Hint, Input, Label, Progress, RadioGroup, RadioGroupItem, RightSidebar, Select,
@@ -21,7 +21,7 @@ export function RitualSettingsForm({ settings, disabled, onChange, rituals, onOp
   /** Open a ritual now (the sidebar only shows due ones), with this period's Done/Skipped. */
   rituals?: RitualsDto; onOpen?: (kind: RitualKind) => void;
 }) {
-  const { checkIn, eveningReview, weeklyReview, seasonReview } = settings;
+  const { checkIn, eveningReview, weeklyReview, seasonReview, nudges } = settings;
   const open = (kind: RitualKind) => {
     if (!onOpen || !rituals || (kind === "seasonReview" && !rituals.seasonReview.period)) return undefined;
     const status = rituals[kind].status;
@@ -59,6 +59,19 @@ export function RitualSettingsForm({ settings, disabled, onChange, rituals, onOp
     {row("ritual-notify", "Notify me when a ritual is ready", "At a ritual's time, unless it is done or skipped: one notification per ritual and day (or week). Works while todalo is open.", settings.notify,
       notify => onChange({ ...settings, notify }))}
     <Hint className="pt-3">Rituals are optional: skip or close one any time, and the rest of the app works the same without them. A ritual shows in the sidebar only while it is due.</Hint>
+    {/* Ticket 27: accountability notifications. */}
+    <h3 className="pt-5 text-sm font-semibold text-foreground">Accountability</h3>
+    {row("nudge-status-drop", "When a goal slips", "A season goal drops to Adjust or Off track since last week.", nudges.statusDrop,
+      statusDrop => onChange({ ...settings, nudges: { ...nudges, statusDrop } }))}
+    {row("nudge-missed-task", "When primary-goal time passes", "A task you scheduled today for a primary goal ends without being done.", nudges.missedTask,
+      missedTask => onChange({ ...settings, nudges: { ...nudges, missedTask } }))}
+    {row("nudge-missed-check-in", "When I miss the Check-in", "Two hours after the Check-in's time, if it is neither done nor skipped.", nudges.missedCheckIn,
+      missedCheckIn => onChange({ ...settings, nudges: { ...nudges, missedCheckIn } }))}
+    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle py-3 text-sm">
+      Quiet hours from {time("Quiet hours start", nudges.quietStart, quietStart => onChange({ ...settings, nudges: { ...nudges, quietStart } }))}
+      to {time("Quiet hours end", nudges.quietEnd, quietEnd => onChange({ ...settings, nudges: { ...nudges, quietEnd } }))}
+    </div>
+    <Hint className="pt-3">At most two a day, never in quiet hours. Once notifications are allowed, they arrive even when todalo is closed.</Hint>
   </div>;
 }
 
@@ -76,6 +89,48 @@ export function DueRitualsNav({ due, onStart }: { due: readonly RitualKind[]; on
       className={cn(sidebarItemClassName, "bg-brand-tint/60 text-left text-brand-tint-foreground hover:bg-brand-tint [&_svg]:text-brand-tint-foreground")}>
       <Icon /><span className="flex-1 truncate">{ritualNames[kind]}</span><span className="text-xs font-medium">Ready</span>
     </button>; })}
+  </section>;
+}
+
+const stateLabels = { done: "Done", skipped: "Skipped", now: "Ready", later: "" } as const;
+
+/**
+ * The phone's Today card: today's rituals as a timeline. Done is a filled node, ready now
+ * pulses in the accent, the rest wait in grey; tapping one starts it. Wider screens keep
+ * the sidebar's cue (DueRitualsNav), so this card hides from md up.
+ */
+export function RitualTimeline({ items, onStart }: { items: readonly TimelineItem[]; onStart: (kind: RitualKind) => void }) {
+  if (!items.length) return null;
+  const done = items.filter(item => item.state === "done" || item.state === "skipped").length;
+  return <section className="ui mt-3 mb-1 rounded-2xl border border-border bg-card/60 px-1.5 pt-2.5 pb-1.5 md:hidden" aria-label="Today's rituals" data-region="ritual-timeline">
+    <div className="flex items-baseline justify-between px-2.5 pb-1">
+      <h2 className="text-sm font-semibold">Rituals</h2>
+      <span className="text-xs text-muted-foreground">{done} of {items.length} done</span>
+    </div>
+    <ol className="relative">
+      {items.map((item, index) => {
+        const Icon = ritualIcons[item.kind];
+        const last = index === items.length - 1;
+        return <li key={item.kind} className="relative">
+          {/* The thread between nodes: solid up to what is done, faint after. */}
+          {!last && <span aria-hidden="true" className={cn("absolute top-[2.375rem] bottom-[-0.375rem] left-[1.5625rem] w-0.5 rounded-full", item.state === "done" ? "bg-brand/60" : "bg-border")} />}
+          <button type="button" onClick={() => onStart(item.kind)} data-ritual-start={item.kind} data-state={item.state}
+            className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-[background-color,scale] duration-150 [-webkit-tap-highlight-color:transparent] active:scale-[.98] active:bg-accent">
+            <span className={cn("relative flex size-7 shrink-0 items-center justify-center rounded-full",
+              item.state === "done" && "bg-brand text-white",
+              item.state === "now" && "bg-brand-tint text-brand-tint-foreground ring-2 ring-brand",
+              item.state === "later" && "border border-border bg-background text-muted-foreground",
+              item.state === "skipped" && "border border-dashed border-muted-foreground/50 text-muted-foreground")}>
+              {item.state === "now" && <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-brand/30 motion-reduce:hidden" />}
+              {item.state === "done" ? <Check className="size-4" strokeWidth={3} /> : <Icon className="size-3.5" />}
+            </span>
+            <span className={cn("flex-1 truncate text-[0.9375rem]", item.state === "skipped" && "text-muted-foreground line-through", item.state === "now" && "font-semibold")}>{ritualNames[item.kind]}</span>
+            <span className={cn("text-xs tabular-nums", item.state === "now" ? "font-semibold text-brand" : "text-muted-foreground")}>{stateLabels[item.state] || item.time}</span>
+            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground/60" />
+          </button>
+        </li>;
+      })}
+    </ol>
   </section>;
 }
 
@@ -171,7 +226,7 @@ export function RitualPanel({ copy, goals, status, pending, initial = [], summar
   const finish = (planning: PlanningAnswer) => onFinish(given(), planning);
   const back = goals.length > 0 && <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setStep(step - 1)}>Back</Button>;
   const contextId = `${copy.kind}-context`;
-  return <RightSidebar className="ui pt-2 pr-4 max-md:fixed max-md:inset-0 max-md:z-20 max-md:w-full max-md:bg-background" aria-label={copy.title} data-ritual-panel={copy.kind} data-region="ritual"
+  return <RightSidebar className="ui max-md:w-full" onClose={onClose} aria-label={copy.title} data-ritual-panel={copy.kind} data-region="ritual"
     title={copy.title} actions={<>
       <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={onSkip} data-ritual-action="skip">Skip</Button>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={`Close ${copy.title}`} onClick={onClose}><X /></Button>

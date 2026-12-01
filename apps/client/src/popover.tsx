@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 type DataAttributes = Partial<Record<`data-${string}`, string>>;
@@ -28,7 +29,7 @@ export function Popover({ label, trigger, className, triggerClassName = "chip", 
 
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => { if (!anchor.current?.contains(event.target as Node)) setOpen(false); };
+    const outside = (event: PointerEvent) => { if (!anchor.current?.contains(event.target as Node) && !panel.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
@@ -40,6 +41,16 @@ export function Popover({ label, trigger, className, triggerClassName = "chip", 
     const below = window.innerHeight - rect.bottom - 12, above = rect.top - 12;
     const up = element.scrollHeight > below && above > below;
     element.style.maxHeight = `${Math.max(up ? above : below, 160)}px`;
+    // In a sideways-scrolling row (the phone composer) an absolute panel would be clipped: pin it to the viewport.
+    if (anchor.current!.closest("[data-scroll-row]")) {
+      element.style.position = "fixed";
+      element.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - element.offsetWidth - 8))}px`;
+      element.style.right = "auto";
+      // Clear of the status bar / notch as well.
+      if (up) { element.style.top = "auto"; element.style.bottom = `${window.innerHeight - rect.top + 4}px`; element.style.maxHeight = `calc(${Math.max(rect.top - 16, 160)}px - env(safe-area-inset-top))`; }
+      else element.style.top = `${rect.bottom + 4}px`;
+      return void (element.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"]') ?? element.querySelector<HTMLElement>(ITEMS))?.focus({ preventScroll: true });
+    }
     if (up) { element.style.top = "auto"; element.style.bottom = "calc(100% + .25rem)"; }
     if (rect.left + element.offsetWidth > window.innerWidth - 8) { element.style.left = "auto"; element.style.right = "0"; }
     (element.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"]') ?? element.querySelector<HTMLElement>(ITEMS))?.focus({ preventScroll: true });
@@ -59,7 +70,10 @@ export function Popover({ label, trigger, className, triggerClassName = "chip", 
   return <span ref={anchor} className={className ? `popover-anchor ${className}` : "popover-anchor"} onKeyDown={keys}>
     <button ref={button} type="button" className={triggerClassName} aria-label={label} aria-haspopup={role} aria-expanded={open} onClick={() => setOpen(value => !value)} {...data}>{trigger}</button>
     {after}
-    {open && <div ref={panel} className="popover" role={role} aria-label={label} tabIndex={-1}>{children(close)}</div>}
+    {/* In a sideways-scrolling, masked row (the phone composer) the panel would be clipped: it renders on the body, pinned below/above the chip. */}
+    {open && (anchor.current?.closest("[data-scroll-row]")
+      ? createPortal(<div ref={panel} className="popover" role={role} aria-label={label} tabIndex={-1}>{children(close)}</div>, document.body)
+      : <div ref={panel} className="popover" role={role} aria-label={label} tabIndex={-1}>{children(close)}</div>)}
   </span>;
 }
 

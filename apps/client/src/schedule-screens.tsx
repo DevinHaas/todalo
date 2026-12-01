@@ -2,6 +2,8 @@
 // it is the full owned-task collection (getTasksForUser), exactly what the legacy
 // Upcoming page loaded, so every task write already refreshes these views.
 import { useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { CalendarDays } from "lucide-react";
+import { PrimaryTimeBanner } from "./nudge-screens";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Account } from "./session";
@@ -11,13 +13,13 @@ import { DraftPanel } from "./draft-views";
 import { goalColorValue } from "./goals";
 import { useTaskWrites } from "./task-writes";
 import { Composer, Failure, listTree, TaskDialogs, TaskRow, type SelectionSlots } from "./views";
-import { CalendarView, TodaySchedule, UpcomingList, useDisplay, type DraftBlock, type PlannerSlots, type ScheduleSlots } from "./schedule-views";
+import { CalendarView, TodaySchedule, UpcomingList, useDisplay, useShownTasks, type DraftBlock, type PlannerSlots, type ScheduleSlots } from "./schedule-views";
 import {
   addDays, datedDetails, dayKey, dropRange, dueDetails, durationOf, freeMinutesLeft, goalOf, labels, nextFreeSlot, parseDayKey, planGroupOrder, planGroups, rescheduledDetails,
   sameDay, scheduledDetails, startOfDay, startOfWeek, unscheduledDetails,
 } from "./schedule";
 import { PlanSidebar, planRitual, useTaskDrag, type PlanRowData } from "./plan-views";
-import { Button } from "./ui";
+import { Button, cn } from "./ui";
 import { isDueToday, isOverdue, shortDateLabel, taskKeys, type TaskDto, type TodayDto } from "./tasks";
 import { subtasksOf } from "./task-tree";
 import { toasts } from "./toasts";
@@ -65,7 +67,7 @@ function useSchedule(account: Account, tasks: TaskDto[], { projectId = null, sel
   if (withPlanner) slots.planner = planner.slots;
   const overlay = <>
     {slot && <div className="dialog-backdrop pt-0" onClick={(event) => { if (event.target === event.currentTarget) setSlot(null); }}>
-      <div role="dialog" aria-modal="true" aria-label="Add task" className="dialog mt-[60vh] -translate-y-1/2">
+      <div role="dialog" aria-modal="true" aria-label="Add task" className="dialog mt-[60vh] -translate-y-1/2" data-region="dialog">
         <Composer startOpen projectId={projectId} dueDate={() => slot.start.toISOString()} dueDateEnd={() => slot.end.toISOString()}
           destination={dayDestination(slot.start, now)}
           onCancel={() => setSlot(null)} onCreate={(created) => { setSlot(null); return writes.create.mutateAsync(created); }} />
@@ -73,7 +75,7 @@ function useSchedule(account: Account, tasks: TaskDto[], { projectId = null, sel
     </div>}
     {planner.overlay}
   </>;
-  return { writes, slots, overlay, now, sidebar: planner.sidebar };
+  return { writes, slots, overlay, now, sidebar: planner.sidebar, reschedule: planner.reschedule };
 }
 
 const OPEN_PLAN = "todalo:plan";
@@ -109,8 +111,19 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const cache = useQueryClient();
   const ritualItems = useRitualTaskIds(userId);
   const ritual = useSyncExternalStore(planRitual.subscribe, planRitual.get);
-  // On a phone the Plan covers the whole screen, so it starts closed there.
-  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
+  // Open or closed is remembered (per account), not reset on every mount: switching
+  // tab, page or layout remounts this. Unset: open beside the desktop schedule, closed
+  // as the phone's sheet, which would otherwise cover Today on every launch.
+  const openKey = `todalo:plan-open:${userId}`;
+  const [sidebarOpen, setOpen] = useState(() => {
+    try { const stored = localStorage.getItem(openKey); if (stored) return stored === "true"; } catch { /* private mode */ }
+    return !window.matchMedia("(max-width: 767px)").matches;
+  });
+  const setSidebarOpen = (next: boolean | ((open: boolean) => boolean)) => setOpen(open => {
+    const value = typeof next === "function" ? next(open) : next;
+    try { localStorage.setItem(openKey, String(value)); } catch { /* private mode: this mount only */ }
+    return value;
+  });
   const [projectId, setProjectId] = useState<string | null | undefined>(undefined);
   const [adding, setAdding] = useState(false);
   useEffect(() => {
@@ -162,9 +175,15 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const nowLoad = { minutes: groups.now.reduce((sum, { task }) => sum + durationOf(task), 0), free: freeMinutesLeft(tasks, events, addDays(startOfWeek(now, 1), 7), now) };
   const count = planGroupOrder.reduce((sum, group) => sum + groups[group].length, 0);
   const shown = sidebarOpen || Boolean(ritual);
+  // The phone: a quiet filled pill beside the Today title (schedule-views portals it there), no outline
+  // or panel icon (the plan opens as a bottom sheet there); the count beside the label, red when some is overdue.
+  const overdue = groups.overdue.length > 0;
   slots.toolbar = <Button type="button" variant={shown ? "secondary" : "outline"} size="sm" aria-pressed={shown} aria-expanded={shown}
-    aria-label={`Plan, ${count} task${count === 1 ? "" : "s"}`} data-schedule-action="plan" onClick={() => setSidebarOpen(open => !open)}>
-    Plan: {count}<PanelIcon open={shown} />
+    aria-label={`Plan, ${count} task${count === 1 ? "" : "s"}${overdue ? `, ${groups.overdue.length} overdue` : ""}`} data-schedule-action="plan" onClick={() => setSidebarOpen(open => !open)}
+    className="max-md:h-9 max-md:gap-1.5 max-md:rounded-full max-md:border-transparent max-md:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:px-3.5 max-md:text-[0.9375rem] max-md:font-semibold max-md:text-foreground">
+    Plan<span className="max-md:hidden">: {count}</span>
+    {count > 0 && <span className={cn("hidden tabular-nums max-md:inline", overdue ? "text-destructive" : "text-muted-foreground")}>{count}</span>}
+    <PanelIcon open={shown} className="max-md:hidden" />
   </Button>;
   const rowOf = ({ task, goal }: (typeof groups)["today"][number]): PlanRowData => {
     const subtasks = subtasksOf(task.id, tasks);
@@ -198,15 +217,15 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
     }} />;
   // The Plan's Add task: the Inbox composer over the page, as a slot's composer is.
   const overlay = <>{drag.preview}{adding && <div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setAdding(false); }}>
-    <div role="dialog" aria-modal="true" aria-label="Add task to the Inbox" className="dialog">
+    <div role="dialog" aria-modal="true" aria-label="Add task to the Inbox" className="dialog" data-region="dialog">
       <Composer startOpen dueDate={() => null} onCancel={() => setAdding(false)} onCreate={(task) => writes.create.mutateAsync(task)} />
     </div>
   </div>}</>;
-  return { slots, overlay, sidebar: sidebar || null };
+  return { slots, overlay, sidebar: sidebar || null, reschedule };
 }
 
 /** lucide PanelRight; open, its right pane is filled. */
-const PanelIcon = ({ open }: { open: boolean }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+const PanelIcon = ({ open, className }: { open: boolean; className?: string }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />{open && <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4z" fill="currentColor" />}
 </svg>;
 
@@ -272,10 +291,10 @@ export function UpcomingScreen({ account }: { account: Account }) {
   const query = useQuery(reads.today(account.user.id));
   const { layout, calendarRange } = useDisplay();
   const events = useCalendarEvents(account.user.id);
-  const tasks = query.data?.tasks ?? [];
+  const tasks = useShownTasks(query.data?.tasks) ?? [];
   // Ticket 15 selection on the list layout (legacy TaskKeyboardProvider wrapped Upcoming too).
   const selection = useBulkSelection(account.user.id, tasks);
-  const { slots, overlay, writes, now, sidebar } = useSchedule(account, tasks, { selection: layout === "list" ? selection : undefined, planner: layout === "calendar" ? "week" : undefined });
+  const { slots, overlay, writes, now, sidebar, reschedule } = useSchedule(account, tasks, { selection: layout === "list" ? selection : undefined, planner: layout === "calendar" ? "week" : undefined });
   const composer = (day: Date): ReactNode => <Composer dueDate={() => startOfDay(day).toISOString()} destination={dayDestination(day, now)}
     onCreate={(task) => writes.create.mutateAsync(task)} />;
   let body: ReactNode;
@@ -285,9 +304,10 @@ export function UpcomingScreen({ account }: { account: Account }) {
     {query.status === "error" && <Failure error={query.error} onRetry={() => void query.refetch()} />}
     {layout === "board" ? <BoardScreen account={account} tasks={tasks} />
       : layout === "calendar" ? <Planner sidebar={calendarRange === "week" && sidebar}><CalendarView tasks={tasks} events={events} slots={slots} now={now} /></Planner>
-      : <>{selection.toolbar}<UpcomingList tasks={tasks} events={events} slots={slots} composer={composer} now={now} /></>}
+      : <>{selection.toolbar}<UpcomingList tasks={tasks} events={events} slots={slots} composer={composer} now={now} onReschedule={reschedule} /></>}
   </>;
-  return <div><div className="project-header"><h1 className="page-title upcoming-title">Upcoming</h1>{layout === "list" && query.data && selection.control}</div>{body}{overlay}</div>;
+  return <div><div className="project-header"><h1 className="page-title upcoming-title"><CalendarDays aria-hidden="true" />Upcoming</h1></div>
+    {query.data && <PrimaryTimeBanner userId={account.user.id} tasks={tasks} days={7} now={now} />}{body}{overlay}</div>;
 }
 
 /** Legacy composer date chip: Today, Tomorrow or "d MMM". */

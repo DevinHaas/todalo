@@ -34,5 +34,11 @@ tauri-plugin-notification = "2.8.0"
 # Perf: CrabNebula DevTools (IPC, spans, logs), only with `--features devtools` (apps/client/perf/README.md).
 tauri-plugin-devtools = { version = "2.2.3", optional = true }
 
+# Goals ticket 27: APNs registration on tao's app delegate (push.rs); the objc2 tao already links.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6"
+# push.rs (macOS alert permission) and microphone.rs (AVCaptureDevice access request) completion blocks.
+block2 = "0.6"
+
 [features]
 devtools = ["dep:tauri-plugin-devtools"]

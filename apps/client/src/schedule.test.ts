@@ -159,7 +159,7 @@ describe("schedule views", () => {
     expect(html).toContain('id="2026-10-05"');
     expect(html).toContain("7 Oct · Today · Wednesday");
     expect(html).toContain("8 Oct · Tomorrow · Thursday");
-    expect(html).toMatch(/aria-current="date"[^>]*><span>Wed<\/span><span>7<\/span>/);
+    expect(html).toMatch(/aria-current="date"[^>]*data-today="true"[^>]*><span class="weekday">Wed<\/span><span class="weekday-initial" aria-hidden="true">W<\/span><span class="date">7<\/span>/);
     expect(html).toContain("Overdue");
     expect(html).toContain("add 2026-10-08");
     expect(html).not.toContain("Done today");

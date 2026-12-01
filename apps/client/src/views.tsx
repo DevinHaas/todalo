@@ -33,7 +33,7 @@ export interface RowActions { complete(task: TaskDto): void; remove(task: TaskDt
 /** Ticket 15: one row's place in a selection (bulk-views `Selection`). */
 export interface RowSelection { selected: boolean; toggle(): void }
 /** Ticket 15 slots: the header's Select button, the selection toolbar, and each row's checkbox. */
-export interface SelectionSlots { control: ReactNode; toolbar: ReactNode; row(task: TaskDto): RowSelection | undefined }
+export interface SelectionSlots { toolbar: ReactNode; row(task: TaskDto): RowSelection | undefined }
 
 /**
  * Legacy collapsedIds: parents whose sub-tasks are hidden (Shift+E, toggle
@@ -206,7 +206,7 @@ export function useRowBudget() {
   return budget;
 }
 
-export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, calendar, events = [], selection }: {
+export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, calendar, events = [], selection, banner }: {
   state: ReadState<TodayDto>; onRetry: () => void; now?: Date; projectNames?: Record<string, string>;
   actions?: RowActions; composer?: ReactNode;
   /** Display settings (ticket 16): completed tasks, and the Calendar layout in place of the list. */
@@ -215,10 +215,12 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   events?: CalendarEventDto[];
   /** Ticket 15: Select button, toolbar and row checkboxes (list layout only). */
   selection?: SelectionSlots;
+  /** Goals ticket 27: the no-primary-goal-time banner, under the title. */
+  banner?: ReactNode;
 }) {
   const [overdueOpen, setOverdueOpen] = useState(true);
   const budget = useRowBudget();
-  const header = <><div className="project-header"><h1 className="page-title">Today</h1>{!calendar && state.data && selection?.control}</div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p></>;
+  const header = <><div className="project-header"><h1 className="page-title">Today</h1><div className="ui" data-title-actions /></div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p>{banner}</>;
   if (state.status === "pending") return <div>{header}{calendar ? <CalendarSkeleton days={1} /> : <TaskListSkeleton />}</div>;
   if (!state.data) return <div>{header}<Failure error={state.error} onRetry={onRetry} /></div>;
   if (calendar) return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{calendar(state.data.tasks)}</div>;

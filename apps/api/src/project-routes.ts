@@ -16,6 +16,8 @@ export interface ProjectStore {
   get(userId: string, id: string): Promise<ProjectRecord | null>;
   tasks(userId: string, projectId: string): Promise<TaskRecord[]>;
   create(userId: string, input: ProjectCreateInput): Promise<ProjectRecord>;
+  /** Free's project cap (plans.ts); absent means no cap. */
+  allowed?(userId: string): Promise<boolean>;
   /** Only the fields sent change; null when the project is missing or another user's. */
   update(userId: string, id: string, input: ProjectUpdateInput): Promise<ProjectRecord | null>;
   remove(userId: string, id: string): Promise<boolean>;
@@ -33,6 +35,7 @@ const UNAUTHENTICATED = { code: "UNAUTHENTICATED", message: "Please sign in agai
 const NOT_FOUND = { code: "NOT_FOUND", message: "This project does not exist or you do not have access to it." } as const;
 const SECTION_NOT_FOUND = { code: "NOT_FOUND", message: "This section does not exist or you do not have access to it." } as const;
 const FORBIDDEN = { code: "FORBIDDEN_ORIGIN", message: "This request was not sent by todalo." } as const;
+const PLAN_LIMIT = { code: "PLAN_LIMIT", message: "Free includes 5 projects. Upgrade to Pro for unlimited projects." } as const;
 const INVALID = { code: "INVALID_INPUT", message: "Check your entry and try again." } as const;
 
 // Same envelope and ownership rules as task-routes.ts. Missing and foreign IDs
@@ -103,6 +106,7 @@ export function createProjectRoutes(store: ProjectStore) {
       if (!userId) return status(401, UNAUTHENTICATED);
       const input = projectCreateInput.safeParse(body);
       if (!input.success) return status(400, INVALID);
+      if (store.allowed && !await store.allowed(userId)) return status(403, PLAN_LIMIT);
       return status(201, { project: toProjectDto(await store.create(userId, input.data)) satisfies ProjectDto });
     })
     .patch("/projects/:id", async ({ request, params, body, status }) => {

@@ -36,12 +36,15 @@ export function copyTaskLink(id: string, clipboard: Pick<Clipboard, "writeText" 
 }
 
 /** The only routes a native deep link may open (Rust validated them already). */
-const LINK_ROUTE = /^\/tasks\/[A-Za-z0-9_-]{1,128}$/;
+const LINK_ROUTE = /^\/((tasks|projects)\/[A-Za-z0-9_-]{1,128}|inbox|today|upcoming|ramble|season)$/;
+/** Widget links that are actions, not pages: quick add and the Browse sheet (shell.tsx listens). */
+export const LINK_ACTIONS = { "/capture": "todalo:capture", "/browse": "todalo:browse" } as const;
 
 type Navigation = Pick<Window, "location" | "history" | "dispatchEvent">;
 
 /** Pushes the route and lets React Router (or, when signed out, the next sign-in) pick it up. */
 export function openRoute(route: string, target: Navigation = window) {
+  if (route in LINK_ACTIONS) { target.dispatchEvent(new Event(LINK_ACTIONS[route as keyof typeof LINK_ACTIONS])); return; }
   if (!LINK_ROUTE.test(route) || target.location.pathname === route) return;
   target.history.pushState(null, "", route);
   target.dispatchEvent(new Event("popstate"));

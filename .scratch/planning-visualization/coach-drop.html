@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprout in the liquid Coach button</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css. The drop mimics liquid.ts: thick honey, overdamped, gloss and a silver glint. */
+  :root { --brand:#dc4c3e; --brand-hover:#c3392c; --fg:#202020; --bg:#ffffff; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080; --border:#e6e6e6; --border-subtle:#f0f0f0; --today:#058527;
+    --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3); }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { padding:14px 20px 4px; }
+  header.top h1 { font-size:15px; margin:0; }
+  header.top p { margin:2px 0 0; color:var(--mfg); max-width:900px; }
+  .ctl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 20px 10px; }
+  .ctl b { font-weight:600; margin-right:2px; }
+  .chip { font:inherit; font-size:12px; border:0; border-radius:999px; padding:3px 10px; background:var(--bg); color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); cursor:pointer; }
+  .chip.on { background:var(--fg); color:var(--bg); box-shadow:none; }
+  .cards { display:grid; grid-template-columns:repeat(3, 300px); gap:16px; padding:0 20px; }
+  .card { border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); padding:14px; }
+  .card h3 { margin:0; font-size:13px; }
+  .card .sub { margin:2px 0 0; color:var(--mfg); font-size:12px; min-height:52px; }
+  .stages { display:flex; align-items:flex-end; justify-content:space-around; height:190px; padding-bottom:10px; }
+  .stages small { display:block; text-align:center; color:var(--subtle); font-size:10.5px; margin-top:6px; }
+  .holder { position:relative; cursor:pointer; }
+  .holder > svg { position:absolute; overflow:visible; }
+  .card ul { margin:4px 0 0; padding-left:16px; color:var(--mfg); font-size:12px; }
+  .being line { stroke:var(--tree, var(--brand)); stroke-linecap:round; transition:stroke .35s; }
+  .being line.ink { stroke:var(--eye, var(--fg)); }
+  .on-red { --tree:#fff; --eye:var(--fg); }
+  h2 { font-size:13px; margin:20px 20px 8px; display:flex; gap:6px; align-items:center; }
+
+  /* the opening demo */
+  .win { position:relative; width:680px; height:380px; margin:0 20px; border-radius:10px; background:#fff; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 14px 36px rgba(0,0,0,.14); overflow:hidden; }
+  .win .tb { height:40px; display:flex; align-items:center; padding:6px 14px 0 70px; font-weight:600; font-size:14px; }
+  .traffic { position:absolute; left:12px; top:14px; display:flex; gap:6px; } .traffic i { width:10px; height:10px; border-radius:50%; background:#e2e2e2; }
+  .cal { position:absolute; left:0; right:0; top:44px; bottom:0; }
+  .cal .hd { display:grid; grid-template-columns:36px repeat(5,1fr); font-size:10.5px; color:var(--subtle); text-align:center; padding:3px 0; border-bottom:1px solid var(--border-subtle); }
+  .cal .cols { position:absolute; inset:22px 0 0 36px; display:grid; grid-template-columns:repeat(5,1fr); }
+  .cal .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .blk { position:absolute; left:2px; right:3px; border-radius:4px; background:var(--bg-b); border-left:3px solid var(--bd); padding:2px 5px; font-size:10.5px; font-weight:600; white-space:nowrap; overflow:hidden; transition:background .35s, box-shadow .35s; }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border:1px dashed var(--bd); border-left:0; border-radius:inherit; }
+  .liquid { position:absolute; inset:0; z-index:6; pointer-events:none; overflow:visible; }
+  .bar { position:absolute; left:115px; width:450px; bottom:14px; height:44px; z-index:7; background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); display:flex; align-items:center; gap:2px; padding:5px 5px 5px 40px; opacity:0; transition:opacity .25s; }
+  .bar.plain { padding-left:8px; }
+  .bar .f { flex:1; padding:5px 6px; color:var(--subtle); font-size:13px; white-space:nowrap; overflow:hidden; }
+  .ib { width:28px; height:28px; border-radius:var(--r-lg); display:grid; place-items:center; color:var(--mfg); flex:none; }
+  .ib svg { width:15px; height:15px; }
+  .ib.send { background:#ececec; color:#fff; }
+  .thread { position:absolute; left:115px; width:450px; bottom:66px; z-index:7; background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); padding:10px 12px; display:flex; flex-direction:column; gap:8px; opacity:0; transform:translateY(6px); transition:opacity .3s, transform .3s; }
+  .thread.on { opacity:1; transform:none; }
+  .msg-u { align-self:flex-end; max-width:82%; background:var(--muted); border-radius:12px 12px 3px 12px; padding:6px 10px; font-size:12.5px; }
+  .msg-c { font-size:12.5px; }
+  .msg-c .st { color:var(--subtle); }
+  .act { display:inline-flex; align-items:center; gap:6px; margin-top:5px; font-size:11.5px; color:var(--mfg); padding:3px 9px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); }
+  .act svg { width:12px; height:12px; color:var(--today); }
+  .rider { position:absolute; z-index:8; pointer-events:none; transform-origin:50% 50%; }
+  .rider svg { overflow:visible; display:block; }
+  .home { position:absolute; z-index:6; cursor:pointer; }
+  .homex { position:absolute; z-index:9; width:48px; height:48px; display:grid; place-items:center; color:#fff; opacity:0; transition:opacity .3s; pointer-events:none; }
+  .homex svg { width:16px; height:16px; }
+  .notes { padding:14px 20px 30px; color:var(--mfg); max-width:1000px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <defs>
+    <radialGradient id="gRed" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ea7462"/><stop offset=".55" stop-color="#dc4c3e"/><stop offset="1" stop-color="#bf3529"/></radialGradient>
+    <radialGradient id="gGlass" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".75" stop-color="#fff8f6"/><stop offset="1" stop-color="#fbe3df"/></radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter>
+  </defs>
+</svg>
+<header class="top">
+  <h1>Sprout in the liquid Coach button</h1>
+  <p>The honey drop stays, and the young bonsai lives in it. The drop and the tree move together: the drop ripples while it listens, stretches toward the calendar while it changes your plan, and bounces when it's done. Below the cards: what happens when you open the Coach and the drop flows into the bar. Move the pointer, and click a drop to poke it.</p>
+</header>
+<div class="ctl">
+  <b>State</b>
+  <button class="chip on" data-s="auto">Auto</button><button class="chip" data-s="idle">Idle</button><button class="chip" data-s="listen">Listening</button><button class="chip" data-s="think">Thinking</button><button class="chip" data-s="speak">Talking</button><button class="chip" data-s="act">Changing your plan</button><button class="chip" data-s="done">Done</button>
+</div>
+<div class="cards">
+  <div class="card"><h3>A · Inside the red drop</h3><p class="sub">The drop stays brand red, and the tree is drawn in white inside it, like the logo on a red app icon. The pupils stay ink.</p>
+    <div class="stages" data-k="red"></div>
+    <ul><li>Closest to today's button: same red, same weight in the corner.</li><li>Inside the bar the tree turns red as the liquid turns white.</li></ul></div>
+  <div class="card"><h3>B · A glass drop</h3><p class="sub">The drop turns clear, like a water drop or a little terrarium, and the red tree with ink pupils sits inside exactly as approved.</p>
+    <div class="stages" data-k="glass"></div>
+    <ul><li>The tree is the colour; the drop is just its glass.</li><li>Quieter in the corner, so less like a button.</li></ul></div>
+  <div class="card"><h3>C · Planted in the drop</h3><p class="sub">The red drop is the soil. The tree grows out of it, with its trunk in the liquid. When the Coach opens, it rides along and perches on top of the bar.</p>
+    <div class="stages" data-k="planted"></div>
+    <ul><li>The most character: you can see it's alive.</li><li>Taller than a round button; it needs room above it.</li></ul></div>
+</div>
+<h2>Opening the Coach <button class="chip on" data-o="red">A · Inside</button><button class="chip" data-o="glass">B · Glass</button><button class="chip" data-o="planted">C · Planted</button></h2>
+<div class="win" id="W">
+  <div class="traffic"><i></i><i></i><i></i></div><div class="tb">Upcoming</div>
+  <div class="cal"><div class="hd"><span></span><span>Mon 9</span><span>Tue 10</span><span style="color:var(--brand);font-weight:600">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div><div class="cols"><div></div><div></div><div></div><div></div><div></div></div></div>
+  <svg class="liquid" viewBox="0 0 680 380"><g filter="url(#goo)"><path class="hd-drop"/><rect class="flow" rx="24"/></g></svg>
+  <div class="homex"><svg class="i"><use href="#x"/></svg></div>
+  <div class="thread"></div>
+  <div class="bar"><div class="f">Ask the Coach or ask for a change…</div><span class="ib"><svg class="i"><use href="#paperclip"/></svg></span><span class="ib"><svg class="i"><use href="#mic"/></svg></span><span class="ib send"><svg class="i"><use href="#arrow-up"/></svg></span></div>
+  <div class="rider"></div>
+</div>
+<ul class="notes">
+  <li><b>One body.</b> The tree is carried by the liquid: it lags a little behind the drop's lean and sways with its wobble, so they read as one creature rather than an icon on a button.</li>
+  <li><b>Opening:</b> as today, the home drop stays in the corner and becomes the × to close. The drop that flows out carries the tree into the Coach bar (A, B) or onto its top edge (C). Closing pours it back.</li>
+  <li><b>Build:</b> the tree is about 30 SVG lines drawn over the existing WebGL canvas. It follows the drop body's position and jiggle, which liquid.ts already exposes for the bar's clipping, so the shader needs no change.</li>
+</ul>
+<script>
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wob = (t, s) => Math.sin(t * 1.7 + s) * .5 + Math.sin(t * 2.9 + s * 1.3) * .3 + Math.sin(t * 5.3 + s * 2.1) * .2;
+const voice = (t, i) => clamp(.5 + .5 * wob(t * 2.4, i * 1.9), 0, 1) * (.55 + .45 * Math.abs(Math.sin(t * 3.3 + i * .4)));
+const blinkAt = (t, seed) => { const P = 3.6 + seed, ph = (t + seed * 1.7) % P; return ph < .16 ? Math.sin(ph / .16 * Math.PI) : 0; };
+const ease = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+const hidden = () => ({ y:40, a:52, b:52, o:0 });
+
+function row(y, x0, x1, gaps = []) {
+  const g = gaps.filter(g => g.w > 0 && g.c - g.w / 2 > x0 + 1 && g.c + g.w / 2 < x1 - 1).sort((a, b) => a.c - b.c).slice(0, 2);
+  const p = [x0]; g.forEach(q => p.push(q.c - q.w / 2, q.c + q.w / 2)); p.push(x1);
+  const out = []; for (let i = 0; i < p.length; i += 2) out.push({ y, a:p[i], b:p[i + 1], o:1 });
+  while (out.length < 3) out.push({ ...out[out.length - 1] });
+  return out;
+}
+
+// The young bonsai. opt: rows, sw (stroke), ink (dark pupils and mouth), optical (big head for small sizes)
+function sprout(be, t) {
+  const { rows:n, sw, ink, optical } = be.opt, s = be.state, el = t - be.since;
+  let eye = optical ? 15 : 9, gx = be.gaze.x, gy = be.gaze.y, mouth = 0, amp = false, lean = 0, hop = 0, grow = 0, lids = false;
+  let blink = be.still ? 0 : blinkAt(t, be.seed);
+  if (s === "listen") { amp = true; eye += 3; blink = 0; gx *= .3; gy *= .3; }
+  if (s === "think") { gx = .9; gy = -.9; blink = 0; }
+  if (s === "speak") mouth = 4 + 9 * clamp(wob(t * 4, 2) + .3, 0, 1);
+  if (s === "act") { lean = ease(el * 2); eye -= 3; gx = 1; gy = 0; }
+  if (s === "done") { mouth = 14; lids = true; grow = ease(el * 1.5); hop = el < 1.2 ? Math.abs(Math.sin(el * 7)) * 4 * (1 - el / 1.2) : 0; }
+  if (t - be.poke < .4) { blink = 1; hop -= 3; }
+  const top = optical ? 10 : 16, bot = optical ? 92 : 88, cut = optical ? .72 : .6, cv = optical ? .34 : .27, ch = optical ? .4 : .34, cw = optical ? 47 : 44;
+  const step = (bot - top) / (n - 1), rows = [], canopy = [];
+  for (let i = 0; i < n; i++) {
+    const y = top + step * i, v = i / (n - 1);
+    if (i === n - 1) { rows.push({ y, x:50, hw:optical ? 24 : 26 }); continue; }
+    if (v < cut) {
+      const k = (v - cv) / ch, hw0 = cw * Math.sqrt(Math.max(.06, 1 - k * k));
+      const sway = be.still ? 0 : Math.sin(t * 1.3 + v * 3) * 2 * (1 - v);
+      rows.push({ y:y - hop, x:52 + sway + lean * 12 * (1 - v) + (s === "act" ? Math.sin(t * 6 + i) * 1.5 : 0), hw:amp ? hw0 * (.74 + .3 * voice(t, i)) : hw0, canopy:true });
+      canopy.push(i); continue;
+    }
+    const tv = clamp((v - cut) / Math.max(.01, (n - 2) / (n - 1) - cut), 0, 1);
+    rows.push({ y, x:52 - tv * 14, hw:5 + (1 - tv) * 4 });
+  }
+  const tall = optical || n >= 10;
+  let ei = Math.round(canopy.length * (optical ? .42 : .5)) - (tall ? 1 : 0);
+  if (!ink && gy < -.45) ei -= 1;
+  ei = clamp(ei, 0, canopy.length - (tall ? 2 : 1));
+  const er = canopy[ei], er2 = tall ? canopy[ei + 1] : er, mr = canopy[Math.min(canopy.length - 1, ei + (tall ? 2 : 1) + (n >= 10 && !optical ? 1 : 0))];
+  const ex = optical ? 15 : 12, shiftX = ink ? 0 : gx * 6;
+  const vis = ink ? eye : eye * (1 - blink), gw = vis > .3 ? vis + sw : 0;
+  const out = [];
+  rows.forEach((r, i) => {
+    const gaps = [];
+    if (i === er || i === er2) gaps.push({ c:r.x - ex + shiftX, w:gw }, { c:r.x + ex + shiftX, w:gw });
+    else if (i === mr && mouth > .3) gaps.push({ c:r.x + gx * 2, w:mouth + sw });
+    else if (r.canopy && n >= 10 && !optical && i % 3 === 0) gaps.push({ c:r.x + ((i * 37) % 50) - 25, w:sw + 3 });
+    out.push(...row(r.y, r.x - r.hw, r.x + r.hw, gaps));
+  });
+  // leaves
+  for (let j = 0; j < 3; j++) {
+    if (s === "think" && j < 2) { const P = 2.2, ph = ((t + j * 1.1) % P) / P, x0 = 30 + j * 38, dx = Math.sin(ph * TAU * 1.5) * 6; out.push({ y:34 + ph * 54, a:x0 + dx - 4, b:x0 + dx + 4, o:ph < .85 ? 1 : (1 - ph) / .15 }); }
+    else if (s === "act") { const P = 1.1, ph = ((t + j * .37) % P) / P; out.push({ y:26 + j * 12 - ph * 6, a:70 + ph * 40, b:78 + ph * 40, o:1 - ph }); }
+    else if (s === "done" && j === 0) out.push({ y:(optical ? 2 : 6) - hop, a:50 - 8 * grow, b:50 + 8 * grow, o:grow });
+    else out.push(hidden());
+  }
+  // ink: two pupils and a mouth
+  if (ink) {
+    const R = rows[er], R2 = rows[er2], ye = (R.y + R2.y) / 2, pd = Math.min(eye * (optical ? .85 : .72), tall ? step * (optical ? 1.25 : 1.05) : sw * 1.6);
+    const closed = lids || blink > .5;
+    for (const side of [-1, 1]) {
+      const cx = R.x + side * ex;
+      if (closed) out.push({ y:ye + (lids ? 1 : 0), a:cx - eye * .42, b:cx + eye * .42, o:1, w:sw * .9, ink:true });
+      else { const px = cx + gx * (eye - pd) * .5, py = ye + gy * (tall ? step * .35 : 0); out.push({ y:py, a:px, b:px + .01, o:1, w:pd, ink:true }); }
+    }
+    if (mouth > .3) { const M = rows[mr], L = Math.max(.01, mouth * .8 - sw * .9); out.push({ y:M.y, a:M.x + gx * 2 - L / 2, b:M.x + gx * 2 + L / 2, o:1, w:sw * .9, ink:true }); }
+    else out.push({ ...hidden(), ink:true, w:sw });
+  } else out.push(hidden(), hidden(), hidden());
+  return out;
+}
+
+// ---- the tree, drawn as SVG lines ----
+const beings = [];
+class Tree {
+  constructor(host, px, opt) {
+    Object.assign(this, { px, opt, seed:Math.random() * 2, state:"idle", since:0, poke:-9, gaze:{ x:0, y:0 }, cur:null, lean:0 });
+    this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); this.svg.setAttribute("class", "being"); this.svg.setAttribute("viewBox", "0 0 100 100");
+    this.svg.setAttribute("width", px); this.svg.setAttribute("height", px); host.appendChild(this.svg); this.lines = []; beings.push(this);
+  }
+  set(s) { if (s !== this.state) { this.state = s; this.since = performance.now() / 1000; } }
+  frame(t, dt) {
+    const T = sprout(this, t), sw = this.opt.sw;
+    if (this.opt.noGround) for (let k = (this.opt.rows - 1) * 3; k < this.opt.rows * 3; k++) T[k].o = 0;
+    if (!this.cur || this.cur.length !== T.length) this.cur = T.map(x => ({ ...x, w:x.w ?? sw }));
+    const f = 1 - Math.exp(-dt * 12);
+    T.forEach((g, i) => { const c = this.cur[i]; for (const k of ["y", "a", "b", "o"]) c[k] += (g[k] - c[k]) * f; c.w += ((g.w ?? sw) - c.w) * f; c.ink = !!g.ink; });
+    while (this.lines.length < this.cur.length) { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); this.svg.appendChild(l); this.lines.push(l); }
+    this.cur.forEach((c, i) => { const l = this.lines[i];
+      l.setAttribute("x1", (c.a + this.lean).toFixed(2)); l.setAttribute("x2", (Math.max(c.a, c.b) + this.lean).toFixed(2)); l.setAttribute("y1", c.y.toFixed(2)); l.setAttribute("y2", c.y.toFixed(2));
+      l.setAttribute("opacity", clamp(c.o, 0, 1).toFixed(2)); l.setAttribute("stroke-width", c.w.toFixed(2)); l.classList.toggle("ink", c.ink); });
+  }
+}
+const SMALL = { rows:7, sw:5.2, optical:true, ink:true }, BIG = { rows:11, sw:3.4, ink:true };
+
+// ---- the honey drop: a wobbling outline, overdamped like liquid.ts ----
+function dropPath(R, t, state, since, poke, seed, wobAmt = 1) {
+  const el = t - since, N = 56; let sx = 1, sy = 1, lean = 0, a3 = .022, a5 = .012, ph = t * .9;
+  if (state === "listen") { a3 = .02 + .035 * voice(t, 1); a5 = .02 + .03 * voice(t, 3); ph = t * 2; }
+  if (state === "think") { a3 = .04; ph = t * .5; }
+  if (state === "speak") { const p = .025 * clamp(wob(t * 4, 2) + .3, 0, 1); sx += p; sy += p; }
+  if (state === "act") { const k = ease(el * 1.5); sx = 1 + .12 * k; sy = 1 - .08 * k; lean = -.18 * k; }
+  if (state === "done" && el < 1.6) { const b = Math.sin(el * 9) * Math.exp(-el * 2.6); sx = 1 + .1 * b; sy = 1 - .12 * b; }
+  if (t - poke < .5) { const b = Math.sin((t - poke) * 12) * Math.exp(-(t - poke) * 5); sx += .1 * b; sy -= .12 * b; }
+  let d = "";
+  for (let i = 0; i <= N; i++) {
+    const th = i / N * TAU, r = R * (1 + wobAmt * (a3 * Math.sin(3 * th + ph + seed) + a5 * Math.sin(5 * th - ph * 1.3 + seed * 2)));
+    const x = Math.cos(th) * r * sx + lean * R * (Math.sin(th) + 1) * .5, y = Math.sin(th) * r * sy + R * (1 - sy);
+    d += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2);
+  }
+  return { d:d + "Z", lean:lean * R, sy };
+}
+class Drop {
+  constructor(host, R, kind, treePx, treeOpt) {
+    Object.assign(this, { R, kind, seed:Math.random() * 3, state:"idle", since:0, poke:-9 });
+    const planted = kind === "planted", W = R * 2 + 24, H = planted ? R * 2 + treePx * .72 + 10 : W;
+    host.style.width = W + "px"; host.style.height = H + "px";
+    const cy = planted ? H - R - 10 : H / 2;
+    host.insertAdjacentHTML("beforeend", `<svg width="${W}" height="${H}" style="left:0;top:0"><g transform="translate(${W / 2} ${cy})">
+      <ellipse class="sh" cx="0" cy="${R * .92}" rx="${R * .8}" ry="${R * .16}" fill="#000" opacity=".22" filter="url(#soft)"/>
+      <path class="body" fill="url(#${kind === "glass" ? "gGlass" : "gRed"})" ${kind === "glass" ? `stroke="rgb(220 76 62 / .32)" stroke-width="1.2"` : ""}/>
+      </g></svg>`);
+    this.body = host.querySelector(".body");
+    const tw = document.createElement("div"); tw.style.cssText = `position:absolute;left:${W / 2 - treePx / 2}px;top:${planted ? cy - R - 3 - treePx * (treeOpt.optical ? .69 : .59) : cy - treePx * .5}px`;
+    if (kind === "red") tw.className = "on-red";
+    host.appendChild(tw);
+    host.insertAdjacentHTML("beforeend", `<svg width="${W}" height="${H}" style="left:0;top:0;pointer-events:none"><g transform="translate(${W / 2} ${cy})">
+      <ellipse cx="${-R * .52}" cy="${-R * .56}" rx="${R * .18}" ry="${R * .08}" transform="rotate(-40 ${-R * .52} ${-R * .56})" fill="${kind === "glass" ? "rgb(158 173 214)" : "#fff"}" opacity="${kind === "glass" ? .45 : .32}"/></g></svg>`);
+    this.tree = new Tree(tw, treePx, treeOpt); this.tw = tw;
+    host.onclick = () => { this.poke = this.tree.poke = performance.now() / 1000; };
+    drops.push(this);
+  }
+  set(s) { if (s !== this.state) { this.state = s; this.since = performance.now() / 1000; } this.tree.set(s); }
+  frame(t) {
+    const p = dropPath(this.R, t, this.state, this.since, this.poke, this.seed); this.body.setAttribute("d", p.d);
+    // the tree is carried by the liquid: it follows the lean with a lag and rides the squash
+    const target = p.lean * .6 + Math.sin(t * .9 + this.seed) * this.R * .02;
+    this.lx = (this.lx ?? 0) + (target - (this.lx ?? 0)) * .08;
+    this.tw.style.transform = `translate(${this.lx.toFixed(2)}px, ${((1 - p.sy) * this.R * .6).toFixed(2)}px)`;
+  }
+}
+const drops = [];
+document.querySelectorAll(".stages").forEach(st => {
+  const k = st.dataset.k;
+  for (const [R, px, lab] of [[56, k === "planted" ? 92 : 84, "zoomed"], [24, k === "planted" ? 40 : 32, "real size · 48px"]]) {
+    const wrap = document.createElement("div"), h = document.createElement("div"); h.className = "holder"; wrap.appendChild(h); st.appendChild(wrap);
+    new Drop(h, R, k, px, { ...(px < 40 ? SMALL : BIG), noGround:k === "planted" });
+    wrap.insertAdjacentHTML("beforeend", `<small>${lab}</small>`);
+  }
+});
+
+let last = performance.now() / 1000;
+(function loop() { const t = performance.now() / 1000, dt = Math.min(.05, t - last); last = t; drops.forEach(d => d.frame(t)); beings.forEach(b => b.frame(t, dt)); window.demoFrame?.(t); requestAnimationFrame(loop); })();
+addEventListener("pointermove", e => beings.forEach(b => { const r = b.svg.getBoundingClientRect(); if (!r.width) return;
+  b.gaze.x = clamp((e.clientX - r.left - r.width / 2) / 260, -1, 1); b.gaze.y = clamp((e.clientY - r.top - r.height / 2) / 200, -1, 1); }));
+
+const ORDER = ["idle", "listen", "think", "speak", "act", "done"];
+let auto = true, ai = 0;
+const setAll = s => { drops.forEach(d => d.set(s)); document.querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x.dataset.s === s || (auto && x.dataset.s === "auto"))); };
+setInterval(() => { if (auto) setAll(ORDER[ai = (ai + 1) % ORDER.length]); }, 2600);
+setAll("idle");
+document.querySelectorAll("[data-s]").forEach(x => x.onclick = () => { auto = x.dataset.s === "auto"; setAll(auto ? ORDER[ai] : x.dataset.s); });
+
+// ---- opening demo ----
+const W = document.getElementById("W"), $ = s => W.querySelector(s);
+const flow = $(".flow"), homeP = $(".hd-drop"), bar = $(".bar"), thread = $(".thread"), rider = $(".rider"), homex = $(".homex");
+const HX = 680 - 22 - 24, HY = 380 - 14 - 24, BX = 115, BY = 380 - 14 - 44, BW = 450, BH = 44;
+homex.style.cssText += `left:${HX - 24}px;top:${HY - 24}px`;
+const COL = { blue:["#dce9fb", "#4a86d8"], purple:["#ece1fa", "#8b5cd6"] };
+const cols = W.querySelectorAll(".cal .cols > div"), Y = h => (h - 8) * 30;
+const blk = (d, s, e, t, c, ghost) => { const el = document.createElement("div"); el.className = "blk" + (ghost ? " ghost" : ""); el.style.cssText = `--bg-b:${COL[c][0]};--bd:${COL[c][1]};top:${Y(s)}px;height:${(e - s) * 30 - 2}px`; el.textContent = t; cols[d].appendChild(el); return el; };
+[[0, 9, 11, "Deep work", "blue"], [1, 9, 10.5, "Write essay", "purple"], [2, 9.5, 11.5, "Deep work", "blue"], [4, 13, 15, "Deep work", "blue"]].forEach(b => blk(...b));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const tween = (ms, fn, ez = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) => new Promise(res => { const t0 = performance.now(); const step = () => { const p = clamp((performance.now() - t0) / ms, 0, 1); fn(ez(p)); p < 1 ? requestAnimationFrame(step) : res(); }; step(); });
+const lerp = (a, b, p) => a + (b - a) * p, mix = (c1, c2, p) => `rgb(${c1.map((v, i) => Math.round(lerp(v, c2[i], p))).join(",")})`;
+const RED = [220, 76, 62], WHITE = [255, 255, 255], GLASS = [253, 236, 232];
+let kind = "red", tree, demo = {}, gen = 0, perch = null;
+function setupRider() {
+  rider.innerHTML = ""; rider.className = "rider" + (kind === "red" ? " on-red" : "");
+  const px = kind === "planted" ? 40 : 32; tree = new Tree(rider, px, { ...SMALL, noGround:kind === "planted" }); tree.px = px;
+  homeP.setAttribute("fill", kind === "glass" ? "rgb(253 236 232)" : "#dc4c3e");
+  homeP.setAttribute("stroke", kind === "glass" ? "rgb(220 76 62 / .4)" : "none");
+  homex.style.color = kind === "glass" ? "var(--brand)" : "#fff";
+  bar.classList.toggle("plain", kind === "planted");
+}
+// where the tree sits: in the home drop, or in/on the bar
+const seatHome = () => kind === "planted" ? [HX, HY - 24 - 12] : [HX, HY - 1];
+const seatBar = () => kind === "planted" ? [BX + 34, BY - 17] : [BX + 22, BY + BH / 2];
+const place = ([x, y], s = 1) => { rider.style.left = (x - tree.px / 2) + "px"; rider.style.top = (y - tree.px / 2) + "px"; rider.style.transform = `scale(${s})`; };
+window.demoFrame = t => {
+  // C: the tree hops up to sit on whichever Coach surface is on top
+  if (perch !== null && kind === "planted") { const ty = thread.classList.contains("on") ? thread.offsetTop - 17 : BY - 17; perch += (ty - perch) * .1; place([BX + 34, perch]); } homeP.setAttribute("d", dropPath(24, t, demo.state ?? "idle", demo.since ?? 0, demo.poke ?? -9, 1).d.replace(/(-?\d+\.\d+) (-?\d+\.\d+)/g, (m, x, y) => `${(+x + HX).toFixed(2)} ${(+y + HY).toFixed(2)}`)); };
+function setRect(cx, cy, w, h, r, fill) { flow.setAttribute("x", cx - w / 2); flow.setAttribute("y", cy - h / 2); flow.setAttribute("width", w); flow.setAttribute("height", h); flow.setAttribute("rx", r); flow.setAttribute("fill", fill); }
+async function pour(open) {
+  const from = open ? 0 : 1, to = open ? 1 : 0, c0 = kind === "glass" ? GLASS : RED, h0 = seatHome(), b0 = seatBar(), small = kind === "planted" ? 1 : 22 / 32;
+  if (!open) { perch = null; bar.style.opacity = 0; thread.classList.remove("on"); homex.style.opacity = 0; }
+  flow.style.opacity = 1;
+  await tween(1100, q => {
+    const p = lerp(from, to, q);
+    const bud = clamp(p / .3, 0, 1), go = clamp((p - .22) / .78, 0, 1);
+    const cx = lerp(HX - bud * 36, BX + BW / 2, go), cy = lerp(HY - bud * 6, BY + BH / 2, go), w = lerp(48 - bud * 8, BW, go * go), h = lerp(48 - bud * 8, BH, go), r = lerp(24, 10, go);
+    setRect(cx, cy, w, h, r, mix(c0, WHITE, clamp((p - .7) / .3, 0, 1)));
+    // the tree rides in the liquid, then settles into its seat
+    // it rides the liquid's leading edge (A, B) or its top surface (C)
+    const edge = kind === "planted" ? [cx - w / 2 + 34, cy - h / 2 - 17] : [cx - w / 2 + 22, cy];
+    const k = clamp(go * 3, 0, 1), rx = lerp(h0[0], edge[0], k), ry = lerp(h0[1], edge[1], k);
+    place([rx, ry], lerp(1, small, go));
+    rider.classList.toggle("on-red", kind === "red" && p < .8);
+  });
+  if (open) { bar.style.opacity = 1; flow.style.opacity = 0; homex.style.opacity = 1; perch = BY - 17; } else flow.style.opacity = 0;
+}
+async function story(my) {
+  setupRider(); place(seatHome()); perch = null; thread.innerHTML = ""; thread.classList.remove("on"); bar.style.opacity = 0; flow.style.opacity = 0; homex.style.opacity = 0;
+  W.querySelectorAll(".blk.new").forEach(x => x.remove());
+  const say = s => { tree.set(s); demo.state = s; demo.since = performance.now() / 1000; };
+  const alive = () => my === gen;
+  for (; alive();) {
+    say("idle"); await wait(2200); if (!alive()) return;
+    demo.poke = tree.poke = performance.now() / 1000; await wait(300);
+    await pour(true); if (!alive()) return;
+    thread.innerHTML = ""; await wait(500);
+    say("listen"); thread.classList.add("on");
+    const u = document.createElement("div"); u.className = "msg-u"; thread.appendChild(u);
+    for (const w of "Can you fit the investor update in this week?".split(" ")) { u.textContent += (u.textContent ? " " : "") + w; await wait(140); }
+    say("think"); await wait(1400); if (!alive()) return;
+    say("speak"); const c = document.createElement("div"); c.className = "msg-c"; thread.appendChild(c);
+    for (const w of "Thursday 8:00–9:30 is free, before your review. Placing it.".split(" ")) { c.textContent += (c.textContent ? " " : "") + w; await wait(70); }
+    say("act"); const g = blk(3, 8, 9.5, "Investor update", "purple", true); g.classList.add("new");
+    g.animate([{ opacity:0, transform:"translateY(-12px)" }, { opacity:1, transform:"none" }], { duration:500, easing:"cubic-bezier(.32,.72,0,1)" });
+    await wait(2000); if (!alive()) return;
+    g.classList.remove("ghost"); say("done");
+    c.insertAdjacentHTML("beforeend", `<br><span class="act"><svg class="i"><use href="#check"/></svg>Added Thu 8:00–9:30 · Undo</span>`);
+    await wait(2400); say("idle"); await wait(1200); if (!alive()) return;
+    await pour(false); g.remove(); await wait(600);
+  }
+}
+document.querySelectorAll("[data-o]").forEach(x => x.onclick = () => { kind = x.dataset.o; document.querySelectorAll("[data-o]").forEach(y => y.classList.toggle("on", y === x)); beings.splice(beings.indexOf(tree), 1); story(++gen); });
+story(gen);
+</script>
+</body>
+</html>

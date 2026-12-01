@@ -25,7 +25,14 @@ export interface RitualSettingsDto {
   seasonReview: { enabled: boolean };
   /** Ticket 14b: "Notify me when a ritual is ready" (default on). */
   notify: boolean;
+  /** Ticket 27: accountability notifications (nudges.ts). */
+  nudges: NudgeSettingsDto;
 }
+/**
+ * Ticket 27: which accountability notifications the user wants, and their quiet
+ * hours (HH:MM on their clock; equal times mean none). All on by default.
+ */
+export interface NudgeSettingsDto { statusDrop: boolean; missedTask: boolean; missedCheckIn: boolean; quietStart: string; quietEnd: string }
 /**
  * GET /api/v1/rituals: the settings, today's Check-in (it plans today; its run is
  * recorded under `period`, yesterday, as ticket 11 did), today's Evening review
@@ -128,6 +135,7 @@ export interface SeasonReviewDto {
 
 export const defaultRitualSettings: RitualSettingsDto = {
   checkIn: { enabled: false, time: "09:00" }, eveningReview: { enabled: false, time: "20:00" }, weeklyReview: { enabled: false, day: 0, time: "17:00" }, seasonReview: { enabled: false }, notify: true,
+  nudges: { statusDrop: true, missedTask: true, missedCheckIn: true, quietStart: "22:00", quietEnd: "07:00" },
 };
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -142,6 +150,8 @@ export const ritualSettingsInput = z.object({
   weeklyReview: z.object({ enabled: z.boolean(), day: z.number().int().min(0).max(6), time }).strict(),
   seasonReview: z.object({ enabled: z.boolean() }).strict(),
   notify: z.boolean(),
+  // Optional: app builds from before ticket 27 send settings without it (the stored ones stay).
+  nudges: z.object({ statusDrop: z.boolean(), missedTask: z.boolean(), missedCheckIn: z.boolean(), quietStart: time, quietEnd: time }).strict().optional(),
 }).strict();
 
 /**

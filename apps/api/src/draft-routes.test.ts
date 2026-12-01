@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CoachModelError, type CoachConfig, type CoachMessage } from "@todalo/server/coach";
 import type { BusyEvent, DraftDayDto, DraftRecord, DraftsDto, DraftTask } from "@todalo/server/drafts";
+import type { EnergyFact } from "@todalo/server/energy";
 import { createDraftRoutes } from "./draft-routes";
 
 // Zurich, Monday 9 Feb 2026, 09:10 local.
@@ -21,6 +22,8 @@ let events: Map<string, BusyEvent[]>;
 let sharing: Set<string>;
 /** Ticket 29: documents copied onto tasks ("doc>task"). */
 let attachments: string[];
+/** Ticket 26: each user's Energy ratings. */
+let energy: Map<string, EnergyFact[]>;
 
 const task = (userId: string, id: string, extra: Partial<DraftTask> = {}) =>
   tasks.set(id, { userId, id, title: id, status: "todo", projectId: null, parentId: null, dueDate: null, dueDateEnd: null, updatedAt: v1, goalIds: [], ...extra });
@@ -38,6 +41,7 @@ beforeEach(() => {
   events = new Map();
   sharing = new Set();
   attachments = [];
+  energy = new Map();
   task("alice", "run", { dueDate: new Date("2026-02-05T23:00:00Z"), goalIds: ["fit"] } as Partial<DraftTask>); // overdue
   task("alice", "meeting", { dueDate: new Date("2026-02-09T09:00:00Z"), dueDateEnd: new Date("2026-02-09T10:00:00Z") }); // 10:00-11:00
   task("alice", "admin", { dueDate: new Date("2026-02-09T14:00:00Z") }); // 15:00-15:30
@@ -118,6 +122,7 @@ const app = createDraftRoutes({
     if (stored.items.every(row => row.state !== "pending")) stored.status = "closed";
   },
   recommendation: async (userId, goalId) => advice.get(`${userId}:${goalId}`) ?? null,
+  energy: async (userId) => energy.get(userId) ?? [],
   now: () => clock,
 });
 
@@ -149,6 +154,17 @@ describe("drafting today's plan", () => {
     expect(snapshot()).toBe(before);
     expect(pushed).toEqual([]);
     expect(await open()).toEqual([draft]);
+  });
+
+  it("sends the user's Energy ratings (ticket 26), and no note without any", async () => {
+    await draftDay();
+    expect(calls[0]!.messages.some(message => message.content.includes("How the user rated their energy"))).toBe(false);
+    energy.set("alice", [{ title: "admin", kind: "task", project: null, occurrence: new Date("2026-02-06T14:00:00Z"), allDay: false, rating: "draining" }]);
+    await draftDay();
+    const note = calls[1]!.messages.find(message => message.content.includes("How the user rated their energy"));
+    expect(note?.role).toBe("system");
+    expect(note?.content).toContain("- admin (task): draining (1 rating)");
+    expect(note?.content).toContain("- afternoon: draining (1 rating)");
   });
 
   it("sends only titles, times and goal tiers, with refs instead of task IDs", async () => {

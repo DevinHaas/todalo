@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evening review · design round 1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Sanela";src:url(data:font/woff2;base64,/*SANELA_THIN*/) format("woff2");font-weight:100}
+@font-face{font-family:"Sanela";src:url(data:font/woff2;base64,/*SANELA_BLACK*/) format("woff2");font-weight:900}
+:root{--ink:#121211;--page:#f5f4f1;--soft:#76746f;--faint:rgb(18 18 17/.08);--brand:#dc4c3e;--serif:"Sanela",Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,"Geist",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#e9e7e2;color:var(--ink);font:15px/1.45 var(--sans)}
+.doc{max-width:1500px;margin:0 auto;padding:48px 40px 120px}
+.doc>h1{font:100 56px/1 var(--serif);margin:0 0 10px;letter-spacing:-.01em}
+.doc>p.lede{max-width:760px;color:var(--soft);font-size:17px;margin:0 0 40px}
+h2.sec{font:900 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:64px 0 6px}
+h3.dir{font:100 34px/1.1 var(--serif);margin:0 0 6px}
+p.note{max-width:820px;color:var(--soft);margin:0 0 24px}
+.phone.mini{zoom:.47}
+.row{display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap}
+.cap{font-size:12px;color:var(--soft);margin-top:10px;text-align:center;letter-spacing:.04em}
+/* ---------- frames ---------- */
+.phone{width:390px;height:844px;border-radius:54px;padding:12px;background:#0d0d0c;box-shadow:0 40px 80px -40px rgb(0 0 0/.5)}
+.phone>.screen{width:100%;height:100%;border-radius:43px;overflow:hidden;position:relative}
+.desk{width:960px;height:660px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 40px 80px -40px rgb(0 0 0/.45);display:flex;flex-direction:column}
+.desk>.bar{height:34px;flex:none;background:#efeeea;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid var(--faint)}
+.desk>.bar i{width:11px;height:11px;border-radius:50%;background:#d9d7d1}
+.desk>.screen{flex:1;position:relative;overflow:hidden}
+/* ---------- flow (Direction A) ---------- */
+.flow{position:absolute;inset:0;display:flex;flex-direction:column;transition:background .6s;background:linear-gradient(180deg,var(--t1),var(--t2) 62%)}
+.flow .top{display:flex;align-items:center;gap:10px;padding:56px 22px 6px}
+.flow.wide .top{padding:18px 28px 6px}
+.dots{display:flex;gap:5px;flex:1}
+.dots b{height:4px;flex:1;border-radius:4px;background:rgb(18 18 17/.1);transition:background .3s}
+.dots b.on{background:var(--ink)}
+.x{border:0;background:rgb(255 255 255/.55);width:30px;height:30px;border-radius:50%;font-size:15px;cursor:pointer;color:var(--ink)}
+.skip{border:0;background:none;color:var(--soft);font-size:13px;cursor:pointer}
+.body{flex:1;display:flex;flex-direction:column;padding:8px 26px 0;min-height:0;overflow:auto}
+.flow.wide .body{flex-direction:row;gap:48px;padding:10px 56px 0;align-items:stretch}
+.flow.wide .side{width:340px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.flow.wide .main{flex:1;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.q{font:100 31px/1.12 var(--serif);text-align:center;margin:10px 0 4px;letter-spacing:-.01em}
+.flow.wide .q{text-align:left;font-size:40px}
+.sub{text-align:center;color:var(--soft);font-size:14px;margin:0 0 12px}
+.flow.wide .sub{text-align:left}
+.tree{width:200px;margin:8px auto 0;display:block}
+.tree.sm{width:96px;margin:0 auto}
+.flow.wide .tree{width:290px}
+.flow.wide .tree.sm{width:230px}
+.moodname{font:100 30px/1 var(--serif);text-align:center;margin:12px 0 18px}
+.flow.wide .moodname{font-size:36px;text-align:left}
+.flow.wide .side .moodname{text-align:center}
+/* slider */
+.slider{position:relative;height:44px;margin:0 6px}
+.slider input{position:absolute;inset:0;width:100%;opacity:0;cursor:grab;margin:0;z-index:2}
+.slider .track{position:absolute;left:0;right:0;top:12px;height:20px;border-radius:20px;background:rgb(18 18 17/.07)}
+.slider .fill{position:absolute;left:4px;top:16px;height:12px;border-radius:12px;background:var(--fillc)}
+.slider .thumb{position:absolute;top:2px;width:62px;height:40px;margin-left:-31px;border-radius:22px;background:rgb(255 255 255/.75);backdrop-filter:blur(6px);box-shadow:0 1px 0 #fff inset,0 6px 18px -6px rgb(0 0 0/.3);transition:transform .15s}
+.slider input:active~.thumb{transform:scale(1.08)}
+.ends{display:flex;justify-content:space-between;font:600 10.5px/1 var(--sans);letter-spacing:.1em;color:var(--soft);margin:10px 6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:14px}
+.flow.wide .chips{justify-content:flex-start}
+.chip{border:1px solid rgb(18 18 17/.12);background:rgb(255 255 255/.55);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;color:var(--ink);transition:all .15s}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip.ai{border-style:dashed}
+.lbl{font:600 10.5px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--soft);margin:18px 0 0;text-align:center}
+.flow.wide .lbl{text-align:left}
+.reveal{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+/* list rows */
+.card{background:rgb(255 255 255/.72);border-radius:18px;padding:4px 14px;box-shadow:0 10px 30px -22px rgb(0 0 0/.4)}
+.li{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--faint);font-size:14px}
+.li:last-child{border:0}
+.li .tick{width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;display:grid;place-items:center;flex:none}
+.li .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.li .grow{flex:1;min-width:0}
+.li small{display:block;color:var(--soft);font-size:12px}
+.seg{display:flex;gap:3px}
+.seg button{width:22px;height:22px;border-radius:7px;border:0;background:rgb(18 18 17/.07);cursor:pointer;font-size:11px;color:var(--soft)}
+.seg button.on{background:var(--ink);color:#fff}
+.seg3{display:flex;background:rgb(18 18 17/.06);border-radius:10px;padding:2px}
+.seg3 button{border:0;background:none;padding:5px 9px;font-size:12px;border-radius:8px;cursor:pointer;color:var(--soft)}
+.seg3 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+/* energy stack */
+.stack{position:relative;height:210px;margin:10px 0 0}
+.ecard{position:absolute;inset:0;background:#fff;border-radius:22px;box-shadow:0 18px 40px -24px rgb(0 0 0/.45);padding:22px;display:flex;flex-direction:column;justify-content:space-between;touch-action:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .35s}
+.ecard h4{font:100 26px/1.1 var(--serif);margin:6px 0 0}
+.ecard .meta{font-size:12px;color:var(--soft);letter-spacing:.04em}
+.ecard .hint{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+.ecard.behind{transform:translateY(12px) scale(.95);opacity:.6}
+.ecard .stamp{position:absolute;top:18px;right:18px;font:900 12px/1 var(--sans);letter-spacing:.12em;padding:6px 9px;border-radius:8px;opacity:0}
+.eact{display:flex;gap:10px;justify-content:center;margin-top:16px}
+.eact button{border:0;border-radius:999px;padding:11px 16px;font-size:14px;cursor:pointer;background:rgb(255 255 255/.75);color:var(--ink);box-shadow:0 4px 14px -8px rgb(0 0 0/.3)}
+.eact .en{background:#1f6b45;color:#fff}.eact .dr{background:#5a5f73;color:#fff}
+.tally{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tally .card{padding:12px 14px;font-size:13px}
+.tally h5{margin:0 0 6px;font:600 10.5px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase}
+/* if-then */
+.ifthen{font:100 24px/1.5 var(--serif);text-align:center;margin:14px 0}
+.flow.wide .ifthen{text-align:left;font-size:30px}
+.ifthen span{border-bottom:2px solid var(--ink);padding:0 2px;cursor:pointer;white-space:nowrap}
+/* input bar */
+.say{margin:12px 18px 30px;display:flex;align-items:center;gap:8px;background:rgb(255 255 255/.8);border-radius:999px;padding:6px 6px 6px 16px;box-shadow:0 10px 30px -18px rgb(0 0 0/.45);backdrop-filter:blur(10px)}
+.flow.wide .say{margin:12px 56px 26px 444px}
+.flow.wide .side .tree{width:330px}
+.say input{flex:1;border:0;background:none;font:inherit;font-size:14px;outline:0;min-width:0}
+.mic{width:40px;height:40px;border-radius:50%;border:0;background:var(--ink);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
+.mic.on{background:var(--brand);animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgb(220 76 62/.18)}}
+.wave{display:none;flex:1;gap:3px;align-items:center;height:24px}
+.say.listening .wave{display:flex}.say.listening input{display:none}
+.wave i{width:3px;border-radius:2px;background:var(--brand);animation:wv .9s ease-in-out infinite;height:6px}
+@keyframes wv{50%{height:22px}}
+.next{border:0;border-radius:999px;background:var(--ink);color:#fff;padding:11px 18px;font-size:14px;cursor:pointer;flex:none}
+.bubble{align-self:center;max-width:92%;background:rgb(255 255 255/.85);border-radius:16px 16px 16px 4px;padding:9px 13px;font-size:13.5px;margin-top:12px;box-shadow:0 6px 20px -14px rgb(0 0 0/.4)}
+.flow.wide .bubble{align-self:flex-start}
+.bubble em{display:block;font-style:normal;color:var(--soft);font-size:11.5px;margin-top:4px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.summary .card{padding:12px 14px}
+.summary b{display:block;font:100 24px/1.1 var(--serif)}
+.summary span{font-size:12px;color:var(--soft)}
+/* ---------- direction B (conversation) ---------- */
+.chat{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f7efd9,#fbfaf7 55%)}
+.chat .log{flex:1;overflow:hidden;padding:60px 18px 0;display:flex;flex-direction:column;gap:10px}
+.msg{display:flex;gap:8px;align-items:flex-end;max-width:92%}
+.msg .av{width:34px;flex:none}
+.msg p{margin:0;background:#fff;border-radius:18px 18px 18px 5px;padding:10px 13px;font-size:14px;box-shadow:0 6px 18px -14px rgb(0 0 0/.4)}
+.msg.me{align-self:flex-end}.msg.me p{background:var(--ink);color:#fff;border-radius:18px 18px 5px 18px}
+.msg.me p .tr{display:block;font-size:11px;opacity:.6;margin-bottom:3px}
+.extract{align-self:flex-start;margin-left:42px;background:rgb(255 255 255/.7);border:1px dashed rgb(18 18 17/.25);border-radius:14px;padding:10px 12px;font-size:12.5px;width:82%}
+.extract .r{display:flex;justify-content:space-between;padding:3px 0}
+.extract .pill{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff}
+.ok{display:flex;gap:6px;margin-top:8px}
+.ok button{flex:1;border:0;border-radius:9px;padding:7px;font-size:12px;cursor:pointer;background:var(--ink);color:#fff}
+.ok button+button{background:rgb(18 18 17/.07);color:var(--ink)}
+.mini-slider{background:#fff;border-radius:16px;padding:12px;margin-left:42px;width:78%;box-shadow:0 6px 18px -14px rgb(0 0 0/.4)}
+/* desktop app chrome for B */
+.app{position:absolute;inset:0;display:flex;background:#fff}
+.app nav{width:190px;background:#f7f6f3;border-right:1px solid var(--faint);padding:16px 12px;font-size:13px;color:var(--soft)}
+.app nav div{padding:6px 8px;border-radius:7px}.app nav .on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.day{flex:1;padding:18px 22px;position:relative}
+.day h4{font:100 28px/1 var(--serif);margin:0 0 14px}
+.slot{display:flex;gap:12px;font-size:12px;color:var(--soft);height:52px;border-top:1px solid var(--faint)}
+.ev{position:absolute;left:84px;right:24px;border-radius:9px;padding:7px 10px;font-size:13px;color:var(--ink);display:flex;justify-content:space-between;align-items:flex-start}
+.ev .tag{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff;animation:rise .5s both}
+.panel{width:360px;border-left:1px solid var(--faint);display:flex;flex-direction:column;background:linear-gradient(180deg,#f7efd9,#fbfaf7 50%)}
+.panel .log{padding:16px 14px 0;flex:1}
+.panel .say{margin:10px 12px 14px}
+/* weekly grid */
+.wk{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.wk .c{background:#fff;border-radius:16px;padding:16px;font-size:13px;color:var(--soft)}
+.wk .c b{display:block;font:100 22px/1.15 var(--serif);color:var(--ink);margin:4px 0 6px}
+.wk .c small{font:600 10px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase}
+.wk .c .src{display:block;margin-top:8px;font-size:11.5px;color:#9a978f}
+/*BONSAI_CSS*/
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Evening review, round 1</h1>
+  <p class="lede">The review becomes a short guided wind-down with the bonsai coach. You can answer every step by talking or typing, and the coach turns what you say into ratings you then confirm. The steps come from the research: mood first, then progress, energy, open loops, tomorrow's first step, and a clear "done for today". Try the slider and the mic.</p>
+
+  <h2 class="sec">The coach</h2>
+  <h3 class="dir">Mood bonsai, seven levels</h3>
+  <p class="note">Built from the logo bonsai's own slices. As the mood goes up, the canopy curls upward, the sway gets livelier, blossoms rise, and its cheeks flush. As it goes down, the branches droop and leaves fall. The page tint moves from dusk blue to sunrise gold, like the State of Mind reference.</p>
+  <div class="row" id="moods" style="gap:16px;flex-wrap:nowrap"></div>
+
+  <h2 class="sec">Direction A</h2>
+  <h3 class="dir">Guided cards: one question per screen</h3>
+  <p class="note">Closest to the reference. Each step is one full-bleed question. On desktop the bonsai stays on the left as a companion that reacts to every answer, and the step sits on the right. The talk/type bar is always at the bottom. ← → keys rate energy cards on desktop; on the phone you swipe them.</p>
+  <div class="row">
+    <div><div class="phone"><div class="screen" id="a-phone"></div></div><div class="cap">iPhone · interactive</div></div>
+    <div><div class="desk"><div class="bar"><i></i><i></i><i></i></div><div class="screen" id="a-desk"></div></div><div class="cap">Mac / web · full-window takeover · interactive</div></div>
+  </div>
+
+  <h3 class="dir" style="font-size:24px;margin-top:40px">Every step on the phone</h3>
+  <p class="note">Mood (after talking) · wins and goal progress · energy cards · energy tally · open loops · tomorrow's first step · done.</p>
+  <div class="row" id="a-all" style="gap:14px;flex-wrap:nowrap"></div>
+
+  <h2 class="sec">Direction B</h2>
+  <h3 class="dir">A conversation with the coach</h3>
+  <p class="note">The bonsai asks and you ramble. It reflects back what it heard as a dashed draft (wins, energy tags, open loops), and you confirm with one tap, the same pattern the Coach bar already uses. On desktop it lives in the right sidebar where rituals run today, and energy tags land straight on the day's schedule. It feels more personal but less predictable, and it needs an AI provider (Direction A works without one).</p>
+  <div class="row">
+    <div><div class="phone"><div class="screen" id="b-phone"></div></div><div class="cap">iPhone</div></div>
+    <div><div class="desk"><div class="bar"><i></i><i></i><i></i></div><div class="screen" id="b-desk"></div></div><div class="cap">Mac / web · right sidebar next to today</div></div>
+  </div>
+
+  <h2 class="sec">Weekly review</h2>
+  <h3 class="dir">Same shell, longer path (about 15 min)</h3>
+  <p class="note">Your Obsidian template mapped to steps and backed by GTD's Clear / Current / Creative. The week's evening moods, wins and energy ratings feed it, so most fields start pre-filled.</p>
+  <div class="wk" id="weekly"></div>
+</div>
+
+<script>
+/*BONSAI_JS*/
+
+const $ = (s, r = document) => r.querySelector(s);
+const style = document.createElement("style"); style.textContent = bonsaiCSS; document.head.append(style);
+const fillColor = v => v < .5 ? `hsl(224 ${45 - v * 80}% ${66 + v * 16}%)` : `hsl(44 ${(v - .5) * 170}% ${74 - (v - .5) * 18}%)`;
+
+/* ---- mood strip ---- */
+$("#moods").innerHTML = MOODS.map((m, i) => { const v = i / 6, t = moodTint(v);
+  return `<div style="width:178px;border-radius:22px;padding:18px 10px 14px;background:linear-gradient(180deg,${t.top},${t.bottom})">${bonsaiSVG(v)}<div style="text-align:center;font:100 22px var(--serif);margin-top:6px">${m.label}</div><div style="text-align:center;font-size:11px;color:var(--soft)">${m.hint}</div></div>`; }).join("");
+
+/* ---- Direction A ---- */
+const DONE = [["Finish QC exercises 4 to 6", "QC · 1h 40m"], ["Moodle practice exam 1", "QC · 50m"], ["Write to Urgrosi", "Family · 15m"]];
+const GOALS = [["Pass the QC exam", "#dc4c3e", 4], ["Be there for family", "#3f7fbf", 3]];
+const ENERGY = [["Team sync", "Calendar · 10:00 to 10:45"], ["QC exercises 4 to 6", "Task · QC · 1h 40m"], ["Groceries", "Task · Home · 30m"], ["Write to Urgrosi", "Task · Family · 15m"], ["Moodle practice exam 1", "Task · QC · 50m"]];
+const LOOPS = [["QC exercise 7", "QC · was due today"], ["Book dentist", "Health · overdue 2 days"], ["Read chapter 5", "QC · scheduled 16:00"]];
+const FEEL = ["Calm", "Proud", "Grateful", "Focused", "Tired", "Stressed", "Anxious", "Bored"];
+const DRIVERS = ["Studies", "Work", "Family", "Health", "Friends", "Sleep"];
+const STEPS = ["mood", "wins", "energy", "loops", "first", "close"];
+const SAID = {
+  mood: ["“Pretty good actually. Exam prep went well, I'm just tired.”", "Added: Focused, Tired · Studies"],
+  wins: ["“I finished the QC exercises and wrote to Urgrosi, that felt good.”", "Matched 2 done tasks · QC goal → Solid"],
+  energy: ["“The team sync drained me, writing to Urgrosi was lovely.”", "Rated 2 cards for you"],
+  loops: ["“Push exercise 7 to tomorrow, the dentist can wait till next week.”", "Moved 2 tasks"],
+  first: ["“Tomorrow I start with exercise 7 right after breakfast.”", "Filled your first step"],
+};
+
+function mountA(root, wide, init = {}) {
+  const s = { step: 0, mood: .5, moved: false, feel: new Set(), drv: new Set(), wins: new Set([0, 1, 2]), goals: GOALS.map(g => g[2]), e: {}, ei: 0, loops: { 0: "tom" }, ifA: "I've had breakfast", ifB: "QC exercise 7", said: {} , pulse: 0 };
+  Object.assign(s, init);
+  const tint = () => { const t = moodTint(s.mood); root.style.setProperty("--t1", t.top); root.style.setProperty("--t2", t.bottom); };
+  const tree = (sm) => `<div class="tree ${sm ? "sm" : ""}" data-tree>${bonsaiSVG(Math.max(0, Math.min(1, s.mood + s.pulse)))}</div>`;
+  const react = d => { s.pulse = d; const t = $("[data-tree]", root); if (t) t.innerHTML = bonsaiSVG(Math.max(0, Math.min(1, s.mood + d))); setTimeout(() => { s.pulse = 0; const t2 = $("[data-tree]", root); if (t2) t2.innerHTML = bonsaiSVG(s.mood); }, 1100); };
+  const said = k => s.said[k] ? `<div class="bubble reveal">${SAID[k][0]}<em>✦ ${SAID[k][1]}</em></div>` : "";
+
+  const views = {
+    mood: () => ({ side: tree(), main: `
+      <div class="q">How did today feel?</div>
+      ${wide ? "" : tree()}
+      <div class="moodname" data-name>${MOODS[moodIndex(s.mood)].label}</div>
+      <div class="slider" style="--fillc:${fillColor(s.mood)}"><div class="track"></div><div class="fill" style="width:calc(${s.mood * 100}% - 4px)"></div><input type="range" min="0" max="1" step="0.001" value="${s.mood}" aria-label="How today felt"><div class="thumb" style="left:${s.mood * 100}%"></div></div>
+      <div class="ends"><span>VERY UNPLEASANT</span><span>VERY PLEASANT</span></div>
+      ${s.moved ? `<div class="reveal"><div class="lbl">What describes it best?</div><div class="chips">${FEEL.map(f => `<button class="chip ${s.feel.has(f) ? "on" : ""}" data-feel="${f}">${f}</button>`).join("")}</div>
+      <div class="lbl">What's had the biggest impact?</div><div class="chips">${DRIVERS.map(f => `<button class="chip ${s.drv.has(f) ? "on" : ""}" data-drv="${f}">${f}</button>`).join("")}</div></div>` : ""}
+      ${said("mood")}` }),
+    wins: () => ({ side: tree(), main: `
+      ${wide ? "" : tree(true)}
+      <div class="q">What moved forward?</div><p class="sub">Small wins count. Untick anything that doesn't feel like one.</p>
+      <div class="card">${DONE.map(([t, m], i) => `<div class="li" data-win="${i}" style="cursor:pointer"><span class="tick" style="${s.wins.has(i) ? "" : "background:rgb(18 18 17/.1)"}">${s.wins.has(i) ? "✓" : ""}</span><div class="grow">${t}<small>${m}</small></div></div>`).join("")}</div>
+      <div class="lbl">Progress on your goals today</div>
+      <div class="card" style="margin-top:8px">${GOALS.map(([g, c], gi) => `<div class="li"><span class="dot" style="background:${c}"></span><div class="grow">${g}<small>${["Not relevant", "Little progress", "Mixed", "Solid", "A massive amount"][s.goals[gi]]}</small></div><div class="seg">${[0, 1, 2, 3, 4].map(n => `<button class="${s.goals[gi] === n ? "on" : ""}" data-goal="${gi}:${n}" aria-label="${n}">${n === 0 ? "–" : n}</button>`).join("")}</div></div>`).join("")}</div>
+      ${said("wins")}` }),
+    energy: () => { const left = ENERGY.filter((_, i) => !(i in s.e)), done = left.length === 0;
+      return { side: tree(), main: `
+      ${wide ? "" : tree(true)}
+      <div class="q">${done ? "Your energy today" : "What gave you energy?"}</div><p class="sub">${done ? "The coach learns from this when it plans your days." : wide ? "← draining · energizing →" : "Swipe left if it drained you, right if it energized you."}</p>
+      ${done ? `<div class="tally reveal"><div class="card"><h5 style="color:#1f6b45">⚡ Energizing</h5>${ENERGY.filter((_, i) => s.e[i] === "en").map(x => `<div>${x[0]}</div>`).join("") || "<div>—</div>"}</div><div class="card"><h5 style="color:#5a5f73">Draining</h5>${ENERGY.filter((_, i) => s.e[i] === "dr").map(x => `<div>${x[0]}</div>`).join("") || "<div>—</div>"}</div></div>`
+      : `<div class="stack">${left.slice(0, 2).reverse().map((x, j, a) => { const i = ENERGY.indexOf(x), top = j === a.length - 1;
+          return `<div class="ecard ${top ? "" : "behind"}" ${top ? `data-ecard="${i}"` : ""}><div><div class="meta">${x[1]}</div><h4>${x[0]}</h4></div><div class="hint"><span>← Draining</span><span>${ENERGY.length - left.length + 1} of ${ENERGY.length}</span><span>Energizing →</span></div><div class="stamp"></div></div>`; }).join("")}</div>
+        <div class="eact"><button class="dr" data-rate="dr">Draining</button><button data-rate="skip">Neither</button><button class="en" data-rate="en">⚡ Energizing</button></div>`}
+      ${said("energy")}` }; },
+    loops: () => ({ side: tree(), main: `
+      ${wide ? "" : tree(true)}
+      <div class="q">Close today's open loops</div><p class="sub">Decide once, so your head can let go tonight.</p>
+      <div class="card">${LOOPS.map(([t, m], i) => `<div class="li"><div class="grow">${t}<small>${m}</small></div><div class="seg3">${[["tom", "Tomorrow"], ["later", "Later"], ["drop", "Let go"]].map(([k, l]) => `<button class="${s.loops[i] === k ? "on" : ""}" data-loop="${i}:${k}">${l}</button>`).join("")}</div></div>`).join("")}</div>
+      ${said("loops")}` }),
+    first: () => ({ side: tree(), main: `
+      ${wide ? "" : tree(true)}
+      <div class="q">Tomorrow's first step</div><p class="sub">A concrete "when, then" makes it far more likely to happen.</p>
+      <div class="ifthen">When <span data-cyc="ifA">${s.ifA}</span>,<br>I'll start <span data-cyc="ifB">${s.ifB}</span>.</div>
+      <div class="lbl">Coach suggests</div><div class="chips">${["QC exercise 7", "Read chapter 5", "Book dentist"].map(t => `<button class="chip ai ${s.ifB === t ? "on" : ""}" data-pick="${t}">${t}</button>`).join("")}</div>
+      ${said("first")}` }),
+    close: () => { const en = Object.values(s.e).filter(x => x === "en").length, dr = Object.values(s.e).filter(x => x === "dr").length;
+      return { side: tree(), main: `
+      ${wide ? "" : tree()}
+      <div class="q reveal">Done for today.</div><p class="sub">The loops are closed and tomorrow has a first step. Rest well.</p>
+      <div class="summary reveal"><div class="card"><b>${MOODS[moodIndex(s.mood)].label}</b><span>${[...s.feel].join(", ") || "mood"}</span></div><div class="card"><b>${s.wins.size} wins</b><span>${GOALS.length} goals rated</span></div><div class="card"><b>${en} ⚡ · ${dr} ↓</b><span>energy ratings</span></div><div class="card"><b>${s.ifB}</b><span>first step, ${s.ifA}</span></div></div>` }; },
+  };
+
+  function render() {
+    tint();
+    const k = STEPS[s.step], v = views[k]();
+    root.innerHTML = `<div class="flow ${wide ? "wide" : ""}">
+      <div class="top">${s.step > 0 ? `<button class="x" data-back aria-label="Back">←</button>` : `<button class="x" aria-label="Close">✕</button>`}<div class="dots">${STEPS.map((_, i) => `<b class="${i <= s.step ? "on" : ""}"></b>`).join("")}</div>${k !== "close" ? `<button class="skip" data-next>Skip</button>` : ""}</div>
+      <div class="body">${wide ? `<div class="side">${v.side}${k !== "mood" ? `<div class="moodname" style="font-size:22px;margin:4px 0 0;color:var(--soft)">${MOODS[moodIndex(s.mood)].label}</div>` : ""}</div><div class="main">${v.main}</div>` : v.main}</div>
+      ${k === "close" ? `<div class="say" style="justify-content:center;padding:6px;background:none;box-shadow:none"><button class="next" style="flex:1;max-width:300px;padding:14px" data-restart>Good night</button></div>`
+        : `<div class="say"><input placeholder="Tell the coach, or just type…" aria-label="Answer by typing"><div class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join("")}</div><button class="mic" data-mic aria-label="Answer by voice">🎙</button><button class="next" data-next>${k === "first" ? "Finish" : "Next"}</button></div>`}
+    </div>`;
+    if (k === "energy") bindSwipe();
+  }
+  const go = d => { s.step = Math.max(0, Math.min(STEPS.length - 1, s.step + d)); render(); };
+  const rate = r => { const card = $("[data-ecard]", root); if (!card) return; const i = +card.dataset.ecard;
+    card.style.transform = r === "en" ? "translateX(130%) rotate(14deg)" : r === "dr" ? "translateX(-130%) rotate(-14deg)" : "translateY(-40px) scale(.9)"; card.style.opacity = 0;
+    react(r === "en" ? .3 : r === "dr" ? -.3 : 0); setTimeout(() => { s.e[i] = r; render(); }, 260); };
+  function bindSwipe() {
+    const c = $("[data-ecard]", root); if (!c) return; let x0 = null, dx = 0;
+    const stamp = $(".stamp", c);
+    c.addEventListener("pointerdown", e => { x0 = e.clientX; c.setPointerCapture(e.pointerId); c.style.transition = "none"; });
+    c.addEventListener("pointermove", e => { if (x0 === null) return; dx = e.clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+      stamp.style.opacity = Math.min(1, Math.abs(dx) / 80); stamp.textContent = dx > 0 ? "⚡ ENERGIZING" : "DRAINING"; stamp.style.background = dx > 0 ? "#1f6b45" : "#5a5f73"; stamp.style.color = "#fff"; });
+    c.addEventListener("pointerup", () => { c.style.transition = ""; if (Math.abs(dx) > 90) rate(dx > 0 ? "en" : "dr"); else { c.style.transform = ""; stamp.style.opacity = 0; } x0 = null; dx = 0; });
+  }
+  root.addEventListener("input", e => { if (e.target.type !== "range") return;
+    s.mood = +e.target.value; const sl = e.target.parentElement; sl.style.setProperty("--fillc", fillColor(s.mood));
+    $(".fill", sl).style.width = `calc(${s.mood * 100}% - 4px)`; $(".thumb", sl).style.left = `${s.mood * 100}%`;
+    $("[data-name]", root).textContent = MOODS[moodIndex(s.mood)].label; $("[data-tree]", root).innerHTML = bonsaiSVG(s.mood); tint(); });
+  root.addEventListener("change", e => { if (e.target.type === "range" && !s.moved) { s.moved = true; render(); } });
+  root.addEventListener("click", e => { const b = e.target.closest("button,[data-win],[data-cyc]"); if (!b) return; const d = b.dataset;
+    if ("next" in d) go(1); else if ("back" in d) go(-1); else if ("restart" in d) { s.step = 0; s.e = {}; s.said = {}; render(); }
+    else if (d.feel) { s.feel.has(d.feel) ? s.feel.delete(d.feel) : s.feel.add(d.feel); b.classList.toggle("on"); }
+    else if (d.drv) { s.drv.has(d.drv) ? s.drv.delete(d.drv) : s.drv.add(d.drv); b.classList.toggle("on"); }
+    else if (d.win) { const i = +d.win; s.wins.has(i) ? s.wins.delete(i) : (s.wins.add(i), react(.2)); render(); }
+    else if (d.goal) { const [g, n] = d.goal.split(":").map(Number); s.goals[g] = n; react((n - 2) * .1); render(); }
+    else if (d.rate) rate(d.rate);
+    else if (d.loop) { const [i, k] = d.loop.split(":"); s.loops[i] = k; render(); }
+    else if (d.pick) { s.ifB = d.pick; render(); }
+    else if (d.cyc === "ifA") { const o = ["I've had breakfast", "I open my laptop at 9:00", "I get to the library"]; s.ifA = o[(o.indexOf(s.ifA) + 1) % o.length]; render(); }
+    else if ("mic" in d) { const bar = b.closest(".say"); bar.classList.add("listening"); b.classList.add("on");
+      setTimeout(() => { const k = STEPS[s.step]; s.said[k] = true;
+        if (k === "mood") { s.mood = Math.max(s.mood, .66); s.moved = true; s.feel.add("Focused"); s.feel.add("Tired"); s.drv.add("Studies"); }
+        if (k === "wins") s.goals[0] = 3;
+        if (k === "energy") { s.e[0] = "dr"; s.e[3] = "en"; }
+        if (k === "loops") { s.loops[0] = "tom"; s.loops[1] = "later"; }
+        if (k === "first") { s.ifA = "I've had breakfast"; s.ifB = "QC exercise 7"; }
+        render(); }, 2000); }
+  });
+  if (wide) document.addEventListener("keydown", e => { if (STEPS[s.step] !== "energy") return; if (e.key === "ArrowRight") rate("en"); if (e.key === "ArrowLeft") rate("dr"); });
+  render();
+}
+mountA($("#a-phone"), false);
+mountA($("#a-desk"), true);
+const pre = { mood: .74, moved: true, feel: new Set(["Focused", "Tired"]), drv: new Set(["Studies"]) };
+[{ step: 0, said: { mood: true } }, { step: 1 }, { step: 2, e: { 0: "dr" } }, { step: 2, e: { 0: "dr", 1: "en", 2: "skip", 3: "en", 4: "en" } }, { step: 3, loops: { 0: "tom", 1: "later" } }, { step: 4 }, { step: 5, e: { 0: "dr", 1: "en", 3: "en", 4: "en" } }]
+  .forEach((o, i) => { const d = document.createElement("div"); d.innerHTML = `<div class="phone mini"><div class="screen"></div></div>`; $("#a-all").append(d); mountA($(".screen", d), false, { ...pre, ...o }); });
+
+/* ---- Direction B (static) ---- */
+const av = v => `<div class="av">${bonsaiSVG(v)}</div>`;
+const bLog = `
+  <div class="msg">${av(.55)}<p>Evening, Devin 🌱 How did today feel? Slide it, or just tell me.</p></div>
+`;
+const bSlider = `<div class="mini-slider"><div class="slider" style="--fillc:${fillColor(.72)};height:36px"><div class="track" style="top:8px"></div><div class="fill" style="width:70%;top:12px"></div><div class="thumb" style="left:72%;top:0;height:36px"></div></div><div style="text-align:center;font:100 20px var(--serif);margin-top:4px">Great</div></div>`;
+const bRest = `
+  <div class="msg me"><p><span class="tr">🎙 0:12</span>Pretty good. Finished the QC exercises and wrote to Urgrosi. The team sync was a drag though.</p></div>
+  <div class="msg">${av(.8)}<p>Nice, two real wins. Here's what I heard:</p></div>
+  <div class="extract"><div class="r"><span>✓ QC exercises 4 to 6</span><span>win · QC goal: Solid</span></div><div class="r"><span>✓ Write to Urgrosi</span><span class="pill" style="background:#1f6b45">⚡ energizing</span></div><div class="r"><span>Team sync</span><span class="pill" style="background:#5a5f73">draining</span></div><div class="ok"><button>Looks right</button><button>Edit</button></div></div>
+  <div class="msg">${av(.8)}<p>Exercise 7 and the dentist are still open. Tomorrow, or later?</p></div>`;
+$("#b-phone").innerHTML = `<div class="chat"><div class="log">${bLog}${bSlider}${bRest}</div><div class="say listening"><input><div class="wave">${Array.from({ length: 26 }, (_, i) => `<i style="animation-delay:${(i * 61) % 900}ms"></i>`).join("")}</div><button class="mic on">🎙</button></div></div>`;
+$("#b-desk").innerHTML = `<div class="app"><nav><div>Inbox</div><div class="on">Today</div><div>Upcoming</div><div style="margin-top:14px">Goals</div><div>Coach</div><div style="margin-top:14px;color:var(--ink)">● Evening review</div></nav>
+  <div class="day"><h4>Monday, 30 November</h4>${["9:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"].map(t => `<div class="slot"><span style="width:50px">${t}</span></div>`).join("")}
+    <div class="ev" style="top:96px;height:44px;background:#eef0f6">Team sync<span class="tag" style="background:#5a5f73">draining</span></div>
+    <div class="ev" style="top:152px;height:88px;background:#fbe9e7">QC exercises 4 to 6<span class="tag" style="background:#1f6b45;animation-delay:.2s">⚡</span></div>
+    <div class="ev" style="top:300px;height:34px;background:#e8f0f8">Write to Urgrosi<span class="tag" style="background:#1f6b45;animation-delay:.4s">⚡ energizing</span></div>
+    <div class="ev" style="top:410px;height:44px;background:#f3f2ee;border:1px dashed #c9c6be;color:var(--soft)">Read chapter 5 · open loop</div></div>
+  <div class="panel"><div style="display:flex;align-items:center;gap:10px;padding:14px 14px 0"><div style="width:44px">${bonsaiSVG(.8)}</div><div><div style="font:100 20px var(--serif)">Evening review</div><div style="font-size:11.5px;color:var(--soft)">Step 2 of 5 · wins & energy</div></div></div>
+    <div class="log" style="display:flex;flex-direction:column;gap:10px;overflow:hidden">${bLog}${bRest}</div>
+    <div class="say"><input placeholder="Reply, or hold Space to talk…"><button class="mic">🎙</button></div></div></div>`;
+
+/* ---- weekly ---- */
+const WEEK = [
+  ["Get clear", "Prepare", "The week's calendar and tasks open automatically. Process the inbox to zero.", "GTD: Get Clear · your 🪴 Preparation"],
+  ["Rank projects", "Priorities", "Drag projects into this week's order (QC, Family, …).", "your 🔢 Prioritise Project List · Essentialism"],
+  ["Last week's goals", "Check", "The intentions you set last Sunday come back as a checklist.", "your 🥅 Goals · Amabile"],
+  ["Done list & learning", "Accomplishments", "Pre-filled from completed tasks and each evening's wins. Add what you learned by voice.", "your 🎓 Accomplishments · Burkeman's done list"],
+  ["Highs and lows", "Rose / Thorn", "The week's mood curve from your evenings, with your best and worst days highlighted. What made them?", "your ⚡ Highs / 👎 Lows · Rose/Bud/Thorn"],
+  ["Energy pattern", "Coach insight", "\"Mornings on QC energize you; meetings after 15:00 drain you.\" Keep, or tell it otherwise.", "Feel-Good Productivity · energy ratings"],
+  ["Start · Stop · Continue", "Retro", "One of each, with the coach's suggestions from the patterns.", "your 🆕 🛑 ⏩ · Start/Stop/Continue"],
+  ["Goals & next week", "Plan", "Rate each goal (existing), set 3 goals for next week, plan them on the week (existing).", "GTD Get Current · Gollwitzer"],
+];
+$("#weekly").innerHTML = WEEK.map(([t, k, d, src], i) => `<div class="c"><small>${i + 1} · ${k}</small><b>${t}</b>${d}<span class="src">${src}</span></div>`).join("");
+</script>
+</body>
+</html>

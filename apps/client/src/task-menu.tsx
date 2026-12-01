@@ -3,9 +3,11 @@
 // task under the pointer. One menu wraps the page; any element with
 // `data-task-id` opens it, elsewhere the browser's own menu shows. The keyboard
 // keeps its own routes (task.menu, task.copy-url, task.unschedule, 1–4, …).
+// Goals ticket 26: Energy on a started task, and on a calendar event
+// (`data-event-id`) the Energy rating alone.
 import { useState, type PointerEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowUpDown, CalendarMinus, CalendarPlus, CircleCheck, Flag, Link2, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpDown, BatteryMedium, CalendarMinus, CalendarPlus, CircleCheck, Flag, Link2, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { reads } from "./runtime";
 import { useTaskWrites } from "./task-writes";
 import { useBulkWrites } from "./bulk-screens";
@@ -14,6 +16,9 @@ import { inlineError } from "./toasts";
 import { durationOf, isTimed, nextSlot, scheduledDetails, unscheduledDetails } from "./schedule";
 import { horizonNames, operationId } from "./tasks";
 import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
+import { calendarKeys, type CalendarEventDto } from "./calendar";
+import { energyChoices, useEnergy, type EnergySlots } from "./energy-screens";
+import type { EnergyValue } from "./energy";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent,
   ContextMenuSubTrigger, ContextMenuTrigger,
@@ -21,26 +26,45 @@ import {
 
 const priorityTone = { 1: "text-priority-1", 2: "text-priority-2", 3: "text-priority-3", 4: "text-priority-4" } as Record<number, string>;
 
+/** Energizing, Draining or Not rated; choosing Not rated clears the rating. */
+function EnergyItems({ slots }: { slots: EnergySlots }) {
+  return <ContextMenuRadioGroup value={slots.value ?? ""} onValueChange={(value) => { const rating = (value as EnergyValue | "") || slots.value; if (rating) slots.rate(rating); }}>
+    {energyChoices.map(({ value, label, Icon }) => <ContextMenuRadioItem key={value} value={value} data-energy={value}><Icon />{label}</ContextMenuRadioItem>)}
+    <ContextMenuRadioItem value="">Not rated</ContextMenuRadioItem>
+  </ContextMenuRadioGroup>;
+}
+
 export function TaskContextMenu({ userId, onOpen, children }: { userId: string; onOpen: (id: string) => void; children: ReactNode }) {
-  // The task under the last pointer press inside the page; the menu is disabled elsewhere.
+  // The task (or event) under the last pointer press inside the page; the menu is disabled elsewhere.
   const [id, setId] = useState<string | null>(null);
+  const [eventId, setEventId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const tasks = useQuery(reads.today(userId)).data?.tasks;
   const task = id ? tasks?.find(item => item.id === id) : undefined;
+  const cache = useQueryClient();
+  const event = eventId ? cache.getQueryData<CalendarEventDto[]>(calendarKeys.events(userId))?.find(item => item.id === eventId) : undefined;
   const writes = useTaskWrites(userId);
   const metadata = useMutation(useBulkWrites(userId).metadata);
-  const pick = (event: PointerEvent<HTMLDivElement>) => {
+  const energy = useEnergy(userId, Boolean(id ?? eventId));
+  const taskEnergy = task && energy.task(task);
+  const eventEnergy = event && energy.event(event);
+  const pick = (pressed: PointerEvent<HTMLDivElement>) => {
     // Presses in the (portalled) menu bubble here through React: they keep the task.
-    if (!event.currentTarget.contains(event.target as Node)) return;
-    setId((event.target as Element).closest?.<HTMLElement>("[data-task-id]")?.dataset.taskId ?? null);
+    if (!pressed.currentTarget.contains(pressed.target as Node)) return;
+    const target = pressed.target as Element;
+    setId(target.closest?.<HTMLElement>("[data-task-id]")?.dataset.taskId ?? null);
+    setEventId(target.closest?.<HTMLElement>("[data-event-id]")?.dataset.eventId ?? null);
   };
   // Writes are toasted on failure (toasts.ts); only the clipboard copy reports here.
   const run = (write: Promise<unknown>) => { setNotice(null); write.catch((reason: unknown) => setNotice(inlineError(reason))); };
   const update = (details: Parameters<typeof writes.update.mutateAsync>[0]["details"]) => task && run(writes.update.mutateAsync({ id: task.id, details }));
   return <div className="contents" onPointerDownCapture={pick}>
     {notice && <p role="alert" className="form-error">{notice}</p>}
-    <ContextMenu disabled={!task}>
+    <ContextMenu disabled={!task && !eventEnergy}>
       <ContextMenuTrigger className="contents select-auto">{children}</ContextMenuTrigger>
+      {!task && event && eventEnergy && <ContextMenuContent className="ui min-w-48" aria-label={`Energy for ${event.title}`} data-task-menu="">
+        <EnergyItems slots={eventEnergy} />
+      </ContextMenuContent>}
       {task && <ContextMenuContent className="ui min-w-48" aria-label={`Actions for ${task.title}`} data-task-menu="">
         <ContextMenuItem onClick={() => onOpen(task.id)}><SquareArrowOutUpRight />Open</ContextMenuItem>
         <ContextMenuItem onClick={() => run(copyTaskLink(task.id))}><Link2 />Copy link</ContextMenuItem>
@@ -66,6 +90,10 @@ export function TaskContextMenu({ userId, onOpen, children }: { userId: string; 
             </ContextMenuRadioGroup>
           </ContextMenuSubContent>
         </ContextMenuSub>
+        {taskEnergy && <ContextMenuSub>
+          <ContextMenuSubTrigger data-energy-menu=""><BatteryMedium />Energy</ContextMenuSubTrigger>
+          <ContextMenuSubContent className="ui"><EnergyItems slots={taskEnergy} /></ContextMenuSubContent>
+        </ContextMenuSub>}
         {task.status !== "done" && <ContextMenuItem onClick={() => writes.complete.mutate({ task, operationId: operationId() })}><CircleCheck />Complete</ContextMenuItem>}
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onClick={() => writes.remove.mutate(task)}><Trash2 />Delete task</ContextMenuItem>

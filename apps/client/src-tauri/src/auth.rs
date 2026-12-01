@@ -123,6 +123,7 @@ impl NativeAuth {
         };
         let account = self.identity(&token).await?;
         if account.is_none() {
+            crate::widgets::clear(&origin);
             credentials::clear(&origin)?;
         }
         Ok(account)
@@ -207,7 +208,10 @@ impl NativeAuth {
             .await
             .map_err(|_| "Cannot reach todalo. Check your connection and try again.")?;
         match response.status() {
-            status if status.is_success() => credentials::clear(&origin),
+            status if status.is_success() => {
+                crate::widgets::clear(&origin);
+                credentials::clear(&origin)
+            }
             StatusCode::UNAUTHORIZED => Err("Please sign in again."),
             StatusCode::BAD_REQUEST => {
                 #[derive(Deserialize)]
@@ -226,6 +230,7 @@ impl NativeAuth {
         if let Some(token) = credentials::read(&origin)? {
             self.revoke(&token).await?;
         }
+        crate::widgets::clear(&origin);
         credentials::clear(&origin)
     }
 
@@ -326,6 +331,11 @@ impl NativeAuth {
             StatusCode::CONFLICT if path.contains("/milestone") => {
                 Err("Link this goal to the task before making it a milestone.")
             }
+            StatusCode::CONFLICT if path.ends_with("/energy") => {
+                Err("Rate it once it has started or is done.")
+            }
+            // An empty success (PUT/DELETE /api/v1/push); 404 stays Ok(None).
+            StatusCode::NO_CONTENT => Ok(Some(serde_json::Value::Null)),
             status if status.is_success() => response
                 .json()
                 .await

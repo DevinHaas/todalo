@@ -13,6 +13,7 @@ const task = (id: string, userId: string, projectId: string | null): TaskRecord 
   dueDate: null, dueDateEnd: null, deadline: null, completedAt: null, labelIds: [],
 });
 beforeEach(() => {
+  capped = new Set();
   projects = [
     { id: "alice-work", userId: "alice", name: "Work", color: "blue", createdAt: new Date() },
     { id: "bob-home", userId: "bob", name: "Home", color: null, createdAt: new Date() },
@@ -20,7 +21,9 @@ beforeEach(() => {
   tasks = [task("in-work", "alice", "alice-work"), task("inbox", "alice", null), task("bob-in-work", "bob", "alice-work")];
 });
 
+let capped = new Set<string>();
 const app = createProjectRoutes({
+  allowed: async (userId) => !capped.has(userId),
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
   allowedOrigins: new Set(["http://localhost:5173"]),
   list: async (userId) => projects.filter(project => project.userId === userId).map(project => ({ ...project, openCount: 2, completedCount: 1 })),
@@ -79,6 +82,13 @@ describe("project API", () => {
     const missing = await call("GET", "/projects/nope", { user: "alice" });
     expect([foreign.status, missing.status]).toEqual([404, 404]);
     expect(await foreign.json()).toEqual(await missing.json());
+  });
+
+  it("refuses a new project past Free's cap with PLAN_LIMIT", async () => {
+    capped.add("alice");
+    const response = await call("POST", "/projects", { user: "alice", body: { name: "Sixth" } });
+    expect(response.status).toBe(403);
+    expect((await response.json() as { code: string }).code).toBe("PLAN_LIMIT");
   });
 
   it("creates and renames with trimmed, validated names", async () => {

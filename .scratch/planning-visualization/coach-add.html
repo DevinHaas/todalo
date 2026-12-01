@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talk to the Coach to add: Ramble merged into the Coach</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css (light). Card anatomy from Ramble (ramble-stage.tsx). */
+  :root {
+    --brand:#dc4c3e; --brand-hover:#c3392c; --brand-tint:#ffefe5; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --border-strong:#999999; --today:#058527; --attention:#eb8909;
+    --r-md:4px; --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+    --ease:cubic-bezier(.32,.72,0,1);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--foreground, var(--fg)); }
+  svg.i { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { display:flex; align-items:center; gap:12px; padding:14px 20px 6px; }
+  header.top h1 { font-size:15px; margin:0; font-weight:600; }
+  header.top p { margin:0; color:var(--muted-foreground, var(--mfg)); }
+  header.top .ctl { margin-left:auto; display:flex; gap:8px; }
+  .btn { font:inherit; font-size:13px; border:0; border-radius:var(--r-lg); padding:6px 12px; background:var(--brand); color:#fff; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .btn.outline { background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); }
+  .row { display:flex; gap:26px; padding:10px 20px 24px; overflow-x:auto; align-items:flex-start; }
+  .col { flex:none; }
+  .col h2 { font-size:13px; margin:0 0 2px; }
+  .col .sub { color:var(--muted-foreground, var(--mfg)); font-size:12px; margin:0 0 10px; min-height:32px; }
+
+  /* devices */
+  .phone { width:340px; height:720px; background:#fff; color:var(--fg); border-radius:44px; box-shadow:0 0 0 9px #1d1d1f, 0 20px 50px rgba(0,0,0,.18); position:relative; overflow:hidden; }
+  .mac { width:780px; height:560px; background:#fff; color:var(--fg); border-radius:12px; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 24px 60px rgba(0,0,0,.22); position:relative; overflow:hidden; }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; }
+  .bar { height:54px; padding:22px 16px 0 18px; display:flex; align-items:center; gap:8px; font-weight:600; font-size:15px; flex:none; }
+  .bar .sp { flex:1; }
+  .chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:500; color:var(--mfg); padding:3px 8px; border-radius:999px; background:var(--muted); }
+  .chip b { color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
+
+  /* ribbon (phone) */
+  .ribbon { flex:none; display:grid; grid-template-columns:repeat(7,1fr); gap:5px; padding:20px 12px 14px; border-bottom:1px solid var(--border-subtle); }
+  .rday { position:relative; height:62px; border-radius:var(--r-lg); background:var(--muted); }
+  .rday.on { background:#fff; box-shadow:0 0 0 1px var(--border-strong); }
+  .rday label { position:absolute; top:-3px; left:0; right:0; text-align:center; font-size:10px; color:var(--subtle); transform:translateY(-100%); }
+  .rday.on label { color:var(--fg); font-weight:600; }
+  .sl { position:absolute; left:5px; right:5px; border-radius:2px; background:var(--bd); opacity:.55; }
+  .sl.ghost { background:none; opacity:1; box-shadow:inset 0 0 0 1px var(--bd); }
+  .dayhead { flex:none; display:flex; align-items:baseline; justify-content:space-between; padding:12px 16px 6px; }
+  .dayhead b { font-size:15px; }
+  .dayhead small { color:var(--mfg); font-size:12px; }
+
+  /* grid */
+  .grid { position:relative; flex:none; }
+  .hour { position:absolute; left:0; right:0; border-top:1px solid var(--border-subtle); }
+  .hour span { position:absolute; left:8px; top:-7px; font-size:10px; color:var(--subtle); background:#fff; padding-right:4px; }
+  .now { position:absolute; height:0; border-top:1.5px solid var(--brand); z-index:3; }
+  .now::before { content:""; position:absolute; left:-4px; top:-4.5px; width:7px; height:7px; border-radius:50%; background:var(--brand); }
+  .blk { position:absolute; border-radius:var(--r-md); background:var(--bg); border-left:3px solid var(--bd); padding:2px 6px; font-size:11px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .35s, box-shadow .35s; z-index:1; }
+  .blk b { font-weight:600; }
+  .blk span { color:var(--mfg); margin-left:5px; }
+  .blk.ev { background:var(--muted); border-left-color:#c9c9c9; color:var(--mfg); }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); border-left-style:solid; }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border-radius:inherit; border:1px dashed var(--bd); border-left:0; }
+  .blk.trail { background:none; border:1px dashed #c9c9c9; border-left-width:1px; pointer-events:none; }
+  .cols { position:absolute; inset:0 0 0 44px; display:grid; grid-template-columns:repeat(7,1fr); }
+  .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .cols > div.today { background:rgb(220 76 62 / .025); }
+  .colhead { display:grid; grid-template-columns:44px repeat(7,1fr); flex:none; padding:8px 0 6px; font-size:11px; color:var(--subtle); text-align:center; border-bottom:1px solid var(--border-subtle); }
+  .colhead .today { color:var(--brand); font-weight:600; }
+
+  /* Coach dock = Ramble capture panel */
+  .coachp { display:flex; flex-direction:column; min-height:0; position:relative; }
+  .phone .coachp { margin-top:auto; flex:none; height:272px; padding:10px 14px 24px; border-top:1px solid var(--border-subtle); }
+  .mac .coachp { width:290px; flex:none; padding:12px 14px; border-right:1px solid var(--border-subtle); background:#fcfaf8; }
+  .cp-head { display:flex; align-items:center; gap:7px; font-weight:600; font-size:13px; flex:none; }
+  .cp-head .mark { color:var(--brand); display:flex; }
+  .cp-head .sp { flex:1; }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; opacity:0; transition:opacity .3s; }
+  .live .wave { opacity:1; }
+  .wave i { width:2px; height:3px; background:var(--subtle); border-radius:1px; }
+  .live .wave i { animation:wv .9s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.12s } .wave i:nth-child(3) { animation-delay:.24s } .wave i:nth-child(4) { animation-delay:.36s } .wave i:nth-child(5) { animation-delay:.48s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:12px } }
+  .micbtn { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:var(--mfg); }
+  .live .micbtn { color:#fff; background:var(--brand); animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgb(220 76 62 / .14); } }
+  .said { color:var(--subtle); font-size:12.5px; min-height:18px; margin:8px 0 4px; flex:none; }
+  .said .hint { color:var(--subtle); }
+  .cards { list-style:none; margin:0; padding:0; flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:2px; position:relative; }
+  .card { padding:6px 8px; border-radius:var(--r-lg); animation:in .4s cubic-bezier(.2,.7,.2,1) both; transition:opacity .3s, transform .45s cubic-bezier(.4,0,.2,1), background .3s; }
+  .card.flash { background:var(--muted); }
+  .card .d2 { display:none; font-size:12px; font-weight:500; color:var(--fg); }
+  .phone .card.placed .meta { display:none; }
+  .phone .card.placed .d2 { display:inline; }
+  .phone .card.placed .x { display:none; }
+  .cards { overflow-y:auto; scrollbar-width:none; }
+  .card .t { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .card .t p { margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .cb { width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--subtle); flex:none; }
+  .card .op { width:16px; display:flex; color:var(--mfg); }
+  .card .x { color:var(--subtle); display:flex; }
+  .card .x svg { width:13px; height:13px; }
+  .meta { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:3px 0 0 24px; min-height:16px; font-size:11.5px; color:var(--mfg); }
+  .meta > * { animation:in .35s ease-out both; display:inline-flex; align-items:center; gap:3px; }
+  .meta svg { width:12px; height:12px; }
+  .meta .today { color:var(--today); } .meta .tomorrow { color:var(--attention); }
+  .meta .dest { margin-left:auto; color:var(--fg); font-weight:500; }
+  .meta > :nth-child(2) { animation-delay:80ms } .meta > :nth-child(3) { animation-delay:160ms } .meta > :nth-child(4) { animation-delay:240ms }
+  .skel { display:block; width:58%; height:9px; margin:3px 0; border-radius:999px; background:linear-gradient(90deg, #ececec 30%, #f8f8f8 50%, #ececec 70%) 0 0 / 250% 100%; animation:shimmer 1.1s linear infinite; }
+  .cp-coach { display:flex; gap:7px; font-size:12.5px; margin:6px 0 2px; flex:none; min-height:0; }
+  .cp-coach[hidden] { display:none; }
+  .cp-coach .mark { color:var(--brand); display:flex; padding-top:1px; }
+  .cp-foot { display:flex; align-items:center; gap:6px; flex:none; padding-top:6px; }
+  .cp-foot p { margin:0; flex:1; font-size:12px; color:var(--mfg); }
+  .ib { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:var(--mfg); }
+  .ib.add { background:var(--brand); color:#fff; transition:transform .15s, background .15s; }
+  .ib.add.press { transform:scale(.88); background:var(--brand-hover); }
+  .ib.add.off { background:#e6e6e6; }
+  .done { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; opacity:0; transform:translateY(8px); transition:opacity .35s .2s, transform .45s .2s; pointer-events:none; }
+  .done.show { opacity:1; transform:none; pointer-events:auto; }
+  .done .ok { width:36px; height:36px; border-radius:50%; background:var(--brand-tint); color:var(--brand); display:grid; place-items:center; }
+  .done p { margin:0; font-size:15px; font-weight:500; }
+  .done small { color:var(--mfg); }
+  .cards.added .card { opacity:0; transform:translateY(-12px); }
+  .fly { position:absolute; z-index:20; pointer-events:none; border-radius:var(--r-lg); background:#fff; box-shadow:var(--shadow-popover); font-size:12px; padding:4px 8px; white-space:nowrap; }
+  @keyframes in { from { opacity:0; transform:translateY(8px); } }
+  @keyframes shimmer { to { background-position:-250% 0; } }
+  .bump { animation:bump .45s var(--ease); }
+  @keyframes bump { 40% { transform:scale(1.18); } }
+  .traffic { position:absolute; left:14px; top:14px; display:flex; gap:7px; z-index:5; }
+  .traffic i { width:11px; height:11px; border-radius:50%; background:#e2e2e2; }
+  .notes { padding:0 20px 30px; color:var(--muted-foreground, var(--mfg)); max-width:1150px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+</svg>
+<header class="top">
+  <div>
+    <h1>Talk to the Coach to add and plan: Ramble merged into the Coach</h1>
+    <p>Wednesday, 13:20. No ritual: you just open the Coach and talk. Tasks are captured like Ramble, get an estimate, and land where they belong.</p>
+  </div>
+  <div class="ctl"><button class="btn" id="play">Play</button><button class="btn outline" id="slow">Speed 1×</button></div>
+</header>
+<div class="row">
+  <div class="col"><h2>iPhone · Today</h2><p class="sub" style="width:340px">The Coach dock is the Ramble panel. Each card flies to its slot on the week strip, the day, or Inbox.</p><div class="phone" id="P"></div></div>
+  <div class="col"><h2>macOS · Upcoming week</h2><p class="sub" style="width:780px">Same flow with the Coach column on the left. Tomorrow's task lands straight in Thursday, and the gym move plays on the grid.</p><div class="mac" id="M"></div></div>
+</div>
+<ul class="notes">
+  <li>Cards follow Ramble: checkbox, title, date pill (Today in green, Tomorrow in orange, as elsewhere in the app), project pill, ✕. The Coach adds an <b>≈ estimate</b> pill (Hourglass) and a <b>→ destination</b> once it has placed the task.</li>
+  <li>A spoken edit ("move the gym to the evening") becomes a change row with an arrow instead of a checkbox, and the block moves on the grid at the same time.</li>
+  <li>Nothing is saved until Add (or "that's all"), as in Ramble. Until then the placements are dashed outlines; Add makes them solid.</li>
+</ul>
+<script>
+let speed = +new URLSearchParams(location.search).get("speed") || 1;
+const wait = ms => new Promise(r => setTimeout(r, ms / speed));
+const EASE = "cubic-bezier(.32,.72,0,1)";
+const fmt = h => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+const icon = id => `<svg class="i"><use href="#${id}"/></svg>`;
+const rect = el => el.getBoundingClientRect();
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"], amber:["#fbefd6","#d99a1e"] };
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], TODAY = 2, NOW = 13.33;
+const BASE = [
+  { id:"m1", d:0, s:9, e:11, t:"Deep work", c:"blue" }, { id:"m2", d:1, s:9, e:10.5, t:"Write essay", c:"purple" }, { id:"m3", d:1, s:14, e:15, t:"Design review", c:"blue" },
+  { id:"su", d:2, s:8.5, e:8.75, t:"Standup", c:"blue" }, { id:"dw", d:2, s:9.5, e:11.5, t:"Deep work", c:"blue" }, { id:"lu", d:2, s:12, e:13, t:"Lunch", ev:true },
+  { id:"gym", d:2, s:16.5, e:17.5, t:"Gym", c:"green" },
+  { id:"t1", d:3, s:9, e:9.25, t:"Standup", c:"blue" }, { id:"t2", d:3, s:10, e:11.5, t:"Write essay", c:"purple" },
+  { id:"f1", d:4, s:9, e:9.25, t:"Standup", c:"blue" }, { id:"f2", d:4, s:13, e:15, t:"Deep work", c:"blue" }, { id:"s1", d:5, s:10, e:12, t:"Hallway fix", c:"amber" },
+];
+const SEGMENTS = [
+  { said:"I need to finish the investor update today, probably two hours.", task:{ id:"iu", t:"Finish the investor update", date:"Today", kind:"today", est:"≈ 2h", proj:"Work", c:"purple", d:2, s:14, e:16, dest:"14:00" } },
+  { said:"Call the dentist tomorrow morning.", task:{ id:"cd", t:"Call the dentist", date:"Tomorrow 9:30", kind:"tomorrow", est:"≈ 15m", proj:"Personal", c:"green", d:3, s:9.5, e:9.75, dest:"Thu 9:30" } },
+  { said:"Buy a birthday gift for Mia.", task:{ id:"bg", t:"Buy a birthday gift for Mia", date:null, est:"≈ 30m", proj:null, inbox:true, dest:"Inbox" } },
+  { said:"Oh, and move the gym to the evening.", move:{ id:"gym", t:"Move Gym", from:16.5, to:18.5, len:1, dest:"18:30" } },
+  { said:"That's all.", end:true },
+];
+const SUMMARY = "Investor update fits 14:00–16:00 before the gym. Dentist tomorrow at 9:30, after standup. The gift is in your Inbox.";
+
+function coachPanel(host) {
+  const p = document.createElement("div"); p.className = "coachp";
+  p.innerHTML = `<div class="cp-head"><span class="mark">${icon("sparkles")}</span>Coach<span class="sp"></span><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span class="micbtn">${icon("mic")}</span></div>
+    <div class="said"><span class="hint">Add, plan or change anything. Just talk.</span></div>
+    <ul class="cards"></ul><div class="cp-coach" hidden></div>
+    <div class="cp-foot"><p class="status">Tap the mic or hold Space</p><span class="ib">${icon("x")}</span><span class="ib add off">${icon("arrow-up")}</span></div>
+    <div class="done"><span class="ok">${icon("check")}</span><p>3 added · 1 moved</p><small>Saved to Today, Thursday and Inbox</small><button class="btn outline">${icon("undo")}Undo</button></div>`;
+  host.appendChild(p);
+  const q = s => p.querySelector(s);
+  return { p, said:q(".said"), cards:q(".cards"), coach:q(".cp-coach"), status:q(".status"), add:q(".add"), done:q(".done") };
+}
+function cardEl(seg) {
+  const li = document.createElement("li"); li.className = "card";
+  const t = seg.task, m = seg.move;
+  li.innerHTML = m
+    ? `<div class="t"><span class="op">${icon("arrow-right")}</span><p>${m.t}</p><span class="x">${icon("x")}</span></div><div class="meta"><span class="skel"></span></div>`
+    : `<div class="t"><span class="cb"></span><p>${t.t}</p><span class="x">${icon("x")}</span></div><div class="meta"><span class="skel"></span></div>`;
+  return li;
+}
+function fillMeta(li, seg) {
+  const meta = li.querySelector(".meta"), t = seg.task, m = seg.move;
+  meta.innerHTML = m
+    ? `<span>${icon("calendar")}Today ${fmt(m.from)}</span><span>${icon("arrow-right")}${fmt(m.to)}</span>`
+    : `${t.date ? `<span class="${t.kind}">${icon("calendar")}${t.date}</span>` : ""}<span>${icon(t.inbox ? "inbox" : "hash")}${t.proj ?? "Inbox"}</span><span>${icon("hourglass")}${t.est}</span>`;
+}
+function destTag(li, text) { li.querySelector(".meta").insertAdjacentHTML("beforeend", `<span class="dest">→ ${text}</span>`); li.querySelector(".x").insertAdjacentHTML("beforebegin", `<span class="d2">→ ${text}</span>`); setTimeout(() => li.classList.add("placed"), 900 / speed); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 700); }
+
+/* morph a card into its block: the block starts at the card's box and settles into the slot */
+async function morph(from, el) {
+  const a = rect(from), b = rect(el);
+  await el.animate([
+    { transform:`translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.max(.2, a.height / b.height)})`, opacity:.4, transformOrigin:"0 0" },
+    { transform:"none", opacity:1, transformOrigin:"0 0" },
+  ], { duration:700 / speed, easing:EASE }).finished;
+}
+async function flyTo(root, from, to, label) {
+  const f = document.createElement("div"); f.className = "fly"; f.textContent = label; root.appendChild(f);
+  const o = rect(root), a = rect(from), b = rect(to);
+  const x0 = a.left - o.left, y0 = a.top - o.top, x1 = b.left - o.left + b.width / 2 - 20, y1 = b.top - o.top;
+  await f.animate([
+    { transform:`translate(${x0}px,${y0}px) scale(1)`, opacity:1 },
+    { transform:`translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - 40}px) scale(.7)`, opacity:1, offset:.5 },
+    { transform:`translate(${x1}px,${y1}px) scale(.3)`, opacity:0 },
+  ], { duration:750 / speed, easing:EASE }).finished;
+  f.remove(); to.classList.remove("bump"); void to.offsetWidth; to.classList.add("bump");
+}
+async function moveBlock(el, place) {
+  const t = el.cloneNode(true); t.className = "blk trail"; t.innerHTML = ""; el.parentNode.insertBefore(t, el);
+  const a = rect(el); place(); el.classList.add("ghost"); const b = rect(el);
+  t.animate([{ opacity:1 }, { opacity:0 }], { duration:1800 / speed, easing:"ease-in" }).finished.then(() => t.remove());
+  await el.animate([{ transform:`translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform:"none" }], { duration:750 / speed, easing:EASE }).finished;
+}
+function blockEl(b, style) {
+  const el = document.createElement("div"); el.className = "blk" + (b.ev ? " ev" : ""); el.dataset.id = b.id;
+  if (!b.ev) { el.style.setProperty("--bg", COL[b.c][0]); el.style.setProperty("--bd", COL[b.c][1]); }
+  el.innerHTML = `<b>${b.t}</b><span>${fmt(b.s)}</span>`; Object.assign(el.style, style); return el;
+}
+
+/* ---------- iPhone ---------- */
+function buildPhone() {
+  const root = document.getElementById("P");
+  root.innerHTML = `<div class="screen"><div class="bar">Today<span class="sp"></span><span class="chip inboxchip">${icon("inbox")}Inbox <b>4</b></span></div></div>`;
+  const s = root.querySelector(".screen");
+  const rb = document.createElement("div"); rb.className = "ribbon";
+  rb.innerHTML = DAYS.map((n, d) => `<div class="rday${d === TODAY ? " on" : ""}"><label>${n} ${9 + d}</label></div>`).join(""); s.appendChild(rb);
+  const RH0 = 8, RH1 = 20, ry = t => 4 + (t - RH0) / (RH1 - RH0) * 54;
+  const sliver = (b, ghost) => { const el = document.createElement("div"); el.className = "sl" + (ghost ? " ghost" : ""); el.style.setProperty("--bd", b.ev ? "#c9c9c9" : COL[b.c][1]); Object.assign(el.style, { top:ry(b.s) + "px", height:Math.max(3, (b.e - b.s) / (RH1 - RH0) * 54) + "px" }); el.dataset.id = b.id; rb.children[b.d].appendChild(el); return el; };
+  BASE.forEach(b => sliver(b));
+  s.insertAdjacentHTML("beforeend", `<div class="dayhead"><b>Wednesday 11</b><small>Now 13:20</small></div>`);
+  const H0 = 8, H1 = 20, GH = 236, PX = (GH - 8) / (H1 - H0), y = t => 4 + (t - H0) * PX;
+  const g = document.createElement("div"); g.className = "grid"; g.style.height = GH + "px";
+  for (let t = H0; t <= H1; t += 2) g.insertAdjacentHTML("beforeend", `<div class="hour" style="top:${y(t)}px"><span>${t}:00</span></div>`);
+  g.insertAdjacentHTML("beforeend", `<div class="now" style="top:${y(NOW)}px;left:44px;right:12px"></div>`);
+  const place = (el, b) => Object.assign(el.style, { left:"46px", right:"12px", top:y(b.s) + "px", height:Math.max(13, (b.e - b.s) * PX - 2) + "px" });
+  BASE.filter(b => b.d === TODAY).forEach(b => { const el = blockEl(b, {}); place(el, b); g.appendChild(el); });
+  s.appendChild(g);
+  const ui = coachPanel(s);
+  return { root, ui, inbox:root.querySelector(".inboxchip"),
+    async today(t, from) { const el = blockEl(t, {}); el.classList.add("ghost"); place(el, t); g.appendChild(el); sliver(t, true); await morph(from, el); },
+    async other(t, from) { await flyTo(root, from, rb.children[t.d], t.t); sliver(t, true).animate([{ transform:"scaleX(0)" }, { transform:"none" }], { duration:400 / speed, easing:EASE }); },
+    async move(m) { const el = g.querySelector(`.blk[data-id="${m.id}"]`); const sl = rb.querySelector(`.sl[data-id="${m.id}"]`); sl.style.top = ry(m.to) + "px"; sl.classList.add("ghost"); await moveBlock(el, () => { place(el, { s:m.to, e:m.to + m.len }); el.querySelector("span").textContent = fmt(m.to); }); },
+    solid() { root.querySelectorAll(".ghost").forEach((el, i) => setTimeout(() => el.classList.remove("ghost"), i * 80)); },
+  };
+}
+
+/* ---------- macOS ---------- */
+function buildMac() {
+  const root = document.getElementById("M");
+  root.innerHTML = `<div class="traffic"><i></i><i></i><i></i></div><div class="screen" style="flex-direction:row;top:0"></div>`;
+  const s = root.querySelector(".screen");
+  const ui = coachPanel(s); ui.p.style.paddingTop = "40px";
+  const main = document.createElement("div"); main.style.cssText = "flex:1;display:flex;flex-direction:column;min-width:0"; s.appendChild(main);
+  main.innerHTML = `<div class="bar" style="padding-top:14px;height:46px">Upcoming<small style="font-weight:400;color:var(--mfg);font-size:12px;margin-left:6px">Nov 9 – 15</small><span class="sp"></span><span class="chip inboxchip">${icon("inbox")}Inbox <b>4</b></span></div>
+    <div class="colhead"><span></span>${DAYS.map((n, d) => `<span class="${d === TODAY ? "today" : ""}">${n} ${9 + d}</span>`).join("")}</div>`;
+  const H0 = 8, H1 = 20, GH = 440, PX = (GH - 10) / (H1 - H0), y = t => 6 + (t - H0) * PX;
+  const g = document.createElement("div"); g.className = "grid"; g.style.height = GH + "px"; main.appendChild(g);
+  for (let t = H0; t <= H1; t += 2) g.insertAdjacentHTML("beforeend", `<div class="hour" style="top:${y(t)}px"><span>${t}:00</span></div>`);
+  const cols = document.createElement("div"); cols.className = "cols"; cols.innerHTML = DAYS.map((_, d) => `<div class="${d === TODAY ? "today" : ""}"></div>`).join(""); g.appendChild(cols);
+  cols.children[TODAY].insertAdjacentHTML("beforeend", `<div class="now" style="top:${y(NOW)}px;left:0;right:0"></div>`);
+  const place = (el, b) => Object.assign(el.style, { left:"2px", right:"3px", top:y(b.s) + "px", height:Math.max(14, (b.e - b.s) * PX - 2) + "px" });
+  BASE.forEach(b => { const el = blockEl(b, {}); place(el, b); cols.children[b.d].appendChild(el); });
+  return { root, ui, inbox:root.querySelector(".inboxchip"),
+    async today(t, from) { const el = blockEl(t, {}); el.classList.add("ghost"); place(el, t); cols.children[t.d].appendChild(el); await morph(from, el); },
+    async other(t, from) { return this.today(t, from); },
+    async move(m) { const el = cols.querySelector(`.blk[data-id="${m.id}"]`); await moveBlock(el, () => { place(el, { s:m.to, e:m.to + m.len }); el.querySelector("span").textContent = fmt(m.to); }); },
+    solid() { root.querySelectorAll(".ghost").forEach((el, i) => setTimeout(() => el.classList.remove("ghost"), i * 80)); },
+  };
+}
+
+/* ---------- run both in sync ---------- */
+async function run(dev) {
+  const { ui } = dev;
+  await wait(900);
+  ui.p.classList.add("live"); ui.status.textContent = "Listening";
+  let tasks = 0, changes = 0;
+  for (const seg of SEGMENTS) {
+    ui.said.innerHTML = "";
+    const words = seg.said.split(" ");
+    for (let i = 1; i <= words.length; i++) { ui.said.textContent = `“${words.slice(0, i).join(" ")}${i === words.length ? "”" : ""}`; await wait(110); }
+    if (seg.end) break;
+    const li = cardEl(seg); ui.cards.appendChild(li); ui.cards.scrollTo({ top:ui.cards.scrollHeight, behavior:"smooth" });
+    await wait(500); fillMeta(li, seg);
+    seg.task ? tasks++ : changes++;
+    ui.status.textContent = `Listening · ${tasks} ${tasks === 1 ? "task" : "tasks"}${changes ? ` · ${changes} change` : ""}`;
+    ui.add.classList.remove("off");
+    await wait(450);
+    const t = seg.task;
+    if (seg.move) await dev.move(seg.move);
+    else if (t.inbox) await flyTo(dev.root, li, dev.inbox, t.t);
+    else if (t.d === TODAY) await dev.today(t, li);
+    else await dev.other(t, li);
+    if (t?.inbox) { const b = dev.inbox.querySelector("b"); b.textContent = "5"; }
+    destTag(li, (t ?? seg.move).dest);
+    await wait(350);
+  }
+  ui.p.classList.remove("live"); ui.said.innerHTML = "";
+  ui.coach.hidden = false; ui.coach.innerHTML = `<span class="mark">${icon("sparkles")}</span><span>${SUMMARY}</span>`;
+  ui.status.textContent = `${tasks} tasks · ${changes} change`;
+  await wait(1600);
+  ui.add.classList.add("press"); await wait(160); ui.add.classList.remove("press");
+  ui.status.textContent = "Adding…"; dev.solid();
+  ui.cards.classList.add("added"); ui.coach.hidden = true;
+  await wait(500); ui.done.classList.add("show"); ui.status.textContent = "Added"; ui.add.classList.add("off");
+}
+let running = false;
+async function play() {
+  if (running) return; running = true;
+  const devs = [buildPhone(), buildMac()];
+  await Promise.all(devs.map(run));
+  running = false;
+}
+document.getElementById("play").onclick = play;
+document.getElementById("slow").onclick = e => { speed = speed === 1 ? .5 : speed === .5 ? 2 : 1; e.target.textContent = `Speed ${speed}×`; };
+play();
+</script>
+</body>
+</html>

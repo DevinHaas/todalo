@@ -11,7 +11,8 @@ import { GoalScreen, PastSeasonScreen, SeasonScreen } from "./goal-screens";
 import { FilterScreen, InboxScreen, LabelScreen, MetadataScreen } from "./metadata-screens";
 import { ComposerChoicesProvider, SmartDatesProvider } from "./settings-screen";
 import { SearchScreen } from "./search-screens";
-import { ImportPrompt } from "./import-screen";
+import { Onboarding } from "./onboarding-screen";
+import { Paywall } from "./paywall";
 import { isSettingsPath, legacySettingsPath, settingsBackground } from "./settings-nav";
 
 // Rarely opened and heavy (Settings' badge card brings three.js): their own chunks, loaded on first open.
@@ -113,6 +114,7 @@ function SignedIn({ account, error }: { account: Account; error: string | null }
       <Route path="/settings/:section?" element={<Suspense fallback={null}><SettingsDialog account={account} error={error} /></Suspense>} />
       <Route path="*" element={null} />
     </Routes>}
-    <ImportPrompt userId={account.user.id} />
+    <Onboarding account={account} />
+    <Paywall account={account} />
   </>;
 }

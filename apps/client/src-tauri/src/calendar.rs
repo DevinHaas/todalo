@@ -1,7 +1,7 @@
 // Connected calendars (ticket 20): fixed reads and writes, plus the live change
 // stream. A WebView EventSource cannot carry the Keychain bearer, so Rust opens
 // GET /api/v1/stream itself and forwards only parsed frames (ready / change
-// topic) over a Tauri channel. The token never reaches JS, URLs or logs.
+// topic / nudge object) over a Tauri channel. The token never reaches JS, URLs or logs.
 use crate::{auth::NativeAuth, credentials, reads::valid_id};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -143,7 +143,13 @@ pub enum LiveMessage {
         #[serde(skip_serializing_if = "Option::is_none")]
         deleted: Option<Value>,
     },
-    Closed { error: Option<String> },
+    /// Goals ticket 27: an accountability nudge (NudgeDto), sent only to streams opened with a timeZone.
+    Nudge {
+        nudge: Value,
+    },
+    Closed {
+        error: Option<String>,
+    },
 }
 
 /// At most one stream per app; starting another (or stopping) aborts the last.
@@ -167,9 +173,12 @@ pub fn live_stream(
     app: tauri::AppHandle,
     live: tauri::State<'_, LiveStream>,
     on_event: Channel<LiveMessage>,
+    time_zone: Option<String>,
 ) {
+    // An invalid zone opens the stream without nudges rather than failing it.
+    let time_zone = time_zone.filter(|zone| valid_zone(zone));
     let task = tauri::async_runtime::spawn(async move {
-        let error = stream(&app.state::<NativeAuth>(), &on_event)
+        let error = stream(&app.state::<NativeAuth>(), &on_event, time_zone)
             .await
             .err()
             .map(str::to_owned);
@@ -183,12 +192,28 @@ pub fn stop_live_stream(live: tauri::State<'_, LiveStream>) {
     live.replace(None);
 }
 
-async fn stream(state: &NativeAuth, on_event: &Channel<LiveMessage>) -> Result<(), &'static str> {
+/// An IANA zone name as the webview reports it: 1–64 of `A-Za-z0-9_+-/`.
+pub(crate) fn valid_zone(zone: &str) -> bool {
+    (1..=64).contains(&zone.len())
+        && zone
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_+-/".contains(&byte))
+}
+
+async fn stream(
+    state: &NativeAuth,
+    on_event: &Channel<LiveMessage>,
+    time_zone: Option<String>,
+) -> Result<(), &'static str> {
     let origin = state.origin()?;
     let token = credentials::read(&origin)?.ok_or(SIGN_IN)?;
+    let mut url = state.url("/api/v1/stream")?;
+    if let Some(zone) = &time_zone {
+        url.query_pairs_mut().append_pair("timeZone", zone);
+    }
     let mut response = state
         .client
-        .get(state.url("/api/v1/stream")?)
+        .get(url)
         .bearer_auth(&*token)
         .header("accept", "text/event-stream")
         // Events must arrive as they are sent; other reads take gzip/brotli (Cargo.toml).
@@ -267,6 +292,10 @@ fn take_frames(buffer: &mut String) -> Vec<LiveMessage> {
                         deleted: change.deleted.filter(Value::is_array),
                     })
                 }
+                "nudge" => serde_json::from_str::<Value>(&data)
+                    .ok()
+                    .filter(Value::is_object)
+                    .map(|nudge| LiveMessage::Nudge { nudge }),
                 _ => None,
             }
         })
@@ -277,22 +306,49 @@ fn take_frames(buffer: &mut String) -> Vec<LiveMessage> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CalendarVisibility, LiveMessage, event_link, take_frames};
+    use super::{CalendarVisibility, LiveMessage, event_link, take_frames, valid_zone};
     use serde_json::json;
 
     #[test]
-    fn a_task_writes_frame_keeps_its_tasks_and_deleted_ids() {
+    fn nudge_frames_forward_json_objects_only() {
         let mut buffer = String::from(
-            "event: change\ndata: {\"topic\":\"sync\",\"tasks\":[{\"id\":\"t1\"}],\"deleted\":\"not-a-list\"}\n\n",
+            "event: nudge\ndata: {\"id\":\"n-1\",\"kind\":\"missedTask\"}\n\nevent: nudge\ndata: not json\n\nevent: nudge\ndata: [1]\n\nevent: nudge\ndata: \"x\"\n\n",
         );
+        let messages = take_frames(&mut buffer);
         assert_eq!(
-            take_frames(&mut buffer),
-            vec![LiveMessage::Change {
-                topic: "sync".into(),
-                tasks: Some(json!([{ "id": "t1" }])),
-                deleted: None,
+            messages,
+            vec![LiveMessage::Nudge {
+                nudge: json!({ "id": "n-1", "kind": "missedTask" })
             }]
         );
+        assert_eq!(
+            serde_json::to_value(&messages[0]).unwrap(),
+            json!({ "type": "nudge", "nudge": { "id": "n-1", "kind": "missedTask" } })
+        );
+    }
+
+    #[test]
+    fn stream_zones_are_iana_shaped() {
+        for zone in [
+            "UTC",
+            "Europe/Zurich",
+            "America/Port-au-Prince",
+            "Etc/GMT+5",
+            "America/Argentina/Buenos_Aires",
+        ] {
+            assert!(valid_zone(zone), "{zone}");
+        }
+        for zone in [
+            "",
+            "Europe/Zürich",
+            "UTC&x=1",
+            "a b",
+            "../x?y",
+            &"a".repeat(65),
+        ] {
+            assert!(!valid_zone(zone), "{zone}");
+        }
+        assert!(valid_zone(&"a".repeat(64)));
     }
 
     #[test]
@@ -322,6 +378,21 @@ mod tests {
             }]
         );
         assert!(buffer.is_empty());
+    }
+
+    #[test]
+    fn a_task_writes_frame_keeps_its_tasks_and_deleted_ids() {
+        let mut buffer = String::from(
+            "event: change\ndata: {\"topic\":\"sync\",\"tasks\":[{\"id\":\"t1\"}],\"deleted\":\"not-a-list\"}\n\n",
+        );
+        assert_eq!(
+            take_frames(&mut buffer),
+            vec![LiveMessage::Change {
+                topic: "sync".into(),
+                tasks: Some(serde_json::json!([{ "id": "t1" }])),
+                deleted: None,
+            }]
+        );
     }
 
     #[test]

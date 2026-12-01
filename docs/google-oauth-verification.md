@@ -18,8 +18,8 @@ app is capped at 100 users. Calendar scopes don't need the paid security assessm
 | 3 | Search Console: **todalo.app** and **bleat.ch** verified as Domain properties under devin.hasler@gmail.com (the project owner); TXT records in Cloudflare | agent | done 2026-11-19 |
 | 4 | Branding filled in, logo uploaded, branding verified and published | agent | done 2026-11-19 |
 | 5 | Data access: the five scopes below and the calendar.events justification saved | agent | done 2026-11-19 |
-| 6 | Demo video recorded and uploaded to YouTube as **Unlisted** | you | |
-| 7 | Verification centre → Prepare for verification: video link, submit | you | |
+| 6 | Demo video recorded and uploaded to YouTube as **Unlisted**: https://youtu.be/F60HHOYBzaU | agent | done 2026-11-19 |
+| 7 | Verification centre → Prepare for verification: video link, submit | you | approved 2026-11-28 (calendar.events) |
 
 todalo.app is also verified under devin.hasler@powercoders.org (a second TXT record).
 Keep every `google-site-verification` TXT record; removing one revokes that verification.
@@ -100,6 +100,18 @@ a scope. Record in a browser at https://app.todalo.app with the address bar visi
 8. Optional: open the Coach planning flow and point out it plans around the events
    (titles off by default, Settings › Coach).
 9. Settings › Calendars › **Disconnect**, to show the user can remove access.
+
+### How the 2026-11-19 video was made
+
+Recorded tab by tab in the T3 built-in browser (Gmail account), so the page shows no address
+bar: a strip drawn at the bottom of each page shows `location.href`, and an intro card says so.
+The scenes were joined with ffmpeg, with title cards and the idle time cut out.
+
+- Google adds scopes the account granted earlier (`include_granted_scopes`), so the consent
+  screen showed the old `calendar.readonly` scope. Before recording again, remove Todalo at
+  myaccount.google.com/connections for the account you sign in with.
+- At a 1280 px wide window the task panel sits partly under the sidebar, so a click on its left
+  edge lands on the sidebar instead. Record at 1440×900 or wider.
 
 ## After submitting
 

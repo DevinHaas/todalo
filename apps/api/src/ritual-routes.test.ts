@@ -39,7 +39,8 @@ const app = createRitualRoutes({
   allowedOrigins: new Set(["http://localhost:5173"]),
   now: () => clock,
   settings: async (userId) => settingsOf(userId),
-  save: async (userId, input) => { settings.set(userId, { settings: input, taskIds: settingsOf(userId).taskIds }); },
+  // Like the real store: settings without nudges (an older app) keep the stored ones.
+  save: async (userId, input) => { settings.set(userId, { settings: { ...input, nudges: input.nudges ?? settingsOf(userId).settings.nudges }, taskIds: settingsOf(userId).taskIds }); },
   runStatus: async (userId, kind: RitualKind, period): Promise<RunStatus | null> => runs.find(run => run.userId === userId && run.kind === kind && run.period === period)?.status ?? null,
   record: async (userId, input) => {
     if (input.ratings.some(rating => !goals.some(goal => goal.id === rating.goalId && goal.userId === userId && !goal.archived))) return null;
@@ -132,12 +133,23 @@ describe("ritual API", () => {
   });
 
   it("saves which rituals run and when, and refuses invalid times and days", async () => {
-    const chosen = { checkIn: { enabled: true, time: "08:30" }, eveningReview: { enabled: true, time: "21:15" }, weeklyReview: { enabled: true, day: 0, time: "18:00" }, seasonReview: { enabled: true }, notify: false };
+    const chosen = { checkIn: { enabled: true, time: "08:30" }, eveningReview: { enabled: true, time: "21:15" }, weeklyReview: { enabled: true, day: 0, time: "18:00" }, seasonReview: { enabled: true }, notify: false, nudges: defaultRitualSettings.nudges };
     expect((await (await call("PUT", `/rituals/settings${q}`, { user: "alice", body: chosen })).json() as any).settings).toEqual(chosen);
     expect((await read()).settings).toEqual(chosen);
     expect((await read("bob")).settings).toEqual(defaultRitualSettings);
     for (const bad of [{ ...chosen, checkIn: { enabled: true, time: "25:00" } }, { ...chosen, weeklyReview: { enabled: true, day: 7, time: "18:00" } }, { ...chosen, eveningReview: { enabled: true, time: "8pm" } }, { ...chosen, notify: "yes" }, { ...chosen, extra: 1 }]) {
       expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: bad })).status).toBe(400);
+    }
+  });
+
+  it("saves the accountability notification settings (ticket 27), optional for older apps", async () => {
+    const nudges = { statusDrop: false, missedTask: true, missedCheckIn: false, quietStart: "21:30", quietEnd: "06:45" };
+    const chosen = { ...defaultRitualSettings, nudges };
+    expect((await (await call("PUT", `/rituals/settings${q}`, { user: "alice", body: chosen })).json() as any).settings.nudges).toEqual(nudges);
+    const { nudges: _, ...older } = defaultRitualSettings;
+    expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: older })).status).toBe(200);
+    for (const bad of [{ ...nudges, quietStart: "24:00" }, { ...nudges, missedTask: "yes" }, { ...nudges, extra: 1 }]) {
+      expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: { ...chosen, nudges: bad } })).status).toBe(400);
     }
   });
 

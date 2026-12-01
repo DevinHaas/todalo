@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
+import { onboardingAnswersInput, type OnboardingAnswers } from "@todalo/server/onboarding-input";
 import { planTodoistImport, type ImportContext, type ImportPlan, type TodoistSnapshot } from "@todalo/server/todoist-import";
 import { writeUser } from "./project-routes";
 import { completedSince, type TodoistClient } from "./todoist";
@@ -13,7 +14,7 @@ export interface ImportStore {
   context(userId: string, timeZone: string): Promise<ImportContext>;
   apply(userId: string, plan: ImportPlan): Promise<void>;
   promptDue(userId: string): Promise<boolean>;
-  promptSeen(userId: string): Promise<void>;
+  promptSeen(userId: string, answers?: OnboardingAnswers): Promise<void>;
   now?: () => number;
 }
 
@@ -158,11 +159,14 @@ export function createImportRoutes(store: ImportStore) {
       }
     })
     // Answering the post-sign-up prompt (either way) hides it on every device.
-    .post("/prompt", async ({ request, status }) => {
+    // Onboarding sends its survey answers along (optional body).
+    .post("/prompt", async ({ request, body, status }) => {
       const userId = await authed(request, true);
       if (userId === "forbidden") return status(403, FORBIDDEN);
       if (!userId) return status(401, UNAUTHENTICATED);
-      await store.promptSeen(userId);
+      const answers = body && typeof body === "object" && "answers" in body ? onboardingAnswersInput.safeParse((body as { answers: unknown }).answers) : null;
+      if (answers && !answers.success) return status(400, INVALID);
+      await store.promptSeen(userId, answers?.data);
       return { prompt: false };
     })
     .delete("/", async ({ request, status }) => {

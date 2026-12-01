@@ -10,6 +10,7 @@ mod coach_planning;
 mod comments;
 mod credentials;
 mod endpoint;
+mod energy;
 mod feedback;
 mod goals;
 mod help;
@@ -19,6 +20,9 @@ mod metadata;
 mod oauth;
 mod organization;
 mod projects;
+mod push;
+mod microphone;
+mod widgets;
 mod ramble;
 mod reads;
 mod rituals;
@@ -114,6 +118,12 @@ pub fn run() {
         .plugin(tauri_plugin_haptics::init())
         // Goals ticket 14b: the webview may only check and ask for permission and show a notification.
         .plugin(tauri_plugin_notification::init())
+        // WebKit's own microphone prompt names the origin and forgets its answer each launch;
+        // allowing it here leaves the OS prompt (microphone.rs) as the only, remembered one.
+        .on_permission_request(|_, kind| match kind {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .manage(NativeAuth::new())
         .manage(oauth::GoogleFlow::default())
         .manage(links::LinkInbox::default())
@@ -121,6 +131,8 @@ pub fn run() {
         .manage(coach::ChatgptLoopback::default())
         .setup(|app| {
             use tauri::Manager;
+            #[cfg(target_os = "ios")]
+            hide_keyboard_toolbar();
             use tauri_plugin_deep_link::DeepLinkExt;
             // Perf: open the API connection (TCP + TLS, ~35 ms) while the webview boots, so the
             // first read after launch doesn't wait for it. The answer is ignored.
@@ -204,6 +216,8 @@ pub fn run() {
             seasons::season_capacity,
             seasons::save_capacity,
             rituals::rituals,
+            push::register_push,
+            push::unregister_push,
             rituals::update_ritual_settings,
             rituals::record_ritual_run,
             rituals::weekly_review,
@@ -237,6 +251,11 @@ pub fn run() {
             coach_patterns::learn_coach_patterns,
             coach_patterns::update_coach_pattern,
             coach_patterns::delete_coach_pattern,
+            agents::agent_tokens,
+            agents::create_agent_token,
+            agents::revoke_agent_token,
+            energy::energy_ratings,
+            energy::rate_energy,
             coach_planning::coach_planning,
             coach_planning::coach_season_setup,
             organization::destinations,
@@ -264,8 +283,11 @@ pub fn run() {
             oauth::google_cancel,
             ramble::ramble_socket,
             ramble::open_microphone_settings,
+            microphone::microphone_access,
+            widgets::update_widgets,
             ramble::ramble_commit,
             help::open_help,
+            help::open_legal,
             feedback::feedback,
             settings::settings,
             settings::update_settings,
@@ -282,10 +304,21 @@ pub fn run() {
             links::task_link,
             search::search_tasks,
             search::quick_find,
-            agents::agent_tokens,
-            agents::create_agent_token,
-            agents::revoke_agent_token
         ])
         .run(tauri::generate_context!())
         .expect("Cannot launch todalo");
+}
+
+/// iOS: drops the web view's ↑ ↓ ✓ bar above the keyboard, so phone quick add sits right on the
+/// keyboard as in a native app. WKContentView (WebKit's private input view) answers no accessory view.
+#[cfg(target_os = "ios")]
+fn hide_keyboard_toolbar() {
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    extern "C-unwind" fn none(_: *mut AnyObject, _: Sel) -> *mut AnyObject { std::ptr::null_mut() }
+    let Some(class) = AnyClass::get(c"WKContentView") else { return };
+    // SAFETY: `none` matches `-(UIView *)inputAccessoryView` ("@@:"); the class lives for the process.
+    unsafe {
+        let imp: Imp = std::mem::transmute(none as extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut AnyObject);
+        objc2::ffi::class_replaceMethod(class as *const AnyClass as *mut AnyClass, objc2::sel!(inputAccessoryView), imp, c"@@:".as_ptr());
+    }
 }

@@ -14,7 +14,7 @@ import { FOOTER_VARIANTS, footerShaderDefaults, mountFooterShader, type FooterSh
 const KEY = "todalo-footer-shader";
 const read = (): FooterShaderParams => { try { return { ...footerShaderDefaults, ...JSON.parse(localStorage.getItem(KEY) ?? "null") }; } catch { return footerShaderDefaults; } };
 
-type Slider = { key: Exclude<keyof FooterShaderParams, "variant">; name: string; min: number; max: number; step: number; unit?: string };
+type Slider = { key: Exclude<keyof FooterShaderParams, "variant" | "invert">; name: string; min: number; max: number; step: number; unit?: string };
 const sliders: Slider[] = [
   { key: "height", name: "Band height", min: 120, max: 480, step: 10, unit: "px" },
   { key: "speed", name: "Speed", min: 0, max: 3, step: 0.05, unit: "×" },

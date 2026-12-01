@@ -28,6 +28,24 @@ export function dueRituals(rituals: RitualsDto, now: Date): RitualKind[] {
   if (settings.seasonReview.enabled && rituals.seasonReview.period && rituals.seasonReview.due && !rituals.seasonReview.status) due.push("seasonReview");
   return due;
 }
+/** A ritual on the phone's Today card: done or skipped, ready now (dueRituals), or still to come. */
+export interface TimelineItem { kind: RitualKind; time: string | null; state: "done" | "skipped" | "now" | "later" }
+/** Today's rituals in time order (one without a time, the Season review, first). */
+export function ritualTimeline(rituals: RitualsDto, now: Date): TimelineItem[] {
+  const { settings } = rituals;
+  const due = dueRituals(rituals, now);
+  const item = (kind: RitualKind, time: string | null, status: RunStatus | null): TimelineItem =>
+    ({ kind, time, state: status === "completed" ? "done" : status === "skipped" ? "skipped" : due.includes(kind) ? "now" : "later" });
+  const items: TimelineItem[] = [];
+  if (settings.checkIn.enabled) items.push(item("checkIn", settings.checkIn.time, rituals.checkIn.status));
+  if (settings.eveningReview.enabled) items.push(item("eveningReview", settings.eveningReview.time, rituals.eveningReview.status));
+  // The Weekly review on its day, and while it is still due after (dueRituals' grace days).
+  const weeklyToday = now.getDay() === settings.weeklyReview.day;
+  if (settings.weeklyReview.enabled && (weeklyToday || due.includes("weeklyReview")))
+    items.push(item("weeklyReview", weeklyToday ? settings.weeklyReview.time : null, rituals.weeklyReview.status));
+  if (settings.seasonReview.enabled && rituals.seasonReview.period && rituals.seasonReview.due) items.push(item("seasonReview", null, rituals.seasonReview.status));
+  return items.sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
+}
 export interface RitualRun { kind: RitualKind; period: string; status: RunStatus; ratings: RatingDto[]; planning?: PlanningAnswer | null; reflection?: Reflection | null }
 
 export interface RitualTransport {

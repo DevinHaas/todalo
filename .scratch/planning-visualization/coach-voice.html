@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach chat vs Ramble: three structures</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css. Coach bar anatomy from coach-bar.tsx, Ramble cards from ramble-stage.tsx. */
+  :root {
+    --brand:#dc4c3e; --brand-tint:#ffefe5; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --border-strong:#999999; --today:#058527; --attention:#eb8909;
+    --r-md:4px; --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--foreground, var(--fg)); }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .page-h { padding:14px 20px 4px; }
+  .page-h h1 { font-size:15px; margin:0; }
+  .page-h p { margin:2px 0 0; color:var(--muted-foreground, var(--mfg)); max-width:980px; }
+  section.it { padding:16px 20px 22px; border-top:1px solid var(--border, #e6e6e6); }
+  .it-h { display:flex; align-items:flex-start; gap:16px; margin-bottom:12px; }
+  .it-h h2 { margin:0; font-size:14px; }
+  .it-h p { margin:2px 0 0; color:var(--muted-foreground, var(--mfg)); font-size:12.5px; max-width:640px; }
+  .seg { margin-left:auto; display:inline-flex; padding:2px; border-radius:7px; background:var(--muted); flex:none; }
+  .seg button { font:inherit; font-size:12.5px; border:0; background:none; padding:4px 10px; border-radius:5px; color:var(--mfg); cursor:pointer; display:inline-flex; gap:5px; align-items:center; }
+  .seg button.on { background:#fff; color:var(--fg); box-shadow:0 1px 2px rgb(0 0 0 / .08); }
+  .seg svg { width:13px; height:13px; }
+  .devices { display:flex; gap:24px; align-items:flex-start; overflow-x:auto; }
+  .verdict { margin-top:10px; font-size:12.5px; color:var(--muted-foreground, var(--mfg)); max-width:960px; }
+  .verdict b { color:var(--foreground, var(--fg)); font-weight:600; }
+
+  /* mac */
+  .mac { position:relative; width:640px; height:420px; flex:none; background:#fff; color:var(--fg); border-radius:10px; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 18px 44px rgba(0,0,0,.18); overflow:hidden; }
+  .mac .side { position:absolute; left:0; top:0; bottom:0; width:120px; background:#fcfaf8; border-right:1px solid #f0eeeb; padding:34px 10px 0; font-size:12px; color:var(--mfg); }
+  .mac .side .add { display:flex; align-items:center; gap:6px; color:var(--brand); font-weight:600; margin-bottom:10px; }
+  .mac .side .add .ramb { margin-left:auto; color:var(--brand); display:flex; }
+  .mac .side div.n { padding:4px 0; }
+  .traffic { position:absolute; left:12px; top:11px; display:flex; gap:6px; z-index:5; } .traffic i { width:10px; height:10px; border-radius:50%; background:#e2e2e2; }
+  .mac .main { position:absolute; left:120px; right:0; top:0; bottom:0; }
+  .mac .tb { height:44px; display:flex; align-items:center; gap:8px; padding:8px 14px 0; font-weight:600; font-size:15px; }
+  .mac .tb .sp { flex:1; }
+  .tbtn { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; color:var(--fg); padding:4px 8px; border-radius:var(--r-lg); box-shadow:inset 0 0 0 1px var(--border); }
+  .tbtn.ramb { color:var(--brand); }
+  .tbtn.ramb.on { background:var(--brand-tint); box-shadow:none; }
+  .heads { display:grid; grid-template-columns:40px repeat(5,1fr); font-size:10.5px; color:var(--subtle); text-align:center; padding:4px 0 4px; border-bottom:1px solid var(--border-subtle); }
+  .heads .t { color:var(--brand); font-weight:600; }
+  .grid { position:absolute; left:0; right:0; top:70px; bottom:0; }
+  .hr { position:absolute; left:0; right:0; border-top:1px solid var(--border-subtle); }
+  .hr span { position:absolute; left:6px; top:-7px; font-size:9.5px; color:var(--subtle); background:#fff; padding-right:3px; }
+  .cols { position:absolute; inset:0 0 0 40px; display:grid; grid-template-columns:repeat(5,1fr); }
+  .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .blk { position:absolute; left:2px; right:3px; border-radius:var(--r-md); background:var(--bg); border-left:3px solid var(--bd); padding:2px 5px; font-size:10.5px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .blk b { font-weight:600; }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border:1px dashed var(--bd); border-left:0; border-radius:inherit; }
+  .now { position:absolute; left:0; right:0; border-top:1.5px solid var(--brand); z-index:2; }
+  .fab { position:absolute; right:16px; bottom:16px; width:40px; height:40px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; box-shadow:var(--shadow-popover); z-index:6; }
+  .fab svg { width:18px; height:18px; }
+  .fab.tint { background:#fff; color:var(--brand); }
+
+  /* the Coach bar (desktop: bottom centre over the main column) */
+  .dock { position:absolute; left:50%; bottom:14px; width:430px; transform:translateX(-50%); z-index:8; display:flex; flex-direction:column; gap:8px; }
+  .dock.with-side { transform:translateX(calc(-50% - 22px)); }
+  .surface { background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); }
+  .thread { padding:10px 12px; display:flex; flex-direction:column; gap:8px; max-height:210px; overflow:hidden; }
+  .msg-u { align-self:flex-end; background:var(--muted); border-radius:12px 12px 3px 12px; padding:6px 10px; max-width:78%; font-size:12.5px; }
+  .msg-u .via { display:flex; align-items:center; gap:4px; color:var(--subtle); font-size:10.5px; margin-top:2px; justify-content:flex-end; }
+  .msg-u .via svg { width:11px; height:11px; }
+  .msg-c { display:flex; gap:8px; font-size:12.5px; }
+  .msg-c .mk { color:var(--brand); padding-top:1px; display:flex; }
+  .msg-c .mk svg { width:14px; height:14px; }
+  .chipb { display:inline-flex; align-items:center; gap:5px; margin-top:6px; font-size:12px; padding:3px 9px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); }
+  .chipb svg { width:12px; height:12px; color:var(--brand); }
+  .bar { display:flex; align-items:center; gap:2px; padding:5px; }
+  .bar .f { flex:1; min-width:0; padding:5px 6px; font-size:13px; color:var(--subtle); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }
+  .bar .f.typed { color:var(--fg); }
+  .bar .f .caret { display:inline-block; width:1px; height:14px; background:var(--fg); animation:blink 1s steps(1) infinite; vertical-align:middle; }
+  @keyframes blink { 50% { opacity:0; } }
+  .ib { width:28px; height:28px; border-radius:var(--r-lg); display:grid; place-items:center; color:var(--mfg); flex:none; }
+  .ib.send { background:var(--brand); color:#fff; }
+  .ib.send.off { background:#ececec; color:#fff; }
+  .ib.mic.live { background:var(--fg); color:#fff; border-radius:50%; }
+  .ib.round { border-radius:50%; }
+  .ib svg { width:15px; height:15px; }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; flex:none; }
+  .wave i { width:2px; background:currentColor; border-radius:1px; height:3px; animation:wv .9s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.12s } .wave i:nth-child(3) { animation-delay:.24s } .wave i:nth-child(4) { animation-delay:.36s } .wave i:nth-child(5) { animation-delay:.48s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:12px } }
+  .hint { font-size:10.5px; color:var(--subtle); padding:0 12px 6px; display:flex; align-items:center; gap:5px; }
+  .hint svg { width:11px; height:11px; }
+  .modes { display:inline-flex; padding:2px; border-radius:7px; background:var(--muted); margin-right:4px; flex:none; }
+  .modes span { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:5px; font-size:12px; color:var(--mfg); }
+  .modes span.on { background:#fff; color:var(--fg); box-shadow:0 1px 2px rgb(0 0 0 / .08); }
+  .modes svg { width:12px; height:12px; }
+  .sib { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:#fff; color:var(--brand); box-shadow:var(--shadow-popover); flex:none; }
+  .sib svg { width:18px; height:18px; }
+  .sib.on { background:var(--brand); color:#fff; }
+  .dockrow { display:flex; align-items:flex-end; gap:8px; }
+  .dockrow > .surface { flex:1; min-width:0; }
+
+  /* Ramble capture (cards) */
+  .ramble { padding:10px 12px 8px; }
+  .ramble-h { display:flex; align-items:center; gap:7px; font-weight:600; font-size:13px; }
+  .ramble-h .ic { color:var(--brand); display:flex; }
+  .ramble-h .sp { flex:1; }
+  .ramble-h .wave { color:var(--brand); }
+  .rsaid { color:var(--subtle); font-size:12px; margin:6px 0 4px; }
+  .rc { padding:5px 4px; }
+  .rc .t { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+  .rc .t p { margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rc .cb { width:15px; height:15px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--subtle); flex:none; }
+  .rc .meta { display:flex; gap:9px; margin:2px 0 0 23px; font-size:11px; color:var(--mfg); align-items:center; }
+  .rc .meta span { display:inline-flex; align-items:center; gap:3px; }
+  .rc .meta svg { width:11px; height:11px; }
+  .rc .today { color:var(--today); } .rc .tomorrow { color:var(--attention); }
+  .rc .dest { margin-left:auto; color:var(--fg); font-weight:500; }
+  .rfoot { display:flex; align-items:center; gap:6px; padding-top:6px; border-top:1px solid var(--border-subtle); margin-top:4px; }
+  .rfoot p { margin:0; flex:1; font-size:11.5px; color:var(--mfg); }
+  .rfoot .add { height:28px; padding:0 10px; border-radius:var(--r-lg); background:var(--brand); color:#fff; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; }
+  .rpop { position:absolute; right:14px; top:44px; width:310px; z-index:9; }
+  .rpop::before { content:""; position:absolute; right:30px; top:-5px; width:10px; height:10px; background:#fff; transform:rotate(45deg); box-shadow:-1px -1px 0 rgb(0 0 0 / .08); }
+
+  /* phone */
+  .phone { position:relative; width:300px; height:620px; flex:none; background:#fff; color:var(--fg); border-radius:40px; box-shadow:0 0 0 8px #1d1d1f, 0 16px 40px rgba(0,0,0,.18); overflow:hidden; }
+  .phone .ptb { height:84px; padding:44px 16px 0; display:flex; align-items:center; gap:8px; font-weight:700; font-size:20px; }
+  .phone .ptb .sp { flex:1; }
+  .phone .ptb .pill { font-size:12px; font-weight:600; padding:4px 9px; border-radius:999px; background:var(--muted); color:var(--fg); }
+  .phone .ptb .ic { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:var(--brand); background:var(--brand-tint); }
+  .phone .ptb .ic svg { width:16px; height:16px; }
+  .phone .pgrid { position:absolute; left:0; right:0; top:90px; bottom:84px; }
+  .phone .pgrid .blk { left:44px; right:12px; font-size:11px; }
+  .phone .tabs { position:absolute; left:0; right:0; bottom:0; height:78px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-around; padding-top:10px; font-size:10px; color:var(--subtle); background:#fff; z-index:3; }
+  .phone .tabs span { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .phone .tabs span.on { color:var(--brand); }
+  .phone .tabs i { width:20px; height:20px; border-radius:6px; background:currentColor; opacity:.25; }
+  .phone .pfab { position:absolute; right:14px; bottom:92px; width:46px; height:46px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; box-shadow:var(--shadow-popover); z-index:4; }
+  .phone .pfab svg { width:20px; height:20px; }
+  .phone .pfab.tint { background:#fff; color:var(--brand); }
+  .phone .pfab.second { right:68px; }
+  .scrim { position:absolute; inset:0; background:rgb(0 0 0 / .18); z-index:6; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; z-index:7; background:#fff; border-radius:16px 16px 0 0; box-shadow:0 -4px 20px rgb(0 0 0 / .12); padding:6px 10px 26px; display:flex; flex-direction:column; gap:6px; }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:#d9d9d9; margin:2px auto 4px; }
+  .sheet .thread { padding:4px 4px; max-height:none; }
+  .sheet .surface.barwrap { box-shadow:inset 0 0 0 1px var(--border); }
+  .sheet .ramble { padding:4px 4px 0; }
+  .full { position:absolute; inset:0; z-index:7; background:#fff; padding:48px 14px 28px; display:flex; flex-direction:column; }
+  .full .ramble { padding:0; flex:1; display:flex; flex-direction:column; }
+  .full .rfoot { margin-top:auto; }
+  .full .bigmic { align-self:center; margin:10px 0; width:56px; height:56px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; }
+  .notes { padding:12px 20px 30px; color:var(--muted-foreground, var(--mfg)); max-width:1000px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+</svg>
+
+<div class="page-h">
+  <h1>Talking to the Coach vs Ramble: three ways to structure it (macOS + iPhone)</h1>
+  <p>Two voice actions that must never be confused. <b>Speak to prompt</b> (<code>Mic</code>): dictation into the Coach conversation, so your words become a message the Coach answers. <b>Ramble</b> (<code>AudioLines</code>, as today): capture, so your words become task cards you add. Desktop keeps the existing Coach bar (bottom centre, opened from the Sparkles button); no side column. Switch the state on each variant.</p>
+</div>
+<div id="root"></div>
+<ul class="notes">
+  <li>All three keep two different icons for the two actions: <code>Mic</code> = dictate a message, <code>AudioLines</code> = Ramble. They also produce different results: a message bubble the Coach answers, versus task cards with an Add button.</li>
+  <li>The Coach still enriches Ramble cards (≈ estimate, → placement), but Ramble stays a capture tool. It never becomes a conversation, and talking to the Coach never creates tasks without a visible proposal.</li>
+</ul>
+
+<script>
+const icon = id => `<svg class="i"><use href="#${id}"/></svg>`;
+const wave = `<span class="wave"><i></i><i></i><i></i><i></i><i></i></span>`;
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"], amber:["#fbefd6","#d99a1e"] };
+const BLOCKS = [[0,9,11,"Deep work","blue"],[1,9,10.5,"Write essay","purple"],[1,14,15,"Design review","blue"],[2,8.5,8.75,"Standup","blue"],[2,9.5,11.5,"Deep work","blue"],[2,16.5,17.5,"Gym","green"],[3,10,11.5,"Write essay","purple"],[4,13,15,"Deep work","blue"]];
+const GHOSTS = { chat:[[2,14,16,"Investor update","purple"]], ramble:[[2,14,16,"Finish the investor update","purple"],[3,9.5,9.75,"Call the dentist","green"]] };
+
+function macGrid(ghosts) {
+  const H0 = 8, H1 = 19, h = 350, px = (h - 8) / (H1 - H0), y = t => 4 + (t - H0) * px;
+  let s = `<div class="grid">`;
+  for (let t = H0; t <= H1; t += 2) s += `<div class="hr" style="top:${y(t)}px"><span>${t}:00</span></div>`;
+  s += `<div class="cols">` + [0,1,2,3,4].map(d => `<div>${[...BLOCKS.map(b => [...b, false]), ...ghosts.map(b => [...b, true])].filter(b => b[0] === d).map(([, a, e, t, c, g]) =>
+    `<div class="blk${g ? " ghost" : ""}" style="--bg:${COL[c][0]};--bd:${COL[c][1]};top:${y(a)}px;height:${Math.max(12, (e - a) * px - 2)}px"><b>${t}</b></div>`).join("")}${d === 2 ? `<div class="now" style="top:${y(13.33)}px"></div>` : ""}</div>`).join("") + `</div></div>`;
+  return s;
+}
+function phoneGrid(ghosts) {
+  const H0 = 8, H1 = 19, h = 440, px = (h - 8) / (H1 - H0), y = t => 4 + (t - H0) * px;
+  let s = `<div class="pgrid">`;
+  for (let t = H0; t <= H1; t += 2) s += `<div class="hr" style="top:${y(t)}px"><span>${t}:00</span></div>`;
+  [...BLOCKS.filter(b => b[0] === 2).map(b => [...b, false]), ...ghosts.filter(b => b[0] === 2).map(b => [...b, true])].forEach(([, a, e, t, c, g]) =>
+    s += `<div class="blk${g ? " ghost" : ""}" style="--bg:${COL[c][0]};--bd:${COL[c][1]};top:${y(a)}px;height:${Math.max(13, (e - a) * px - 2)}px"><b>${t}</b></div>`);
+  return s + `<div class="now" style="top:${y(13.33)}px;left:40px;right:12px"></div></div>`;
+}
+const tabs = `<div class="tabs"><span class="on"><i></i>Today</span><span><i></i>Upcoming</span><span><i></i>Goals</span><span><i></i>Browse</span></div>`;
+
+/* shared pieces */
+const thread = (voice) => `<div class="thread">
+  <div class="msg-u">What should I focus on this afternoon?${voice ? "" : ""}<div class="via">${icon("mic")}Spoken</div></div>
+  <div class="msg-c"><span class="mk">${icon("sparkles")}</span><div>The investor update. It's the only open task on your primary goal this week, and you're free 14:00–16:00.<br><span class="chipb">${icon("calendar")}Block 14:00–16:00</span></div></div>
+</div>`;
+const dictating = `<span class="wave" style="color:var(--fg)"><i></i><i></i><i></i><i></i><i></i></span><span>Can I fit a run in before the gym<span class="caret"></span></span>`;
+function bar({ voice, modes, mode }) {
+  const f = voice ? `<div class="f typed">${dictating}</div>` : `<div class="f">Ask the Coach or ask for a change…</div>`;
+  const m = modes ? `<span class="modes"><span class="${mode !== "ramble" ? "on" : ""}">${icon("sparkles")}Ask</span><span class="${mode === "ramble" ? "on" : ""}">${icon("audio")}Ramble</span></span>` : `<span class="ib">${icon("paperclip")}</span>`;
+  return `<div class="bar">${m}${f}<span class="ib mic${voice ? " live" : ""}">${icon("mic")}</span><span class="ib send${voice ? "" : " off"}">${icon("arrow-up")}</span></div>${voice ? `<div class="hint">${icon("mic")}Dictating a message to the Coach. Edit it, then send.</div>` : ""}`;
+}
+function rambleCards(compact) {
+  return `<div class="ramble"><div class="ramble-h"><span class="ic">${icon("audio")}</span>Ramble<span class="sp"></span>${wave}</div>
+    <div class="rsaid">“…and buy a birthday gift for Mia.”</div>
+    <div class="rc"><div class="t"><span class="cb"></span><p>Finish the investor update</p></div><div class="meta"><span class="today">${icon("calendar")}Today</span><span>${icon("hourglass")}≈ 2h</span><span class="dest">→ 14:00</span></div></div>
+    <div class="rc"><div class="t"><span class="cb"></span><p>Call the dentist</p></div><div class="meta"><span class="tomorrow">${icon("calendar")}Tomorrow</span><span>${icon("hourglass")}≈ 15m</span><span class="dest">→ Thu 9:30</span></div></div>
+    <div class="rc"><div class="t"><span class="cb"></span><p>Buy a birthday gift for Mia</p></div><div class="meta"><span>${icon("inbox")}Inbox</span><span>${icon("hourglass")}≈ 30m</span></div></div>
+    <div class="rfoot"><p>Listening · 3 tasks</p><span class="ib">${icon("x")}</span><span class="add">${icon("arrow-up")}Add 3</span></div></div>`;
+}
+
+/* ---------- variants ---------- */
+const VARIANTS = [
+  { key:"A", title:"A · Two doors: talk at the bottom, capture next to Add",
+    sub:"The Coach bar stays where it is (bottom centre, Sparkles). Its Mic dictates a message. Ramble stays with adding tasks: AudioLines next to Add task / in the toolbar, opening its own capture panel at the top. Position alone tells them apart.",
+    verdict:"<b>Clearest separation, smallest change</b>: it's today's structure plus a Mic in the Coach field. Downside: on iPhone, two entry points live far apart (top vs bottom).",
+    mac(state) {
+      const ramble = state === "ramble";
+      return `<div class="mac"><div class="traffic"><i></i><i></i><i></i></div>
+        <div class="side"><div class="add">${icon("plus")}Add task<span class="ramb">${icon("audio")}</span></div><div class="n">Inbox</div><div class="n" style="color:var(--fg);font-weight:600">Today</div><div class="n">Upcoming</div><div class="n">Goals</div></div>
+        <div class="main"><div class="tb">Upcoming<span class="sp"></span><span class="tbtn ramb${ramble ? " on" : ""}">${icon("audio")}Ramble</span><span class="tbtn">Plan: 7</span></div>
+        <div class="heads"><span></span><span>Mon 9</span><span>Tue 10</span><span class="t">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div>
+        ${macGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}
+        ${ramble ? `<div class="rpop surface">${rambleCards()}</div><div class="fab">${icon("sparkles")}</div>`
+          : `<div class="dock">${state === "chat" ? `<div class="surface">${thread()}</div>` : ""}<div class="surface">${bar({ voice:state === "voice" })}</div></div>`}
+        </div></div>`;
+    },
+    phone(state) {
+      const ramble = state === "ramble";
+      return `<div class="phone"><div class="ptb">Today<span class="sp"></span><span class="pill">Plan 7</span><span class="ic">${icon("audio")}</span></div>
+        ${phoneGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}${tabs}<div class="pfab">${icon("sparkles")}</div>
+        ${ramble ? `<div class="full">${rambleCards()}</div>`
+          : `<div class="scrim"></div><div class="sheet"><div class="grab"></div>${state === "chat" ? thread() : `<div class="thread"><div class="msg-c"><span class="mk">${icon("sparkles")}</span><div>Ask me anything, or ask for a change.</div></div></div>`}<div class="surface barwrap">${bar({ voice:state === "voice" })}</div></div>`}</div>`;
+    } },
+  { key:"B", title:"B · One bar, two modes: Ask | Ramble",
+    sub:"The Coach bar gets a segmented switch on its left. Ask = conversation (bubbles above, Mic dictates). Ramble = capture (the area above turns into task cards, the field becomes the listening state). One place, explicit mode.",
+    verdict:"<b>Everything in one spot</b> and the mode is always labelled. Downside: modes cause mode errors (talking in the wrong one), and the switch adds weight to a bar that's mostly used for typing.",
+    mac(state) {
+      const ramble = state === "ramble";
+      return `<div class="mac"><div class="traffic"><i></i><i></i><i></i></div>
+        <div class="side"><div class="add">${icon("plus")}Add task</div><div class="n">Inbox</div><div class="n" style="color:var(--fg);font-weight:600">Today</div><div class="n">Upcoming</div><div class="n">Goals</div></div>
+        <div class="main"><div class="tb">Upcoming<span class="sp"></span><span class="tbtn">Plan: 7</span></div>
+        <div class="heads"><span></span><span>Mon 9</span><span>Tue 10</span><span class="t">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div>
+        ${macGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}
+        <div class="dock">${state === "chat" ? `<div class="surface">${thread()}</div>` : ""}${ramble ? `<div class="surface">${rambleCards()}</div><div class="surface"><div class="bar"><span class="modes"><span>${icon("sparkles")}Ask</span><span class="on">${icon("audio")}Ramble</span></span><div class="f" style="color:var(--brand)">${wave}Listening… say your tasks</div></div></div>`
+          : `<div class="surface">${bar({ voice:state === "voice", modes:true, mode:"ask" })}</div>`}</div></div></div>`;
+    },
+    phone(state) {
+      const ramble = state === "ramble";
+      return `<div class="phone"><div class="ptb">Today<span class="sp"></span><span class="pill">Plan 7</span></div>
+        ${phoneGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}${tabs}
+        <div class="scrim"></div><div class="sheet"><div class="grab"></div>
+        ${ramble ? rambleCards() : state === "chat" ? thread() : `<div class="thread"><div class="msg-c"><span class="mk">${icon("sparkles")}</span><div>Ask me anything, or ask for a change.</div></div></div>`}
+        ${ramble ? `<div class="surface barwrap"><div class="bar"><span class="modes"><span>${icon("sparkles")}Ask</span><span class="on">${icon("audio")}Ramble</span></span></div></div>` : `<div class="surface barwrap">${bar({ voice:state === "voice", modes:true, mode:"ask" })}</div>`}</div></div>`;
+    } },
+  { key:"C", title:"C · Mic inside the field, Ramble beside it",
+    sub:"Speaking to prompt is part of typing: a Mic inside the Coach field, and the words land in the field. Ramble is a separate round AudioLines button that sits next to the Coach button. Pressing it opens the capture panel in the same spot, with cards instead of a field.",
+    verdict:"<b>Same corner, different containers</b>: Mic is inside the text field (it's a keyboard), AudioLines is its own button (it's a tool). Downside: two round buttons side by side need distinct styles: the Coach is filled red, Ramble is white with a red icon.",
+    mac(state) {
+      const ramble = state === "ramble";
+      return `<div class="mac"><div class="traffic"><i></i><i></i><i></i></div>
+        <div class="side"><div class="add">${icon("plus")}Add task</div><div class="n">Inbox</div><div class="n" style="color:var(--fg);font-weight:600">Today</div><div class="n">Upcoming</div><div class="n">Goals</div></div>
+        <div class="main"><div class="tb">Upcoming<span class="sp"></span><span class="tbtn">Plan: 7</span></div>
+        <div class="heads"><span></span><span>Mon 9</span><span>Tue 10</span><span class="t">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div>
+        ${macGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}
+        <div class="dock with-side">${state === "chat" && !ramble ? `<div class="surface">${thread()}</div>` : ""}
+          <div class="dockrow">${ramble ? `<div class="surface">${rambleCards()}</div>` : `<div class="surface">${bar({ voice:state === "voice" })}</div>`}<span class="sib${ramble ? " on" : ""}" title="Ramble">${icon(ramble ? "x" : "audio")}</span></div></div>
+        </div></div>`;
+    },
+    phone(state) {
+      const ramble = state === "ramble";
+      return `<div class="phone"><div class="ptb">Today<span class="sp"></span><span class="pill">Plan 7</span></div>
+        ${phoneGrid(GHOSTS[ramble ? "ramble" : state === "chat" ? "chat" : "none"] || [])}${tabs}
+        <div class="scrim"></div><div class="sheet"><div class="grab"></div>
+        ${ramble ? rambleCards() : state === "chat" ? thread() : `<div class="thread"><div class="msg-c"><span class="mk">${icon("sparkles")}</span><div>Ask me anything, or ask for a change.</div></div></div>`}
+        <div class="dockrow">${ramble ? "" : `<div class="surface barwrap">${bar({ voice:state === "voice" })}</div>`}<span class="sib${ramble ? " on" : ""}" style="${ramble ? "margin-left:auto" : ""}">${icon(ramble ? "x" : "audio")}</span></div></div></div>`;
+    } },
+];
+const STATES = [["chat","sparkles","Chat"],["voice","mic","Speak to prompt"],["ramble","audio","Ramble"]];
+const root = document.getElementById("root");
+VARIANTS.forEach(v => {
+  const s = document.createElement("section"); s.className = "it";
+  s.innerHTML = `<div class="it-h"><div><h2>${v.title}</h2><p>${v.sub}</p></div><div class="seg">${STATES.map(([k, ic, l], i) => `<button data-s="${k}" class="${i === 0 ? "on" : ""}">${icon(ic)}${l}</button>`).join("")}</div></div><div class="devices"></div><p class="verdict">${v.verdict}</p>`;
+  root.appendChild(s);
+  const show = st => { s.querySelector(".devices").innerHTML = v.mac(st) + v.phone(st); s.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.s === st)); };
+  s.querySelectorAll(".seg button").forEach(b => b.onclick = () => show(b.dataset.s));
+  show(new URLSearchParams(location.search).get("state") || "chat");
+});
+</script>
+</body>
+</html>

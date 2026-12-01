@@ -323,6 +323,12 @@ export const ritualSettings = pgTable("ritual_settings", {
   eveningReviewTaskId: text("evening_review_task_id").references(() => tasks.id, { onDelete: "set null" }),
   // Ticket 14b: "Notify me when a ritual is ready".
   notify: boolean("notify").default(true).notNull(),
+  // Ticket 27: accountability notifications, each toggleable, and quiet hours (HH:MM, user's clock).
+  nudgeStatusDrop: boolean("nudge_status_drop").default(true).notNull(),
+  nudgeMissedTask: boolean("nudge_missed_task").default(true).notNull(),
+  nudgeMissedCheckIn: boolean("nudge_missed_check_in").default(true).notNull(),
+  quietStart: text("quiet_start").default("22:00").notNull(),
+  quietEnd: text("quiet_end").default("07:00").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
 });
@@ -356,6 +362,74 @@ export const progressRatings = pgTable("progress_ratings", {
   context: text("context"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [uniqueIndex("progress_ratings_run_goal_idx").on(table.runId, table.goalId), index("progress_ratings_user_goal_idx").on(table.userId, table.goalId)]);
+
+// Goals ticket 27: accountability notifications already sent, one row per
+// trigger instance (`key`), so devices never repeat one and the daily cap holds.
+// `day` is the user's local day it was sent on.
+export const nudgeLog = pgTable("nudge_log", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  kind: text("kind", { enum: ["statusDrop", "missedTask", "missedCheckIn"] }).notNull(),
+  day: date("day", { mode: "string" }).notNull(),
+  sentAt: timestamp("sent_at").defaultNow().notNull(),
+}, table => [uniqueIndex("nudge_log_user_key_idx").on(table.userId, table.key), index("nudge_log_user_day_idx").on(table.userId, table.day)]);
+
+// Where nudges reach a device while todalo is closed. `endpoint` is the Web
+// Push URL (with p256dh and auth) or the APNs device token (with environment).
+// `timeZone` is the device's, for quiet hours and "today".
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["web", "apns"] }).notNull(),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh"),
+  auth: text("auth"),
+  environment: text("environment", { enum: ["production", "development"] }),
+  timeZone: text("time_zone").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
+}, table => [index("push_subscriptions_user_idx").on(table.userId)]);
+
+// Personal access tokens for AI agents (the /mcp endpoint). Only a SHA-256 of
+// the token is stored; `hint` is its last 4 characters, shown in Settings.
+export const agentTokens = pgTable("agent_tokens", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  hint: text("hint").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  lastUsedAt: timestamp("last_used_at"),
+}, table => [index("agent_tokens_user_idx").on(table.userId)]);
+
+// When the nudge scheduler next looks at a user (nextNudgeAt); null: nothing
+// can fire, or no device to reach. `timeZone` is their latest device's.
+export const nudgeSchedule = pgTable("nudge_schedule", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  timeZone: text("time_zone").notNull(),
+  nextAt: timestamp("next_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
+}, table => [index("nudge_schedule_next_at_idx").on(table.nextAt)]);
+
+// Goals ticket 26: whether one occurrence of a task or calendar event was
+// Energizing or Draining. Exactly one of taskId and eventId is set; the
+// occurrence is the task's due date (its completion for an undated task) or
+// the event's start. Rows go with their task or event (a disconnected calendar).
+export const energyRatingValue = pgEnum("energy_rating", ["energizing", "draining"]);
+export const energyRatings = pgTable("energy_ratings", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+  eventId: text("event_id").references(() => calendarEvents.id, { onDelete: "cascade" }),
+  occurrence: timestamp("occurrence").notNull(),
+  rating: energyRatingValue("rating").notNull(),
+  ratedAt: timestamp("rated_at").defaultNow().notNull(),
+}, table => [
+  uniqueIndex("energy_ratings_task_occurrence_idx").on(table.taskId, table.occurrence),
+  uniqueIndex("energy_ratings_event_occurrence_idx").on(table.eventId, table.occurrence),
+  index("energy_ratings_user_occurrence_idx").on(table.userId, table.occurrence),
+]);
 
 // Goals ticket 17: the user's Coach AI provider (one per user). The API key is
 // AES-256-GCM encrypted with COACH_SECRET_KEY and never sent back; keyLast4 is
@@ -681,6 +755,10 @@ export const userSettings = pgTable("user_settings", {
   smartDateRecognitionEnabled: boolean("smart_date_recognition_enabled").default(true).notNull(),
   // Set once the post-sign-up "Import from Todoist?" prompt was answered.
   importPromptSeenAt: timestamp("import_prompt_seen_at"),
+  // free | pro | lifetime (packages/server/src/plans.ts). Set by hand until purchases exist.
+  plan: text("plan").$type<"free" | "pro" | "lifetime">().default("free").notNull(),
+  // Onboarding's survey (how they found todalo, what they used, their goals); null when skipped or never asked.
+  onboardingAnswers: jsonb("onboarding_answers").$type<{ source: string | null; previous: string | null; goals: string[] }>(),
   // Goals ticket 01: hides the sidebar's Goals section; goals keep their data.
   goalsHidden: boolean("goals_hidden").default(false).notNull(),
   // Goals ticket 28: Settings › Coach "Share event titles with the AI"; off sends only busy times.
@@ -759,14 +837,3 @@ export const syncChanges = pgTable("sync_changes", {
   entityId: text("entity_id").notNull(),
   xid: bigint("xid", { mode: "number" }).notNull(),
 }, table => [primaryKey({ columns: [table.entity, table.entityId] }), index("sync_changes_user_xid_idx").on(table.userId, table.xid)]);
-
-// MCP personal access tokens for AI agents; only the SHA-256 hash is stored.
-export const agentTokens = pgTable("agent_tokens", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  tokenHash: text("token_hash").notNull().unique(),
-  hint: text("hint").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  lastUsedAt: timestamp("last_used_at"),
-}, table => [index("agent_tokens_user_idx").on(table.userId)]);

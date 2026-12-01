@@ -7,6 +7,7 @@ import { calendar, calendarReads, live, session, syncFor } from "./runtime";
 import { calendarMutations, startLiveUpdates, type CalendarEventDto } from "./calendar";
 import { CalendarSettings } from "./calendar-views";
 import { GoogleButton } from "./google";
+import { streamNudge } from "./push";
 import { inlineError } from "./toasts";
 import { Button } from "./ui";
 
@@ -16,10 +17,10 @@ export function useCalendarEvents(userId: string) {
   return useQuery(calendarReads.events(userId)).data ?? none;
 }
 
-/** One live stream while signed in; unmounting (sign-out) closes it. Its `sync` changes pull the delta. */
+/** One live stream while signed in; unmounting (sign-out) closes it. Its `sync` changes pull the delta; its nudges show (push.ts). */
 export function LiveUpdates({ userId }: { userId: string }) {
   const cache = useQueryClient();
-  useEffect(() => startLiveUpdates({ transport: live, cache, userId, sync: syncFor(userId), onUnauthenticated: () => void session.refresh() }), [cache, userId]);
+  useEffect(() => startLiveUpdates({ transport: live, cache, userId, sync: syncFor(userId), onNudge: streamNudge, onUnauthenticated: () => void session.refresh() }), [cache, userId]);
   return null;
 }
 
@@ -44,7 +45,7 @@ export function SyncStatus({ userId }: { userId: string }) {
   const { sync, reload, splash } = useSyncReload(userId);
   const state = useSyncExternalStore(sync.subscribe, () => sync.state);
   return <>
-    <Button variant="ghost" size="xs" className="text-muted-foreground" data-sync-now aria-live="polite"
+    <Button variant="ghost" size="xs" className="text-muted-foreground" data-sync-now data-sync-state={state} aria-live="polite"
       title="Sync now" onClick={reload}>
       {state === "syncing" ? "Syncing…" : "Synced"}
     </Button>

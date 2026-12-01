@@ -9,7 +9,7 @@ import { FavoritesNav, listBuckets, MetadataDirectory, TaskCollectionView, type 
 import { useTaskWrites } from "./task-writes";
 import type { TaskDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
-import { useDisplay } from "./schedule-views";
+import { useDisplay, useShownTasks } from "./schedule-views";
 import { BoardScreen } from "./board-screens";
 import { ProjectCalendar } from "./schedule-screens";
 
@@ -79,23 +79,27 @@ export function useCollection(account: Account, tasks: TaskDto[]): { slots: Coll
 export function LabelScreen({ account }: { account: Account }) {
   const { id = "" } = useParams();
   const query = useQuery(metadataReads.label(account.user.id, id));
-  const { slots } = useCollection(account, query.data?.tasks ?? []);
-  const data = query.data && { name: query.data.label.name, tasks: query.data.tasks };
+  const tasks = useShownTasks(query.data?.tasks);
+  const { slots } = useCollection(account, tasks ?? []);
+  const data = query.data && tasks && { name: query.data.label.name, tasks };
   return <TaskCollectionView kind="label" state={{ ...query, data }} onRetry={() => void query.refetch()} {...slots} />;
 }
 
 export function FilterScreen({ account }: { account: Account }) {
   const { id = "" } = useParams();
   const query = useQuery(metadataReads.filter(account.user.id, id));
-  const { slots } = useCollection(account, query.data?.tasks ?? []);
-  const data = query.data && { name: query.data.filter.name, description: query.data.filter.description, tasks: query.data.tasks, groups: query.data.groups };
+  const tasks = useShownTasks(query.data?.tasks);
+  const { slots } = useCollection(account, tasks ?? []);
+  const data = query.data && tasks && { name: query.data.filter.name, description: query.data.filter.description, tasks,
+    // A multi-query filter's groups, in the shown (sorted, filtered) order.
+    groups: query.data.groups?.map(group => { const ids = new Set(group.tasks.map(task => task.id)); return { ...group, tasks: tasks.filter(task => ids.has(task.id)) }; }) };
   return <TaskCollectionView kind="filter" state={{ ...query, data }} onRetry={() => void query.refetch()} {...slots} />;
 }
 
 /** Legacy /inbox: every owned task without a project (the Today read is the full collection). */
 export function InboxScreen({ account }: { account: Account }) {
   const query = useQuery(reads.today(account.user.id));
-  const tasks = useMemo(() => query.data?.tasks.filter(task => task.projectId === null), [query.data]);
+  const tasks = useShownTasks(useMemo(() => query.data?.tasks.filter(task => task.projectId === null), [query.data]));
   const { slots } = useCollection(account, tasks ?? []);
   return <TaskCollectionView kind="inbox" state={{ ...query, data: tasks && { name: "Inbox", tasks } }} onRetry={() => void query.refetch()} {...slots} />;
 }

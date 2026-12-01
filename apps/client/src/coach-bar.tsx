@@ -15,6 +15,7 @@
 // in the corner; opening (the button, o a, focusCoachBar, askCoach) flows it out into
 // the bar, and the button becomes its ×. A pending draft's pill stays beside the
 // closed button, so changes waiting for a decision are never hidden.
+import { AddButton, usePhone } from "./mobile-nav";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, X } from "lucide-react";
@@ -33,6 +34,7 @@ import { reportCoachError } from "./coach-errors";
 import { playCue } from "./sounds";
 import { CoachSproutSlot, LiquidCoach } from "./liquid-coach";
 import { Sprout, type SproutMood } from "./sprout-face";
+import { markStep } from "./onboarding";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -46,7 +48,11 @@ let state = { focus: 0, prompt: null as string | null, send: false, open: false,
 const watchers = new Set<() => void>();
 const barState = { get: () => state, subscribe: (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; } };
 const update = (next: Partial<typeof state>) => {
-  if (next.open && !state.open) playCue("coach");
+  // The phone opens the Coach with a slide and its haptics, so it stays silent there.
+  if (next.open && !state.open) {
+    markStep("coach");
+    if (!window.matchMedia("(max-width: 767px)").matches) playCue("coach");
+  }
   state = { ...state, ...next }; watchers.forEach(watcher => watcher());
 };
 /** Opens the bar and focuses its field; `prompt` pre-fills it (a recommendation's "Chat with coach") for the user to edit and send. */
@@ -69,7 +75,9 @@ export function CoachBar({ userId }: { userId: string }) {
   const [params, setParams] = useLiquidParams();
   const [panel, setPanel] = useLiquidPanelToggle();
   const { hidden } = useSyncExternalStore(barState.subscribe, barState.get);
-  if (!connected || hidden) return null;
+  // The phone always has its + button: without a Coach it only adds tasks.
+  const phone = usePhone();
+  if (!connected || hidden) return phone ? <AddButton /> : null;
   return <>
     <Bar userId={userId} params={params} />
     {import.meta.env.DEV && panel && <LiquidPanel params={params} onChange={setParams} onClose={() => setPanel(false)} />}
@@ -77,6 +85,7 @@ export function CoachBar({ userId }: { userId: string }) {
 }
 
 function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
+  const phone = usePhone();
   const cache = useQueryClient();
   const { focus, prompt, send: sending, open } = useSyncExternalStore(barState.subscribe, barState.get);
   const chat = useQuery(coachReads.chat(userId));
@@ -242,7 +251,7 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
             disabled={upload.isPending} onClick={() => picker.current?.click()} data-coach-bar-action="attach"><Paperclip /></Button>
           <input ref={picker} type="file" multiple accept={ACCEPT} hidden aria-hidden="true" tabIndex={-1}
             onChange={(event) => { attach(files(event.target.files)); event.target.value = ""; }} />
-          <Textarea ref={field} rows={1} maxLength={4_000} aria-label="Message the Coach" placeholder="Ask the Coach or ask for a change…" value={text}
+          <Textarea ref={field} rows={1} maxLength={4_000} aria-label="Message the Coach" placeholder={phone ? "Ask the Coach…" : "Ask the Coach or ask for a change…"} value={text}
             className="max-h-40 min-h-control flex-1 resize-none border-0 py-1.5 text-sm leading-5 shadow-none focus-visible:ring-0" data-coach-bar-input=""
             onChange={(event) => setText(event.target.value)}
             onPaste={(event: ClipboardEvent) => { const pasted = files(event.clipboardData.files); if (pasted.length) { event.preventDefault(); attach(pasted); } }}

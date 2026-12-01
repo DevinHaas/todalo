@@ -1,46 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { imports } from "./runtime";
-import { useOpenSettings } from "./settings-nav";
 import { defaultInclude, importKeys, type CompletedRange, type ImportInclude, type ImportPreview, type ImportResult } from "./imports";
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const useImportStatus = (userId: string) => useQuery({
+export const useImportStatus = (userId: string) => useQuery({
   queryKey: importKeys.status(userId), queryFn: () => imports.status(timeZone()),
   // The browser hand-off finishes elsewhere; check back while it is open.
   refetchInterval: (q) => (q.state.data?.status === "pending" ? 3000 : false),
   refetchOnWindowFocus: true,
 });
-
-/** One-time "Import from Todoist?" after a new account is created (shown on any device until answered). */
-export function ImportPrompt({ userId }: { userId: string }) {
-  const query = useImportStatus(userId);
-  const cache = useQueryClient();
-  const openSettings = useOpenSettings();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [answered, setAnswered] = useState(false);
-  const open = Boolean(query.data?.prompt) && !answered;
-  useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); }, [open]);
-  if (!open) return null;
-  const answer = (importNow: boolean) => {
-    setAnswered(true);
-    dialog.current?.close();
-    // A failed save only means the prompt may show once more.
-    void imports.promptSeen().finally(() => cache.invalidateQueries({ queryKey: importKeys.status(userId) }));
-    if (importNow) openSettings("integrations");
-  };
-  // Native <dialog>: focus moves in and is restored, Escape cancels (counts as Skip).
-  return <dialog ref={dialog} className="import-prompt" aria-labelledby="import-prompt-title" onCancel={(event) => { event.preventDefault(); answer(false); }}>
-    <h2 id="import-prompt-title">Bring your tasks from Todoist?</h2>
-    <p className="setting-hint">Import your projects, sections, tasks and labels. You choose what comes over, and you can do this later in Settings.</p>
-    <div className="import-actions">
-      <button type="button" className="button" autoFocus onClick={() => answer(true)}>Import from Todoist</button>
-      <button type="button" className="text-action" onClick={() => answer(false)}>Skip</button>
-    </div>
-  </dialog>;
-}
 
 /** Settings › Integrations › Import from Todoist (`/settings/integrations`). */
 export function ImportSettingsScreen({ userId }: { userId: string }) {

@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import type { createSessionAuth } from "../../../packages/auth/src/config";
 
 type SessionAuth = ReturnType<typeof createSessionAuth>;
-type Membership = { number: number; since: string; founding: boolean };
+type Membership = { number: number; since: string; founding: boolean; plan: "free" | "pro" | "lifetime"; enforced: boolean };
 
 /**
  * `membership` adds the member badge's number and join date to the account (omitted when absent).

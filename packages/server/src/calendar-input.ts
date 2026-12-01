@@ -45,6 +45,8 @@ export type CalendarVisibilityInput = z.infer<typeof calendarVisibilityInput>;
  * - `event: change` with `data: {"topic": LiveTopic}` after a server-side change. A task
  *   write's `sync` frame adds `"tasks": [TaskDto]` (what it wrote) or `"deleted": [id]`: the client
  *   applies them at once, then pulls the delta as for any `sync`.
+ * - `event: nudge` with `data: NudgeDto` (nudges.ts), only on streams opened
+ *   with `?timeZone=<IANA>`; that zone becomes the user's for nudges.
  * - `: heartbeat` comments keep idle proxies from closing the connection.
  * Clients ignore topics they do not know, so the server can add topics first.
  */

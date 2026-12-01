@@ -1,0 +1,1598 @@
+{
+  "meta": {
+    "label": "step13-cpu4",
+    "date": "2026-11-24T07:28:11.584Z",
+    "git": "152dd40+wip",
+    "runs": 3,
+    "cpu": 4,
+    "tasks": 408
+  },
+  "summary": {
+    "load:cold": {
+      "p50": 891.5,
+      "p95": 898.3999999910593,
+      "n": 3,
+      "dom": 857.5,
+      "tbt": 161,
+      "fcp": 264,
+      "lcp": 264,
+      "ttfb": 1.2999999970197678,
+      "jsKB": 564,
+      "apiCount": 7,
+      "domNodes": 3719,
+      "apiChain": "/api/v1/today 24→614, /api/v1/account 224→621"
+    },
+    "load:warm": {
+      "p50": 316.70000000298023,
+      "p95": 370.70000000298023,
+      "n": 3,
+      "dom": 304.20000000298023,
+      "tbt": 106,
+      "fcp": 0,
+      "lcp": 0,
+      "ttfb": 1,
+      "jsKB": 2,
+      "apiCount": 0,
+      "domNodes": 3759
+    },
+    "tab:inbox (first)": {
+      "p50": 181.80000001192093,
+      "p95": 687.7999999970198,
+      "n": 3,
+      "dom": 145.90000000596046,
+      "inp": 16,
+      "tbt": 0
+    },
+    "tab:today (first)": {
+      "p50": 122.5,
+      "p95": 249.59999999403954,
+      "n": 3,
+      "dom": 101,
+      "inp": 32,
+      "tbt": 0
+    },
+    "tab:upcoming (first)": {
+      "p50": 266.59999999403954,
+      "p95": 466.09999999403954,
+      "n": 3,
+      "dom": 234.29999999701977,
+      "inp": 24,
+      "tbt": 63
+    },
+    "tab:inbox": {
+      "p50": 242.5,
+      "p95": 248.3999999910593,
+      "n": 3,
+      "dom": 201.80000001192093,
+      "inp": 24,
+      "tbt": 36
+    },
+    "tab:today": {
+      "p50": 106.20000000298023,
+      "p95": 108.70000000298023,
+      "n": 3,
+      "dom": 79,
+      "inp": 32,
+      "tbt": 0
+    },
+    "tab:upcoming": {
+      "p50": 226.5,
+      "p95": 266.90000000596046,
+      "n": 3,
+      "dom": 198.5,
+      "inp": 32,
+      "tbt": 49
+    },
+    "sheet:open": {
+      "p50": 154.80000001192093,
+      "p95": 168.29999999701977,
+      "n": 3,
+      "dom": 110.29999999701977,
+      "inp": 0,
+      "tbt": 62
+    },
+    "sheet:type": {
+      "p50": 82.70000000298023,
+      "p95": 93.70000000298023,
+      "n": 3,
+      "dom": 74.59999999403954,
+      "inp": 40,
+      "tbt": 0
+    },
+    "edit:title": {
+      "p50": 69.29999999701977,
+      "p95": 70.5,
+      "n": 3,
+      "dom": 60.1000000089407,
+      "inp": 0,
+      "tbt": 0
+    },
+    "complete": {
+      "p50": 133.09999999403954,
+      "p95": 148.90000000596046,
+      "n": 3,
+      "dom": 80.59999999403954,
+      "inp": 56,
+      "tbt": 0,
+      "server": 479.70000000298023
+    },
+    "composer:open": {
+      "p50": 50.70000000298023,
+      "p95": 53.70000000298023,
+      "n": 3,
+      "dom": 28.299999997019768,
+      "inp": 40,
+      "tbt": 0
+    },
+    "composer:type40": {
+      "p50": 231.5,
+      "p95": 384.90000000596046,
+      "n": 3,
+      "dom": 220.70000000298023,
+      "inp": 40,
+      "tbt": 0,
+      "perKey": 5.7875
+    },
+    "composer:add": {
+      "p50": 69.20000000298023,
+      "p95": 81.6000000089407,
+      "n": 3,
+      "dom": 38.20000000298023,
+      "inp": 32,
+      "tbt": 0
+    },
+    "scroll:today": {
+      "p50": 18.5,
+      "p95": 18.799999997019768,
+      "n": 3,
+      "janky": 1,
+      "max": 22.900000005960464
+    },
+    "quickadd:open": {
+      "p50": 49.099999994039536,
+      "p95": 49.8999999910593,
+      "n": 3,
+      "dom": 33.29999999701977,
+      "inp": 0,
+      "tbt": 0
+    },
+    "quickadd:add": {
+      "p50": 90.59999999403954,
+      "p95": 95.79999999701977,
+      "n": 3,
+      "dom": 57,
+      "inp": 48,
+      "tbt": 0,
+      "savedAt": 264.5
+    }
+  },
+  "renders": {
+    "tab:inbox (first)": {
+      "total": 6184,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "TaskRowWrapper",
+          "renders": 1562,
+          "unnecessary": 0
+        },
+        {
+          "name": "anonymous",
+          "renders": 1185,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 906,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 418,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 408,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 407,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 406,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 406,
+          "unnecessary": 0
+        },
+        {
+          "name": "CalendarDays",
+          "renders": 354,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 12,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "tab:today (first)": {
+      "total": 2583,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 509,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowWrapper",
+          "renders": 500,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 261,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 251,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "NavLinkWithRef",
+          "renders": 7,
+          "unnecessary": 0
+        },
+        {
+          "name": "RenderedRoute",
+          "renders": 2,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "tab:upcoming (first)": {
+      "total": 4541,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 1146,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowWrapper",
+          "renders": 700,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 361,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 351,
+          "unnecessary": 0
+        },
+        {
+          "name": "CalendarDays",
+          "renders": 351,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 88,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "tab:inbox": {
+      "total": 4844,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 1174,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowWrapper",
+          "renders": 812,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 417,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 407,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 407,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 406,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 406,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 406,
+          "unnecessary": 0
+        },
+        {
+          "name": "CalendarDays",
+          "renders": 354,
+          "unnecessary": 0
+        },
+        {
+          "name": "NavLinkWithRef",
+          "renders": 7,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "tab:today": {
+      "total": 2583,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 509,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowWrapper",
+          "renders": 500,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 261,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 251,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 250,
+          "unnecessary": 0
+        },
+        {
+          "name": "NavLinkWithRef",
+          "renders": 7,
+          "unnecessary": 0
+        },
+        {
+          "name": "RenderedRoute",
+          "renders": 2,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "tab:upcoming": {
+      "total": 4541,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 1146,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowWrapper",
+          "renders": 700,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 361,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 351,
+          "unnecessary": 0
+        },
+        {
+          "name": "CalendarDays",
+          "renders": 351,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingAttachments",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "PendingSubtaskRows",
+          "renders": 350,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 88,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "sheet:open": {
+      "total": 215,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 29,
+          "unnecessary": 0
+        },
+        {
+          "name": "Property",
+          "renders": 16,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 12,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 10,
+          "unnecessary": 0
+        },
+        {
+          "name": "FloatingTree",
+          "renders": 8,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 8,
+          "unnecessary": 0
+        },
+        {
+          "name": "MenuRoot",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "AutoGrow",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "MenuPortal",
+          "renders": 5,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "sheet:type": {
+      "total": 236,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 36,
+          "unnecessary": 0
+        },
+        {
+          "name": "Property",
+          "renders": 24,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 18,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 12,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 12,
+          "unnecessary": 0
+        },
+        {
+          "name": "AutoGrow",
+          "renders": 9,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 9,
+          "unnecessary": 0
+        },
+        {
+          "name": "FloatingTree",
+          "renders": 7,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "PopoverTrigger",
+          "renders": 6,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "edit:title": {
+      "total": 195,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 30,
+          "unnecessary": 0
+        },
+        {
+          "name": "Property",
+          "renders": 16,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 12,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 12,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 9,
+          "unnecessary": 0
+        },
+        {
+          "name": "AutoGrow",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "FloatingTree",
+          "renders": 5,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 4,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "complete": {
+      "total": 93,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 16,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 8,
+          "unnecessary": 0
+        },
+        {
+          "name": "NavLinkWithRef",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "Bar",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "LiquidCoach",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Paperclip",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Textarea",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "ArrowUp",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Sparkles",
+          "renders": 2,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "composer:open": {
+      "total": 819,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "TaskRowWrapper",
+          "renders": 498,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskRowBody",
+          "renders": 249,
+          "unnecessary": 0
+        },
+        {
+          "name": "anonymous",
+          "renders": 15,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 5,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "MenuRoot",
+          "renders": 3,
+          "unnecessary": 0
+        },
+        {
+          "name": "FloatingTree",
+          "renders": 3,
+          "unnecessary": 0
+        },
+        {
+          "name": "TaskContextMenu",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "ContextMenu",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "ContextMenuRoot",
+          "renders": 2,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "composer:type40": {
+      "total": 1178,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 404,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 200,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 80,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 41,
+          "unnecessary": 0
+        },
+        {
+          "name": "Paperclip",
+          "renders": 41,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 40,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 40,
+          "unnecessary": 0
+        },
+        {
+          "name": "Calendar1",
+          "renders": 40,
+          "unnecessary": 0
+        },
+        {
+          "name": "Goal",
+          "renders": 40,
+          "unnecessary": 0
+        },
+        {
+          "name": "Flag",
+          "renders": 40,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "composer:add": {
+      "total": 158,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 43,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 15,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 8,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 5,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 5,
+          "unnecessary": 0
+        },
+        {
+          "name": "Paperclip",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "NavLinkWithRef",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 3,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "quickadd:open": {
+      "total": 53,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 16,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 10,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Calendar",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Goal",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Flag",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "AlarmClock",
+          "renders": 2,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 2,
+          "unnecessary": 0
+        }
+      ]
+    },
+    "quickadd:add": {
+      "total": 115,
+      "unnecessary": 0,
+      "top": [
+        {
+          "name": "anonymous",
+          "renders": 31,
+          "unnecessary": 0
+        },
+        {
+          "name": "Popover",
+          "renders": 15,
+          "unnecessary": 0
+        },
+        {
+          "name": "Dropdown",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "Button",
+          "renders": 6,
+          "unnecessary": 0
+        },
+        {
+          "name": "X",
+          "renders": 5,
+          "unnecessary": 0
+        },
+        {
+          "name": "Inbox",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "LinkWithRef",
+          "renders": 4,
+          "unnecessary": 0
+        },
+        {
+          "name": "Composer",
+          "renders": 3,
+          "unnecessary": 0
+        },
+        {
+          "name": "Plus",
+          "renders": 3,
+          "unnecessary": 0
+        },
+        {
+          "name": "Calendar",
+          "renders": 3,
+          "unnecessary": 0
+        }
+      ]
+    }
+  },
+  "api": {},
+  "bundle": {
+    "initialJS": {
+      "kb": 1814.427734375,
+      "gzipKB": 567.6083984375
+    },
+    "initialCSS": {
+      "kb": 367.923828125,
+      "gzipKB": 53.1787109375
+    },
+    "totalJS": {
+      "kb": 2514.890625,
+      "gzipKB": 759.931640625
+    },
+    "chunks": 8,
+    "largest": [
+      "bulk-views-BRVw8HOG.js 1044KB (318 gz)",
+      "index-CKfcbLdV.js 768KB (249 gz)",
+      "settings-dialog-BgG1SWcB.js 608KB (161 gz)",
+      "index-CcIYMc-f.css 368KB (53 gz)",
+      "dist-BY9j4ReK.js 49KB (16 gz)",
+      "dist-BoHMOFax.js 22KB (8 gz)"
+    ]
+  },
+  "samples": {
+    "load:cold": [
+      {
+        "ms": 826.3999999910593,
+        "dom": 779.3999999910593,
+        "ttfb": 1.8999999910593033,
+        "dcl": 210.09999999403954,
+        "fcp": 296,
+        "lcp": 296,
+        "jsKB": 564,
+        "cssKB": 54,
+        "apiCount": 2,
+        "domNodes": 3730,
+        "tbt": 202,
+        "apiChain": "/api/v1/today 24→614, /api/v1/account 224→621"
+      },
+      {
+        "ms": 898.3999999910593,
+        "dom": 863.3999999910593,
+        "ttfb": 1.2000000029802322,
+        "dcl": 204.5,
+        "fcp": 260,
+        "lcp": 260,
+        "jsKB": 564,
+        "cssKB": 54,
+        "apiCount": 7,
+        "domNodes": 3719,
+        "tbt": 161,
+        "apiChain": "/api/v1/today 22→806, /api/v1/account 219→417, /api/v1/settings/keyboard 490→686, /api/v1/rituals 492→690, /api/v1/goals 492→693, /api/v1/metadata 493→696, /api/v1/projects 494→694"
+      },
+      {
+        "ms": 891.5,
+        "dom": 857.5,
+        "ttfb": 1.2999999970197678,
+        "dcl": 213.20000000298023,
+        "fcp": 264,
+        "lcp": 264,
+        "jsKB": 564,
+        "cssKB": 54,
+        "apiCount": 7,
+        "domNodes": 3719,
+        "tbt": 149,
+        "apiChain": "/api/v1/today 17→800, /api/v1/account 227→427, /api/v1/settings/keyboard 499→700, /api/v1/rituals 501→698, /api/v1/goals 502→700, /api/v1/metadata 503→707, /api/v1/projects 503→700"
+      }
+    ],
+    "load:warm": [
+      {
+        "ms": 314.5,
+        "dom": 301.3999999910593,
+        "ttfb": 1,
+        "dcl": 48.3999999910593,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 104,
+        "apiChain": ""
+      },
+      {
+        "ms": 316.70000000298023,
+        "dom": 304.20000000298023,
+        "ttfb": 1,
+        "dcl": 48.599999994039536,
+        "fcp": 296,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 106,
+        "apiChain": ""
+      },
+      {
+        "ms": 370.70000000298023,
+        "dom": 357.70000000298023,
+        "ttfb": 1,
+        "dcl": 53.79999999701977,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 148,
+        "apiChain": ""
+      }
+    ],
+    "tab:inbox (first)": [
+      {
+        "dom": 114.09999999403954,
+        "ms": 165,
+        "at": 1795505233129.4001,
+        "inputAt": 1795505232964.4001,
+        "inp": 16,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 635.9000000059605,
+        "ms": 687.7999999970198,
+        "at": 1795505247460.0999,
+        "inputAt": 1795505246772.3,
+        "inp": 16,
+        "tbt": 36,
+        "longtasks": 1
+      },
+      {
+        "dom": 145.90000000596046,
+        "ms": 181.80000001192093,
+        "at": 1795505260627,
+        "inputAt": 1795505260445.2,
+        "inp": 16,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "tab:today (first)": [
+      {
+        "dom": 101,
+        "ms": 122.5,
+        "at": 1795505233352.4001,
+        "inputAt": 1795505233229.8,
+        "inp": 16,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 80.5,
+        "ms": 106.09999999403954,
+        "at": 1795505247631,
+        "inputAt": 1795505247524.9,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 223.09999999403954,
+        "ms": 249.59999999403954,
+        "at": 1795505261122.9,
+        "inputAt": 1795505260873.3,
+        "inp": 72,
+        "tbt": 31,
+        "longtasks": 2
+      }
+    ],
+    "tab:upcoming (first)": [
+      {
+        "dom": 433.59999999403954,
+        "ms": 466.09999999403954,
+        "at": 1795505233860.5,
+        "inputAt": 1795505233394.4001,
+        "inp": 16,
+        "tbt": 75,
+        "longtasks": 2
+      },
+      {
+        "dom": 230.70000000298023,
+        "ms": 263.40000000596046,
+        "at": 1795505247954,
+        "inputAt": 1795505247690.5999,
+        "inp": 32,
+        "tbt": 63,
+        "longtasks": 1
+      },
+      {
+        "dom": 234.29999999701977,
+        "ms": 266.59999999403954,
+        "at": 1795505261450.2,
+        "inputAt": 1795505261183.5999,
+        "inp": 24,
+        "tbt": 61,
+        "longtasks": 1
+      }
+    ],
+    "tab:inbox": [
+      {
+        "dom": 201.80000001192093,
+        "ms": 242.5,
+        "at": 1795505234192.1,
+        "inputAt": 1795505233949.6,
+        "inp": 24,
+        "tbt": 36,
+        "longtasks": 1
+      },
+      {
+        "dom": 130.3999999910593,
+        "ms": 169.59999999403954,
+        "at": 1795505248177.5,
+        "inputAt": 1795505248007.9,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 208.19999998807907,
+        "ms": 248.3999999910593,
+        "at": 1795505261765.9,
+        "inputAt": 1795505261517.5,
+        "inp": 24,
+        "tbt": 42,
+        "longtasks": 1
+      }
+    ],
+    "tab:today": [
+      {
+        "dom": 78.5,
+        "ms": 104.70000000298023,
+        "at": 1795505234369.2,
+        "inputAt": 1795505234264.5,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 79,
+        "ms": 108.70000000298023,
+        "at": 1795505248349.3,
+        "inputAt": 1795505248240.5999,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 79.90000000596046,
+        "ms": 106.20000000298023,
+        "at": 1795505261941.0999,
+        "inputAt": 1795505261834.9,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "tab:upcoming": [
+      {
+        "dom": 151.5,
+        "ms": 178.20000000298023,
+        "at": 1795505234592.7,
+        "inputAt": 1795505234414.5,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 198.5,
+        "ms": 226.5,
+        "at": 1795505248651.7,
+        "inputAt": 1795505248425.2,
+        "inp": 32,
+        "tbt": 49,
+        "longtasks": 1
+      },
+      {
+        "dom": 237.80000001192093,
+        "ms": 266.90000000596046,
+        "at": 1795505262265.0999,
+        "inputAt": 1795505261998.2,
+        "inp": 32,
+        "tbt": 55,
+        "longtasks": 1
+      }
+    ],
+    "sheet:open": [
+      {
+        "dom": 110.1000000089407,
+        "ms": 154.80000001192093,
+        "at": 1795505236313.9,
+        "inputAt": 1795505236159.0999,
+        "inp": 0,
+        "tbt": 62,
+        "longtasks": 1
+      },
+      {
+        "dom": 122.29999999701977,
+        "ms": 168.29999999701977,
+        "at": 1795505250457.7,
+        "inputAt": 1795505250289.4001,
+        "inp": 0,
+        "tbt": 75,
+        "longtasks": 1
+      },
+      {
+        "dom": 110.29999999701977,
+        "ms": 152.29999999701977,
+        "at": 1795505263968.4,
+        "inputAt": 1795505263816.0999,
+        "inp": 0,
+        "tbt": 62,
+        "longtasks": 1
+      }
+    ],
+    "sheet:type": [
+      {
+        "dom": 68.8999999910593,
+        "ms": 82.70000000298023,
+        "at": 1795505236509.4,
+        "inputAt": 1795505236426.7,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 77.90000000596046,
+        "ms": 93.70000000298023,
+        "at": 1795505250668.6,
+        "inputAt": 1795505250574.9001,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 74.59999999403954,
+        "ms": 81.09999999403954,
+        "at": 1795505264150.3,
+        "inputAt": 1795505264069.2,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "edit:title": [
+      {
+        "dom": 61.5,
+        "ms": 70.5,
+        "at": 1795505236583,
+        "inputAt": 1795505236512.5,
+        "inp": 48,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 60.1000000089407,
+        "ms": 69.29999999701977,
+        "at": 1795505250740.2,
+        "inputAt": 1795505250670.9001,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 59.5,
+        "ms": 68.1000000089407,
+        "at": 1795505264226.5999,
+        "inputAt": 1795505264158.5,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "complete": [
+      {
+        "dom": 97.20000000298023,
+        "ms": 148.90000000596046,
+        "at": 1795505237366.4,
+        "inputAt": 1795505237217.5,
+        "inp": 64,
+        "tbt": 0,
+        "longtasks": 0,
+        "server": 711
+      },
+      {
+        "dom": 79.09999999403954,
+        "ms": 133.09999999403954,
+        "at": 1795505251416.2,
+        "inputAt": 1795505251283.1,
+        "inp": 56,
+        "tbt": 0,
+        "longtasks": 0,
+        "server": 479.70000000298023
+      },
+      {
+        "dom": 80.59999999403954,
+        "ms": 123.5,
+        "at": 1795505264965.4,
+        "inputAt": 1795505264841.9,
+        "inp": 48,
+        "tbt": 0,
+        "longtasks": 0,
+        "server": 419.5
+      }
+    ],
+    "composer:open": [
+      {
+        "dom": 33.70000000298023,
+        "ms": 53.70000000298023,
+        "at": 1795505238114.4,
+        "inputAt": 1795505238060.7,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 28,
+        "ms": 47.29999999701977,
+        "at": 1795505251932.6,
+        "inputAt": 1795505251885.3,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 28.299999997019768,
+        "ms": 50.70000000298023,
+        "at": 1795505265414.5999,
+        "inputAt": 1795505265363.9,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "composer:type40": [
+      {
+        "dom": 372.20000000298023,
+        "ms": 384.90000000596046,
+        "at": 1795505238509,
+        "inputAt": 1795505238124.0999,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0,
+        "perKey": 9.622500000149012
+      },
+      {
+        "dom": 204.69999998807907,
+        "ms": 215.69999998807907,
+        "at": 1795505252151.2,
+        "inputAt": 1795505251935.5,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0,
+        "perKey": 5.392499999701977
+      },
+      {
+        "dom": 220.70000000298023,
+        "ms": 231.5,
+        "at": 1795505265647.8,
+        "inputAt": 1795505265416.3,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0,
+        "perKey": 5.7875
+      }
+    ],
+    "composer:add": [
+      {
+        "dom": 45.1000000089407,
+        "ms": 81.6000000089407,
+        "at": 1795505238593.4,
+        "inputAt": 1795505238511.7998,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 36.8999999910593,
+        "ms": 67.79999999701977,
+        "at": 1795505252222.6,
+        "inputAt": 1795505252154.8,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 38.20000000298023,
+        "ms": 69.20000000298023,
+        "at": 1795505265721,
+        "inputAt": 1795505265651.8,
+        "inp": 32,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "scroll:today": [
+      {
+        "ms": 17.5,
+        "p50": 16.600000008940697,
+        "p95": 17.5,
+        "max": 24,
+        "janky": 2,
+        "frames": 120,
+        "scroller": "HTML"
+      },
+      {
+        "ms": 18.5,
+        "p50": 16.600000008940697,
+        "p95": 18.5,
+        "max": 22.900000005960464,
+        "janky": 1,
+        "frames": 120,
+        "scroller": "HTML"
+      },
+      {
+        "ms": 18.799999997019768,
+        "p50": 16.599999994039536,
+        "p95": 18.799999997019768,
+        "max": 22.5,
+        "janky": 1,
+        "frames": 120,
+        "scroller": "HTML"
+      }
+    ],
+    "quickadd:open": [
+      {
+        "dom": 35,
+        "ms": 49.8999999910593,
+        "at": 1795505241007.7998,
+        "inputAt": 1795505240957.9,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 33.29999999701977,
+        "ms": 49.099999994039536,
+        "at": 1795505254651.7,
+        "inputAt": 1795505254602.6,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      },
+      {
+        "dom": 33,
+        "ms": 49.099999994039536,
+        "at": 1795505268130.5,
+        "inputAt": 1795505268081.4,
+        "inp": 0,
+        "tbt": 0,
+        "longtasks": 0
+      }
+    ],
+    "quickadd:add": [
+      {
+        "dom": 60.5,
+        "ms": 95.79999999701977,
+        "at": 1795505241286.7998,
+        "inputAt": 1795505241191,
+        "inp": 48,
+        "tbt": 0,
+        "longtasks": 0,
+        "savedAt": 271.699951171875
+      },
+      {
+        "dom": 56.900000005960464,
+        "ms": 90.59999999403954,
+        "at": 1795505254915.7,
+        "inputAt": 1795505254825.1,
+        "inp": 40,
+        "tbt": 0,
+        "longtasks": 0,
+        "savedAt": 264.5
+      },
+      {
+        "dom": 57,
+        "ms": 88.6000000089407,
+        "at": 1795505268386.9,
+        "inputAt": 1795505268298.3,
+        "inp": 48,
+        "tbt": 0,
+        "longtasks": 0,
+        "savedAt": 257.89990234375
+      }
+    ]
+  }
+}

@@ -18,11 +18,14 @@ export function trackSoftwareKeyboard(view: View | null = window.visualViewport,
   const update = () => {
     const inset = keyboardInset(window.innerHeight, view);
     root.style.setProperty("--keyboard-inset", `${inset}px`);
+    // The phone's tab bar slides away and the Coach bar docks on the keyboard (styles.css).
+    root.toggleAttribute("data-keyboard", inset > 0);
     const opened = inset > 0 && !open;
     open = inset > 0;
-    // Once the page has room, bring the focused field above the keyboard.
+    // Once the page has room, bring the focused field above the keyboard. Quick add's sheet rides
+    // up on its own (styles.css): scrolling would pan the page under it.
     const field = document.activeElement;
-    if (opened && field instanceof HTMLElement && field.matches("input, textarea, select")) {
+    if (opened && field instanceof HTMLElement && field.matches("input, textarea, select") && !field.closest(".quick-add")) {
       requestAnimationFrame(() => field.scrollIntoView({ block: "nearest" }));
     }
   };

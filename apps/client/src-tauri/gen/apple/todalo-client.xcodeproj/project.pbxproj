@@ -8,18 +8,51 @@
 
 /* Begin PBXBuildFile section */
 		21DE2989511629620E0849AD /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4152C8D59EE074753421F18E /* LaunchScreen.storyboard */; };
+		2E435F0C34781A95ADB64FE3 /* WidgetReload.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAA963EA1627C6FC52863510 /* WidgetReload.swift */; };
+		32CAEB4CB3B7920AA7CB9F53 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 917B796535B7C5DCF230235C /* AVFoundation.framework */; };
 		39A345097D65C5F40A7DEA6D /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0C3159CAC54C12B85D3B8453 /* MetalKit.framework */; };
 		5088EB026673D55345F699F7 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 45150C7356B4A3DD4AD4B4E2 /* UIKit.framework */; };
 		5E43A9D64091262F9D09FBE6 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 125C335E5E58DC80472C37B5 /* Security.framework */; };
+		79F859259CA62C55740A2585 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 604C16CEFB84C84826559CA8 /* AppIntents.framework */; };
 		7CB1819FDA98D09BB9BC84D3 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56F422947DE59E6DA82811C0 /* QuartzCore.framework */; };
+		9866705B0D7416836061B80A /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6B35135F7E4923028667143 /* SwiftUI.framework */; };
 		A2CC51D82476AE5A9315CEA7 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A910FD6F851D82540DB66CB2 /* Metal.framework */; };
+		AA18275194F4996BE7490DE4 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80A826A6AEA77EACB1E828CF /* WidgetKit.framework */; };
+		BF287F30103625A32F3F6C6E /* TodaloWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B55315EC7959D276C675F47 /* TodaloWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CE7BF4EB150F4D6DFC6E51E8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1396735185B2D2CA4C4795F3 /* Assets.xcassets */; };
 		D2D9E06AD0A6A08F769C87AA /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1C2BF6B228CF8EE83A4C9A91 /* main.mm */; };
 		D47140CCEED89B2CD5ADB785 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B0BB6BD07FE581136208E14D /* CoreGraphics.framework */; };
+		D53EF1FA7DD9274153E1C9CB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80A826A6AEA77EACB1E828CF /* WidgetKit.framework */; };
+		D8EFE044D4D3CF09C967F50C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5166AB6D5547F5B9AAC969 /* Model.swift */; };
 		DBF90B93AF044C175F34E80D /* assets in Resources */ = {isa = PBXBuildFile; fileRef = B5933114F125EA7AA526E0A5 /* assets */; };
 		F3E49016690025C4CC89E56B /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CF72DEA945DDCED38020F151 /* WebKit.framework */; };
+		F662ED7098A0539A8B00914B /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA04D90DA831F250A221417E /* Widgets.swift */; };
 		FA5F62B2E83E054331C173D1 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 6CC954299090A77D23018ED5 /* libapp.a */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		264418E7D078884D13BC9A6A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C160D20E012F76542347CA2A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5898947F25E1A08B9828450A;
+			remoteInfo = TodaloWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		28B41A42B4F2F77357F30F7F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BF287F30103625A32F3F6C6E /* TodaloWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		02A9CD3FA43BFA9738D2F1A8 /* endpoint.rs */ = {isa = PBXFileReference; path = endpoint.rs; sourceTree = "<group>"; };
@@ -27,30 +60,80 @@
 		0F1144717143600823BA0812 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		125C335E5E58DC80472C37B5 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		1396735185B2D2CA4C4795F3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		154402BF88843E865D63536E /* help.rs */ = {isa = PBXFileReference; path = help.rs; sourceTree = "<group>"; };
+		18D07D89290F6116F8A9B022 /* TodaloWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TodaloWidgets.entitlements; sourceTree = "<group>"; };
 		1C2BF6B228CF8EE83A4C9A91 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		1C42F47FA7DEA6AFCB31394B /* widgets.rs */ = {isa = PBXFileReference; path = widgets.rs; sourceTree = "<group>"; };
+		1EDAB319F7226E63E5F05B15 /* comments.rs */ = {isa = PBXFileReference; path = comments.rs; sourceTree = "<group>"; };
+		2A0653282A60928D882EC93D /* settings.rs */ = {isa = PBXFileReference; path = settings.rs; sourceTree = "<group>"; };
 		2AFCF9FA0CD3B91512D73813 /* todalo-client_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "todalo-client_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2B55315EC7959D276C675F47 /* TodaloWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TodaloWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		391506AD3ABE6BE851EE9E79 /* coach_patterns.rs */ = {isa = PBXFileReference; path = coach_patterns.rs; sourceTree = "<group>"; };
+		396AFE48A5F0C24BBB0D77E1 /* organization.rs */ = {isa = PBXFileReference; path = organization.rs; sourceTree = "<group>"; };
 		4152C8D59EE074753421F18E /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		45150C7356B4A3DD4AD4B4E2 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		454DA91B3199134595D1FAFF /* todalo-client_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "todalo-client_iOS.entitlements"; sourceTree = "<group>"; };
+		4B6BCF4DCB88F9C7E340ABAD /* goals.rs */ = {isa = PBXFileReference; path = goals.rs; sourceTree = "<group>"; };
 		56DBA337FB3CCA49569833D8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		56F422947DE59E6DA82811C0 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		580577014504F5540B8691FB /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		5B76D680B4C75381140F4FC7 /* reads.rs */ = {isa = PBXFileReference; path = reads.rs; sourceTree = "<group>"; };
+		604C16CEFB84C84826559CA8 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		69D26550B45657C4DBC8F616 /* microphone.rs */ = {isa = PBXFileReference; path = microphone.rs; sourceTree = "<group>"; };
 		6CC954299090A77D23018ED5 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		80A826A6AEA77EACB1E828CF /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		8AF3CD1A34B75CCA13D4867F /* coach_chat.rs */ = {isa = PBXFileReference; path = coach_chat.rs; sourceTree = "<group>"; };
+		8D8C6CF09CA66F0204A74F4A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8DB46C2777BA66223BEAE25C /* search.rs */ = {isa = PBXFileReference; path = search.rs; sourceTree = "<group>"; };
+		8E1754142DAC0EF2752AD752 /* imports.rs */ = {isa = PBXFileReference; path = imports.rs; sourceTree = "<group>"; };
+		917B796535B7C5DCF230235C /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		917C6E27D9D59177BE5B849C /* push.rs */ = {isa = PBXFileReference; path = push.rs; sourceTree = "<group>"; };
+		A38D23DAC41746EE996183F4 /* ramble.rs */ = {isa = PBXFileReference; path = ramble.rs; sourceTree = "<group>"; };
+		A6931A30521CC35852A03E04 /* energy.rs */ = {isa = PBXFileReference; path = energy.rs; sourceTree = "<group>"; };
+		A6B35135F7E4923028667143 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		A910FD6F851D82540DB66CB2 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		AA4CDBE4970309F51D5E16A7 /* projects.rs */ = {isa = PBXFileReference; path = projects.rs; sourceTree = "<group>"; };
+		ADD408115FEC32C89ECF440F /* metadata.rs */ = {isa = PBXFileReference; path = metadata.rs; sourceTree = "<group>"; };
 		B0BB6BD07FE581136208E14D /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		B5933114F125EA7AA526E0A5 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		B5B205004405B6F954A9DCCB /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		BF801E01969F21FDA2FC701F /* links.rs */ = {isa = PBXFileReference; path = links.rs; sourceTree = "<group>"; };
+		BFCD8C1211B847A5196DD3CA /* rituals.rs */ = {isa = PBXFileReference; path = rituals.rs; sourceTree = "<group>"; };
+		C1F846B3DE127EB8FEBD3992 /* coach_planning.rs */ = {isa = PBXFileReference; path = coach_planning.rs; sourceTree = "<group>"; };
+		CAA963EA1627C6FC52863510 /* WidgetReload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetReload.swift; sourceTree = "<group>"; };
+		CB5166AB6D5547F5B9AAC969 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
 		CF72DEA945DDCED38020F151 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		D370967D3454FFCDBE17D2A9 /* auth.rs */ = {isa = PBXFileReference; path = auth.rs; sourceTree = "<group>"; };
+		DBE23AB29A287DE65D6261D9 /* feedback.rs */ = {isa = PBXFileReference; path = feedback.rs; sourceTree = "<group>"; };
+		E05AE4E17BCF40E280FC03B5 /* oauth.rs */ = {isa = PBXFileReference; path = oauth.rs; sourceTree = "<group>"; };
+		E792EDBA823C5A80FE592CB6 /* writes.rs */ = {isa = PBXFileReference; path = writes.rs; sourceTree = "<group>"; };
+		EFE14A6E6721B7C5B268F719 /* calendar.rs */ = {isa = PBXFileReference; path = calendar.rs; sourceTree = "<group>"; };
 		F36D2596971DD57B4E10C5BB /* credentials.rs */ = {isa = PBXFileReference; path = credentials.rs; sourceTree = "<group>"; };
+		FA04D90DA831F250A221417E /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
+		FA300A85A58DAE64FF69F49B /* seasons.rs */ = {isa = PBXFileReference; path = seasons.rs; sourceTree = "<group>"; };
+		FB559D43A7E6FE366DF92952 /* bulk.rs */ = {isa = PBXFileReference; path = bulk.rs; sourceTree = "<group>"; };
+		FE413B7B7C426CBF4CD2F4DE /* attachments.rs */ = {isa = PBXFileReference; path = attachments.rs; sourceTree = "<group>"; };
+		FEF2402C3527F57FA8DE6A72 /* coach.rs */ = {isa = PBXFileReference; path = coach.rs; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		036A7EC0645EBB2674D561D3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA18275194F4996BE7490DE4 /* WidgetKit.framework in Frameworks */,
+				9866705B0D7416836061B80A /* SwiftUI.framework in Frameworks */,
+				79F859259CA62C55740A2585 /* AppIntents.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		349CF25544A84982E77F5F42 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				FA5F62B2E83E054331C173D1 /* libapp.a in Frameworks */,
+				D53EF1FA7DD9274153E1C9CB /* WidgetKit.framework in Frameworks */,
+				32CAEB4CB3B7920AA7CB9F53 /* AVFoundation.framework in Frameworks */,
 				D47140CCEED89B2CD5ADB785 /* CoreGraphics.framework in Frameworks */,
 				A2CC51D82476AE5A9315CEA7 /* Metal.framework in Frameworks */,
 				39A345097D65C5F40A7DEA6D /* MetalKit.framework in Frameworks */,
@@ -74,6 +157,7 @@
 				5C40F0292FDCDEC58C7CF698 /* Sources */,
 				3FE0BCCA99F5470CF5271F34 /* src */,
 				1B360C30BDCFC8BE74D25682 /* todalo-client_iOS */,
+				F29FBBD6933E77655FF95C77 /* TodaloWidgets */,
 				3B0E81C0B358F5D8EAD6DD80 /* Frameworks */,
 				CC0B75829A0555249CD1D2FF /* Products */,
 			);
@@ -91,14 +175,18 @@
 		3B0E81C0B358F5D8EAD6DD80 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				604C16CEFB84C84826559CA8 /* AppIntents.framework */,
+				917B796535B7C5DCF230235C /* AVFoundation.framework */,
 				B0BB6BD07FE581136208E14D /* CoreGraphics.framework */,
 				6CC954299090A77D23018ED5 /* libapp.a */,
 				A910FD6F851D82540DB66CB2 /* Metal.framework */,
 				0C3159CAC54C12B85D3B8453 /* MetalKit.framework */,
 				56F422947DE59E6DA82811C0 /* QuartzCore.framework */,
 				125C335E5E58DC80472C37B5 /* Security.framework */,
+				A6B35135F7E4923028667143 /* SwiftUI.framework */,
 				45150C7356B4A3DD4AD4B4E2 /* UIKit.framework */,
 				CF72DEA945DDCED38020F151 /* WebKit.framework */,
+				80A826A6AEA77EACB1E828CF /* WidgetKit.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -106,11 +194,39 @@
 		3FE0BCCA99F5470CF5271F34 /* src */ = {
 			isa = PBXGroup;
 			children = (
+				FE413B7B7C426CBF4CD2F4DE /* attachments.rs */,
 				D370967D3454FFCDBE17D2A9 /* auth.rs */,
+				FB559D43A7E6FE366DF92952 /* bulk.rs */,
+				EFE14A6E6721B7C5B268F719 /* calendar.rs */,
+				8AF3CD1A34B75CCA13D4867F /* coach_chat.rs */,
+				391506AD3ABE6BE851EE9E79 /* coach_patterns.rs */,
+				C1F846B3DE127EB8FEBD3992 /* coach_planning.rs */,
+				FEF2402C3527F57FA8DE6A72 /* coach.rs */,
+				1EDAB319F7226E63E5F05B15 /* comments.rs */,
 				F36D2596971DD57B4E10C5BB /* credentials.rs */,
 				02A9CD3FA43BFA9738D2F1A8 /* endpoint.rs */,
+				A6931A30521CC35852A03E04 /* energy.rs */,
+				DBE23AB29A287DE65D6261D9 /* feedback.rs */,
+				4B6BCF4DCB88F9C7E340ABAD /* goals.rs */,
+				154402BF88843E865D63536E /* help.rs */,
+				8E1754142DAC0EF2752AD752 /* imports.rs */,
 				0F1144717143600823BA0812 /* lib.rs */,
+				BF801E01969F21FDA2FC701F /* links.rs */,
 				B5B205004405B6F954A9DCCB /* main.rs */,
+				ADD408115FEC32C89ECF440F /* metadata.rs */,
+				69D26550B45657C4DBC8F616 /* microphone.rs */,
+				E05AE4E17BCF40E280FC03B5 /* oauth.rs */,
+				396AFE48A5F0C24BBB0D77E1 /* organization.rs */,
+				AA4CDBE4970309F51D5E16A7 /* projects.rs */,
+				917C6E27D9D59177BE5B849C /* push.rs */,
+				A38D23DAC41746EE996183F4 /* ramble.rs */,
+				5B76D680B4C75381140F4FC7 /* reads.rs */,
+				BFCD8C1211B847A5196DD3CA /* rituals.rs */,
+				8DB46C2777BA66223BEAE25C /* search.rs */,
+				FA300A85A58DAE64FF69F49B /* seasons.rs */,
+				2A0653282A60928D882EC93D /* settings.rs */,
+				1C42F47FA7DEA6AFCB31394B /* widgets.rs */,
+				E792EDBA823C5A80FE592CB6 /* writes.rs */,
 			);
 			name = src;
 			path = ../../src;
@@ -136,6 +252,7 @@
 			isa = PBXGroup;
 			children = (
 				1C2BF6B228CF8EE83A4C9A91 /* main.mm */,
+				CAA963EA1627C6FC52863510 /* WidgetReload.swift */,
 				6B719379590CD8F1C25BDCD5 /* bindings */,
 			);
 			path = "todalo-client";
@@ -145,8 +262,20 @@
 			isa = PBXGroup;
 			children = (
 				2AFCF9FA0CD3B91512D73813 /* todalo-client_iOS.app */,
+				2B55315EC7959D276C675F47 /* TodaloWidgets.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		F29FBBD6933E77655FF95C77 /* TodaloWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				8D8C6CF09CA66F0204A74F4A /* Info.plist */,
+				CB5166AB6D5547F5B9AAC969 /* Model.swift */,
+				18D07D89290F6116F8A9B022 /* TodaloWidgets.entitlements */,
+				FA04D90DA831F250A221417E /* Widgets.swift */,
+			);
+			path = TodaloWidgets;
 			sourceTree = "<group>";
 		};
 		FBE53351638ECA94C572C3DF /* Externals */ = {
@@ -156,9 +285,42 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
+		"TEMP_33262C42-BBEC-49F6-B3F5-5EB46EBD5D37" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_6271E065-09F5-4119-84D3-6FB2ED37E346" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		5898947F25E1A08B9828450A /* TodaloWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 35B347AD11D3A3D9BD836FBB /* Build configuration list for PBXNativeTarget "TodaloWidgets" */;
+			buildPhases = (
+				A7C8D1DFAD9518483182A8E3 /* Match App Version */,
+				9E98ABA0EF6EC804F70B927B /* Sources */,
+				036A7EC0645EBB2674D561D3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TodaloWidgets;
+			packageProductDependencies = (
+			);
+			productName = TodaloWidgets;
+			productReference = 2B55315EC7959D276C675F47 /* TodaloWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		731A364FC0E28988CC23064F /* todalo-client_iOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A8CB4058F5F1B17E1A38EE95 /* Build configuration list for PBXNativeTarget "todalo-client_iOS" */;
@@ -167,10 +329,12 @@
 				AAB3098B02DC7CD70C43806D /* Sources */,
 				A22BD0C589E6EBFA53DCFA99 /* Resources */,
 				349CF25544A84982E77F5F42 /* Frameworks */,
+				28B41A42B4F2F77357F30F7F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5DFA83D9A3833E5476B3C823 /* PBXTargetDependency */,
 			);
 			name = "todalo-client_iOS";
 			packageProductDependencies = (
@@ -205,6 +369,7 @@
 			projectRoot = "";
 			targets = (
 				731A364FC0E28988CC23064F /* todalo-client_iOS */,
+				5898947F25E1A08B9828450A /* TodaloWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -223,6 +388,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		A7C8D1DFAD9518483182A8E3 /* Match App Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Match App Version";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "app=\"$SRCROOT/todalo-client_iOS/Info.plist\"; ext=\"$SRCROOT/TodaloWidgets/Info.plist\"\nfor key in CFBundleShortVersionString CFBundleVersion; do\n  /usr/libexec/PlistBuddy -c \"Set :$key $(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$app\")\" \"$ext\"\ndone\n";
+		};
 		EECFC4490A92DAD0D8B8BDF7 /* Build Rust Code */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -247,15 +431,33 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		9E98ABA0EF6EC804F70B927B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D8EFE044D4D3CF09C967F50C /* Model.swift in Sources */,
+				F662ED7098A0539A8B00914B /* Widgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AAB3098B02DC7CD70C43806D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2E435F0C34781A95ADB64FE3 /* WidgetReload.swift in Sources */,
 				D2D9E06AD0A6A08F769C87AA /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5DFA83D9A3833E5476B3C823 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5898947F25E1A08B9828450A /* TodaloWidgets */;
+			targetProxy = 264418E7D078884D13BC9A6A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		05AB2EE2DC00E1820F615E1F /* release */ = {
@@ -284,6 +486,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client;
 				PRODUCT_NAME = "todalo";
 				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
 				DEVELOPMENT_TEAM = "BS65XAQ9NH";
@@ -435,15 +638,71 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client;
 				PRODUCT_NAME = "todalo";
 				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
 				DEVELOPMENT_TEAM = "BS65XAQ9NH";
 			};
 			name = debug;
 		};
+		E513C75C3B720DA10B4A5BCF /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = TodaloWidgets/TodaloWidgets.entitlements;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				INFOPLIST_FILE = TodaloWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client.widgets;
+				PRODUCT_NAME = TodaloWidgets;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
+		EAE4516B40465B634BEE9E15 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = TodaloWidgets/TodaloWidgets.entitlements;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				INFOPLIST_FILE = TodaloWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.todalo.client.widgets;
+				PRODUCT_NAME = TodaloWidgets;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		35B347AD11D3A3D9BD836FBB /* Build configuration list for PBXNativeTarget "TodaloWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E513C75C3B720DA10B4A5BCF /* debug */,
+				EAE4516B40465B634BEE9E15 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
 		A8CB4058F5F1B17E1A38EE95 /* Build configuration list for PBXNativeTarget "todalo-client_iOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

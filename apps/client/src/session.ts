@@ -1,10 +1,11 @@
 import { AccountTransportError } from "./errors";
+import { unregisterPush } from "./push";
 
 export interface Account {
   user: { id: string; name: string; email: string; image: string | null; emailVerified: boolean };
   expiresAt: string;
   /** The member badge: place in sign-up order, join date (ISO), founding member. */
-  member?: { number: number; since: string; founding: boolean };
+  member?: { number: number; since: string; founding: boolean; plan?: "free" | "pro" | "lifetime"; enforced?: boolean };
 }
 
 export interface Credentials { email: string; password: string }
@@ -131,6 +132,8 @@ export class SessionController {
     const generation = ++this.generation;
     this.clearUserCache();
     try {
+      // Ticket 27: a shared browser or Mac stops getting this account's nudges (while the session can still authorize it).
+      await unregisterPush();
       await this.transport.signOut();
       if (generation === this.generation) this.update({ status: "signed-out", account: null, error: null });
     } catch (error) {

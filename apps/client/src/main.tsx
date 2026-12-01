@@ -35,7 +35,7 @@ session.subscribe(() => {
   if (status === "signed-in" && account) identify(account.user);
   else if (status === "signed-out") identify(null);
 });
-// Web: the app shell is served by public/sw.js. After a deploy, a page from
+// Web: the app shell is served by public/sw.js (also the push worker). After a deploy, a page from
 // the cached shell can ask for a chunk the server no longer has: reload once, by when the worker
 // has already fetched the new shell.
 if (import.meta.env.PROD && !isTauri() && "serviceWorker" in navigator) {

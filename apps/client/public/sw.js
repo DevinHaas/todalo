@@ -1,9 +1,31 @@
-// The app shell (apps/client/perf/RESULTS.md): the page and its hashed assets come from a cache, so a
+// Goals ticket 27: accountability nudges while todalo is closed (Web Push, see src/push.ts).
+// Also the app shell (perf/RESULTS.md): the page and its hashed assets come from a cache, so a
 // relaunch doesn't wait on the server for index.html (~77 ms p50 from Zurich). The page is
 // refreshed in the background for the next launch. API requests and other origins are never touched.
 
+// Control already-open windows at once, so a click can navigate them.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", (event) => {
+  let nudge = {};
+  try { nudge = event.data ? event.data.json() : {}; } catch { /* not JSON: show the default title */ }
+  event.waitUntil(self.registration.showNotification(nudge.title || "todalo", { body: nudge.body, tag: nudge.tag, data: { url: nudge.url || "/today" } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/today", self.location.origin);
+  // Same-origin paths only; a payload can never send the window elsewhere.
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (!open) return self.clients.openWindow(url.href);
+    await open.focus();
+    return open.navigate(url.href);
+  })());
+});
 
 const SHELL = "todalo-shell-v1", ASSETS = "todalo-assets-v1";
 const html = (response) => (response.headers.get("content-type") || "").includes("text/html");

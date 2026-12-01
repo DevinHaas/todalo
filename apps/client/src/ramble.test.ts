@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RambleSessionState, RambleTodo } from "@todalo/ramble";
 import { AccountTransportError } from "./errors";
-import {
+import { dueTone,
   detailsAsTodo, todoAsTask,
   BACKGROUNDED, CONNECTION_LOST, INTERRUPTED, LOST_WITH_SPEECH, LOST_WITH_TASKS, PERMISSION_DENIED, SAVE_UNCONFIRMED,
   commitStaged, createRambleRecorder, type RambleCommit, type RambleSocket, type RambleView,
@@ -281,5 +281,16 @@ describe("editing a staged card in the quick add card", () => {
     expect(detailsAsTodo(todo, details, "work")).toEqual({ ...todo, title: "Clean bathroom", priority: 2, projectId: "work", labelIds: [] });
     const allDay = todoAsTask({ ...todo, startTime: null, endTime: null });
     expect(detailsAsTodo(todo, { ...details, dueDate: allDay.dueDate, dueDateEnd: null }, null)).toMatchObject({ dueDate: "2026-11-06", startTime: null, endTime: null });
+  });
+});
+
+describe("dueTone", () => {
+  const now = new Date(2026, 10, 24, 15);
+  it("colours a staged date by how soon it is", () => {
+    expect(dueTone("2026-11-23", now)).toBe("overdue");
+    expect(dueTone("2026-11-24", now)).toBe("today");
+    expect(dueTone("2026-11-25", now)).toBe("tomorrow");
+    expect(dueTone("2026-11-30", now)).toBe("week");
+    expect(dueTone("2026-12-01", now)).toBe("later");
   });
 });

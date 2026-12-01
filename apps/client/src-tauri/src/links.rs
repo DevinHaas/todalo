@@ -36,6 +36,16 @@ fn route(raw: &str, https_origin: Option<&str>) -> Option<String> {
     {
         return None;
     }
+    // Widgets: app.todalo.client://open/<view> (a fixed set of screens, or one project).
+    if url.scheme() == SCHEME && url.host_str() == Some("open") {
+        return match url.path() {
+            path @ ("/inbox" | "/today" | "/upcoming" | "/ramble" | "/season") => Some(path.to_owned()),
+            // Not pages of their own: the webview opens quick add / the Browse sheet.
+            "/add" => Some("/capture".to_owned()),
+            "/browse" => Some("/browse".to_owned()),
+            path => path.strip_prefix("/projects/").filter(|id| valid_id(id)).map(|id| format!("/projects/{id}")),
+        };
+    }
     let id = match url.scheme() {
         // app.todalo.client://tasks/<id>: the host is the first route segment.
         SCHEME if url.host_str() == Some("tasks") => url.path().strip_prefix('/')?,
@@ -93,6 +103,22 @@ mod tests {
 
     const ORIGIN: Option<&str> = Some("https://todalo.example");
     const ID: &str = "8f14e45f-ceea-467f-a8ad-0e7c5d3c3a1b";
+
+    #[test]
+    fn opens_the_widget_screens() {
+        for (raw, expected) in [
+            ("app.todalo.client://open/today", Some("/today".to_owned())),
+            ("app.todalo.client://open/ramble", Some("/ramble".to_owned())),
+            ("app.todalo.client://open/add", Some("/capture".to_owned())),
+            ("app.todalo.client://open/browse", Some("/browse".to_owned())),
+            (&*format!("app.todalo.client://open/projects/{ID}"), Some(format!("/projects/{ID}"))),
+            ("app.todalo.client://open/settings", None),
+            ("app.todalo.client://open/projects/..%2Fx", None),
+            ("app.todalo.client://open/today?x=1", None),
+        ] {
+            assert_eq!(route(raw, ORIGIN), expected, "{raw}");
+        }
+    }
 
     #[test]
     fn accepts_only_task_routes_with_valid_ids() {

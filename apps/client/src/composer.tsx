@@ -1,3 +1,4 @@
+import { usePhone } from "./mobile-nav";
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type SetStateAction } from "react";
 import { AlarmClock, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, Goal, Hash, Inbox, Paperclip, Plus, Tag, X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router";
@@ -159,10 +160,15 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   // ponytail: the quick-add dialog and an edit keep their own dismissal; the repeat dialog sits outside the form.
   useEffect(() => {
     if (!open || quick || editing || customRepeat) return;
-    const outside = (event: PointerEvent) => { if (!form.current?.contains(event.target as Node)) closeNow.current(false); };
+    // A chip's menu may render on the body (popover.tsx, phone row): picking from it is not "elsewhere".
+    const outside = (event: PointerEvent) => { if (!form.current?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover")) closeNow.current(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, quick, editing, customRepeat]);
+  const phone = usePhone();
+  // Quick add focuses without scrolling: on the phone its sheet is still below the screen at this
+  // point (rising with the keyboard), and iOS would pan the page to reveal the field.
+  useEffect(() => { if (open && quick) input.current?.focus({ preventScroll: true }); }, [open, quick]);
   if (!open) return <button ref={trigger} type="button" className="composer" onClick={() => setOpen(true)}><Plus />{triggerLabel}</button>;
 
   function reject(match: QuickAddMatch) {
@@ -264,6 +270,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     : <Dropdown label="Project" value={project ?? ""} options={projects} onChange={(value) => setProject(value || null)} className={quick ? "chip" : "chip project-picker"} chevron={!quick} />;
   // Legacy composer waveform: Ramble with this draft's date as the default (ticket 21).
   const ramble = (className: string) => routed && <Link to={schedule.date ? `/ramble?date=${dateValue(schedule.date)}` : "/ramble"} className={className} aria-label="Open Ramble" onClick={() => close()}><AudioLines /></Link>;
+  // Quick add's one action: save an edit, send a title, or (empty) open Ramble.
+  const primary = editing ? <button type="submit" className="quick-primary" aria-label="Save task" disabled={pending || !title.trim()}><Check /></button>
+    : title.trim() ? <button type="submit" className="quick-primary" aria-label="Add task" disabled={pending}><ArrowUp /></button>
+    : ramble("quick-primary") || <button type="submit" className="quick-primary" aria-label="Add task" disabled><AudioLines /></button>;
   return <>
     <form ref={formRef} className={quick ? "composer-form quick" : "composer-form"} onSubmit={(event) => { event.stopPropagation(); void submit(event); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }} data-region="composer">
@@ -281,7 +291,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
               : <span key={index} className={cn("quick-add-match pointer-events-none", ends)}>{segment.text}</span>;
           })}
         </div>
-        <input ref={input} autoFocus aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
+        <input ref={input} autoFocus={!quick} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
           role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls={menuId}
           aria-activedescendant={suggestions.length ? `${menuId}-${highlighted}` : undefined} onKeyDown={mentionKeys}
           onChange={(event) => { setTitle(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); setActive(0); }}
@@ -295,14 +305,16 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
       </div>
       {describing ? <input autoFocus aria-label="Description" placeholder="Description" value={description} onChange={(event) => setDescription(event.target.value)} />
         : !quick && <button type="button" className="text-action add-description" onClick={() => setDescribing(true)}>Add description</button>}
-      {chips}
-      {quick ? <div className="composer-footer">
+      {quick && phone ? <div className="composer-bar">
+        {/* Phone, as Todoist: one row of chips (and the project) that scrolls sideways under a pinned Ramble / send button. */}
+        <div className="composer-scroll" data-scroll-row="">{chips}{projectPicker}</div>
+        {primary}
+      </div> : chips}
+      {quick ? !phone && <div className="composer-footer">
         {projectPicker}
         <div className="composer-actions">
           <button type="button" className="icon-button quick-close" aria-label="Close" onClick={() => close()}><X /></button>
-          {editing ? <button type="submit" className="quick-primary" aria-label="Save task" disabled={pending || !title.trim()}><Check /></button>
-            : title.trim() ? <button type="submit" className="quick-primary" aria-label="Add task" disabled={pending}><ArrowUp /></button>
-            : ramble("quick-primary") || <button type="submit" className="quick-primary" aria-label="Add task" disabled><AudioLines /></button>}
+          {primary}
         </div>
       </div> : <div className="composer-footer">
         {projectPicker}

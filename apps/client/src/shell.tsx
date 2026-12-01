@@ -12,7 +12,7 @@ import { useBulkSelection } from "./bulk-screens";
 import { Composer, TaskDialogs, TaskEditor, TaskTree, TaskView, TodayView, type RowActions, type TaskDialog } from "./views";
 import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
-import { DisplayMenu, DisplayProvider, LayoutSwitcher, useDisplay } from "./schedule-views";
+import { DisplayMenu, DisplayProvider, LayoutSwitcher, LayoutToggle, useDisplay, useShownTasks } from "./schedule-views";
 import { TodayCalendar } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
 import { TaskAttachmentsScreen } from "./attachment-screens";
@@ -26,19 +26,25 @@ import { ShortcutKeys } from "./keyboard-views";
 import { QuickFind } from "./search-screens";
 import { KeyboardCommands, taskNeighbour, useCommandBindings } from "./keyboard-screens";
 import { TaskContextMenu } from "./task-menu";
+import { PrimaryTimeBanner } from "./nudge-screens";
 import { useOpenSettings } from "./settings-nav";
 import { PersonalizationSync, useSidebarLayout } from "./personalization-screens";
 import { sidebarViews, type SidebarEntry } from "./personalization";
 import { CriteriaConfirmHost, GoalsSidebar, SeasonsSidebar, useGoalsShown, useMilestoneTaskIds, useTaskGoalOf } from "./goal-screens";
 import { MilestoneTasks, TaskGoals, TaskTreeStores, taskTreeStore } from "./task-tree";
-import { openRitual, RitualHost, RitualsSidebar, useRitualTaskIds } from "./ritual-screens";
+import { GettingStartedCard } from "./onboarding-screen";
+import { useWidgetSync } from "./widget-sync";
+import { markStep } from "./onboarding";
+import { openRitual, RitualHost, RitualsSidebar, TodayRituals, useRitualTaskIds } from "./ritual-screens";
 import { CoachChatButton, CoachChatHost } from "./coach-chat-screens";
 import { FavoritesSidebar } from "./metadata-screens";
 import { ProjectsSidebar } from "./project-screens";
 import { CoachBar } from "./coach-bar";
+import { TabBar, useCaptureRequests, usePhone } from "./mobile-nav";
 import { PendingChangesContext, pendingChanges } from "./pending-changes";
 import { PlanningHost } from "./planning-screens";
 import { useCommandDrag } from "./quick-add-drag";
+import { SidebarResizer } from "./sidebar-resizer";
 import { cn } from "./ui";
 import { openFeedback, useFeedbackBoard } from "./feedback-board";
 import { helpLink } from "./help";
@@ -60,6 +66,9 @@ function sidebarGroups(layout: readonly SidebarEntry[], render: (entry: SidebarE
   return groups;
 }
 
+/** The phone's Browse: the views first, as one card (Todoist's), then the sections in the account's order. */
+const browseOrder = (layout: readonly SidebarEntry[]) => [...layout.filter(entry => sidebarViews.includes(entry)), ...layout.filter(entry => !sidebarViews.includes(entry))];
+
 function Inert({ icon, label, badge, muted }: { icon: ReactNode; label: string; badge?: string; muted?: boolean }) {
   return <li className={muted ? "muted" : undefined}><span className="nav-item" aria-disabled="true">{icon}<span>{label}</span>{badge && <span className="nav-beta">{badge}</span>}</span></li>;
 }
@@ -71,10 +80,21 @@ function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) 
   const { create } = useTaskWrites(userId);
   const [added, setAdded] = useState<TaskDto | null>(null);
   const drag = useCommandDrag();
+  // Phone: the sheet rises (styles.css .risen) the moment the keyboard starts up, or after a beat
+  // when no on-screen keyboard comes (hardware keyboard, desktop). Set on the node: no render in the way.
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const view = window.visualViewport;
+    const rise = () => sheet.current?.classList.add("risen");
+    const keyboard = () => { if (document.documentElement.hasAttribute("data-keyboard")) rise(); };
+    view?.addEventListener("resize", keyboard);
+    const fallback = setTimeout(rise, 600);
+    return () => { view?.removeEventListener("resize", keyboard); clearTimeout(fallback); };
+  }, []);
   return <div className="dialog-backdrop pt-0" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     {drag.guides}
     {/* 40% from the top by default; ⌘-drag moves it (quick-add-drag.tsx). */}
-    <div role="dialog" aria-modal="true" aria-label="Add task" className={cn("dialog quick-add mt-[40vh]", drag.dragging && "cursor-grabbing select-none")}
+    <div ref={sheet} role="dialog" aria-modal="true" aria-label="Add task" className={cn("dialog quick-add mt-[40vh]", drag.dragging && "cursor-grabbing select-none")}
       style={drag.style} onPointerDown={drag.onPointerDown} data-region="quick-add">
       <Composer startOpen quick dueDate={() => null} onCancel={onClose} onCreate={async (task) => setAdded(await create.mutateAsync(task))} />
       {added && <p role="status" className="state">Added “{added.title}”{added.projectId ? "" : " to Inbox"}. <Link to={`/tasks/${encodeURIComponent(added.id)}`} onClick={onClose}>View task</Link></p>}
@@ -193,6 +213,7 @@ function Content({ children }: { children: ReactNode }) {
 }
 
 export function Shell({ account }: { account: Account }) {
+  useWidgetSync(account.user.id);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -201,6 +222,13 @@ export function Shell({ account }: { account: Account }) {
   const goalsShown = useGoalsShown(account.user.id);
   const today = useQuery(reads.today(account.user.id));
   useFeedbackBoard(account);
+  useCaptureRequests(() => { setMobileOpen(false); setAdding(true); });
+  // The Jump to widget's Browse button (links.ts LINK_ACTIONS).
+  useEffect(() => {
+    const browse = () => setMobileOpen(true);
+    window.addEventListener("todalo:browse", browse);
+    return () => window.removeEventListener("todalo:browse", browse);
+  }, []);
   useEffect(() => {
     if (!mobileOpen) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileOpen(false); };
@@ -211,6 +239,9 @@ export function Shell({ account }: { account: Account }) {
   const layout = useSidebarLayout(account.user.id);
   const { pathname } = useLocation();
   const projectPage = pathname.startsWith("/projects");
+  useEffect(() => { if (pathname === "/upcoming") markStep("upcoming"); }, [pathname]);
+  const phone = usePhone();
+  const openSettings = useOpenSettings();
 
   return <DisplayProvider><div className="app-shell" data-collapsed={collapsed} data-mobile-open={mobileOpen} data-region="app">
     <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
@@ -218,13 +249,17 @@ export function Shell({ account }: { account: Account }) {
       {/* Desktop: the one toggle, open and collapsed (it stays visible, styles.css). Mobile: closes the drawer. */}
       <button type="button" className="icon-button sidebar-toggle" aria-label="Toggle sidebar" aria-expanded={!collapsed}
         onClick={() => { if (mobileOpen) setMobileOpen(false); else setCollapsed(closed => !closed); }}><PanelLeft /></button>
+      {/* The phone's Browse tab: titled like the other tabs' pages (hidden wider, styles.css). */}
+      <h1 className="page-title browse-title">Browse</h1>
       <AccountMenu account={account} onNavigate={() => setMobileOpen(false)} />
       <div className="add-row">
         <button type="button" className="add-task" onClick={() => { setAdding(true); setMobileOpen(false); }}><Plus /><span>Add task</span></button>
         <Link to="/ramble" className="icon-button brand" aria-label="Open Ramble"><AudioLines /></Link>
+        {/* The phone's Browse: Settings sits in this group, top right (styles.css). */}
+        <button type="button" className="icon-button browse-settings" aria-label="Settings" onClick={() => openSettings()}><Settings /></button>
       </div>
       {/* The account's layout (Settings › Sidebar): views next to each other share one list; each section is its own group. */}
-      <nav className="sidebar-nav" data-region="sidebar-nav">{sidebarGroups(layout, (entry) => {
+      <nav className="sidebar-nav" data-region="sidebar-nav">{sidebarGroups(phone ? browseOrder(layout) : layout, (entry) => {
         const user = account.user.id;
         switch (entry) {
           case "rituals": return <RitualsSidebar key={entry} userId={user} />;
@@ -243,6 +278,7 @@ export function Shell({ account }: { account: Account }) {
       })}</nav>
       <a className="nav-item help" {...helpCenter} onClick={click => { setMobileOpen(false); helpCenter.onClick(click); }}><HelpCircle /><span>Help & resources</span></a>
     </aside>
+    <SidebarResizer />
     <div className="inset">
       <div className="toolbar" data-tauri-drag-region data-region="toolbar">
         <div className="toolbar-start" data-tauri-drag-region>
@@ -250,12 +286,16 @@ export function Shell({ account }: { account: Account }) {
           {/* A project page has its own Display (project-views DisplayPopover). */}
           {!projectPage && <LayoutSwitcher />}
         </div>
-        <div className="toolbar-start" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <DisplayMenu />}</div>
+        {/* The phone: the page's name in the middle (Upcoming; Today and the rest show theirs large), and one glass group on the right. */}
+        {pathname === "/upcoming" && <span className="toolbar-title" data-tauri-drag-region>Upcoming</span>}
+        <div className="toolbar-start toolbar-actions" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <LayoutToggle />}{!projectPage && <DisplayMenu />}</div>
       </div>
       <ConnectionStatus />
       {/* Ticket 29: the Coach bar floats at the bottom of every main view. */}
       <Content><TaskDialogHost account={account}><Outlet /><CoachBar userId={account.user.id} /></TaskDialogHost></Content>
     </div>
+    {/* The phone's bottom bar; Browse shows the sidebar as its page. */}
+    <TabBar browsing={mobileOpen} onBrowse={() => setMobileOpen(true)} onTab={() => setMobileOpen(false)} />
     {/* The Plan sidebar (schedule-screens Planner) portals here: full height, beside the page column. */}
     <div id="plan-slot" className="contents" />
     <RitualHost userId={account.user.id} />
@@ -281,9 +321,22 @@ export function TodayScreen({ account }: { account: Account }) {
   const writes = useTaskWrites(account.user.id);
   const display = useDisplay();
   const events = useCalendarEvents(account.user.id);
-  const { overdue, today } = todaySections(query.data?.tasks ?? [], new Date(), display.showCompleted);
+  // The phone shows the rituals as a timeline card, so their task rows leave the list there.
+  const phone = usePhone();
+  const ritualIds = useRitualTaskIds(account.user.id);
+  const base = useMemo(() => {
+    if (!phone || !ritualIds.size || !query.data) return query;
+    const tasks = query.data.tasks.filter(task => !ritualIds.has(task.id));
+    const hiddenOpen = query.data.tasks.filter(task => ritualIds.has(task.id) && task.status !== "done").length;
+    return { status: query.status, error: query.error, data: { ...query.data, tasks, openCount: Math.max(0, query.data.openCount - hiddenOpen) } };
+  }, [phone, ritualIds, query]);
+  // Display's Sort and Filter.
+  const shown = useShownTasks(base.data?.tasks);
+  const state = useMemo(() => base.data && shown ? { status: base.status, error: base.error, data: { ...base.data, tasks: shown } } : base, [base, shown]);
+  const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
-  return <TodayView state={query} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
+  return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
+    banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
     showCompleted={display.showCompleted} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />
       : display.layout === "board" ? (tasks) => <BoardScreen account={account} tasks={tasks} /> : undefined}

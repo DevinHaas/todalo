@@ -35,12 +35,13 @@ const app = createImportRoutes({
     for (const m of plan.mappings) mapped.set(`${m.kind}:${m.externalId}`, m.localId);
   },
   promptDue: async (user) => !seen.has(user) && user !== "veteran",
-  promptSeen: async (user) => { seen.add(user); },
+  promptSeen: async (user, given) => { seen.add(user); if (given) answers.set(user, given); },
   now: () => clock,
 });
 let seen = new Set<string>();
+let answers = new Map<string, unknown>();
 
-beforeEach(() => { clock = 1_000_000; applied = []; mapped = new Map(); revoked = []; exchangeFails = false; applyFails = false; snapshotCalls = 0; seen = new Set(); });
+beforeEach(() => { clock = 1_000_000; applied = []; mapped = new Map(); revoked = []; exchangeFails = false; applyFails = false; snapshotCalls = 0; seen = new Set(); answers = new Map(); });
 
 type Auth = { user?: string; cookie?: string; origin?: string };
 const headersFor = (auth: Auth, json = false) => {
@@ -147,5 +148,14 @@ describe("Todoist import routes", () => {
     expect((await req("POST", "/prompt", { cookie: "dana", origin: "https://evil.example" })).status).toBe(403);
     expect(await (await req("POST", "/prompt", { user: "dana" })).json()).toEqual({ prompt: false });
     expect((await (await req("GET", "", { user: "dana" })).json() as { prompt: boolean }).prompt).toBe(false);
+  });
+
+  it("keeps onboarding's survey answers and rejects malformed ones", async () => {
+    const given = { source: "friend", previous: "todoist", goals: ["routines", "planning"] };
+    expect((await req("POST", "/prompt", { user: "erin" }, { answers: given })).status).toBe(200);
+    expect(answers.get("erin")).toEqual(given);
+    expect((await req("POST", "/prompt", { user: "finn" }, { answers: { source: "x".repeat(41), previous: null, goals: [] } })).status).toBe(400);
+    expect((await req("POST", "/prompt", { user: "finn" }, { answers: { source: null, previous: null, goals: [], extra: 1 } })).status).toBe(400);
+    expect(seen.has("finn")).toBe(false);
   });
 });
