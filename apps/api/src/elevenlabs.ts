@@ -117,3 +117,64 @@ export function connectElevenLabs(callbacks: SpeechCallbacks): SpeechConnection 
     close,
   };
 }
+
+/**
+ * Voice review: Eleven v4 Turbo speech for Sprout's lines (audio tags allowed),
+ * streamed as MP3. The user's own key (their subscription's credits) when they
+ * set one, else this server's.
+ */
+export async function elevenSpeech(text: string, own: { apiKey: string | null; voiceId: string | null }, signal?: AbortSignal): Promise<Response> {
+  const key = own.apiKey || process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new Error("Voice is not configured on this server.");
+  // Text to Dialogue is the endpoint ElevenLabs recommends for v4 Turbo (≈120 ms to the first chunk in a probe).
+  return fetch("https://api.elevenlabs.io/v1/text-to-dialogue/stream?output_format=mp3_44100_128", {
+    method: "POST",
+    headers: { "xi-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      model_id: process.env.ELEVENLABS_TTS_MODEL || "eleven_v4_turbo",
+      // Tuning knob: any voice from the library ("Rachel" by default); the user's pick first.
+      inputs: [{ text, voice_id: own.voiceId || process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM" }],
+    }),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
+  });
+}
+
+/** A voice the user can pick for Sprout; `traits` are ElevenLabs' labels (gender, age, accent, style). */
+export interface VoiceOption { id: string; name: string; traits: string[]; mine: boolean }
+/** "permission": the key may not read voices (ElevenLabs › API keys › Voices: Read). */
+export type VoiceList = { voices: VoiceOption[] } | { error: "no-key" | "permission" | "failed" };
+
+const voiceKey = (apiKey: string | null) => apiKey || process.env.ELEVENLABS_API_KEY || null;
+const voiceFailure = async (response: Response): Promise<"permission" | "failed"> =>
+  response.status === 401 && JSON.stringify(await response.json().catch(() => null)).includes("voices_read") ? "permission" : "failed";
+
+/** The account's voices (premade and its library), the first 100. ponytail: one page; page with next_page_token if libraries grow. */
+export async function elevenVoices(apiKey: string | null, signal?: AbortSignal): Promise<VoiceList> {
+  const key = voiceKey(apiKey);
+  if (!key) return { error: "no-key" };
+  const response = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: { "xi-api-key": key }, signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!response) return { error: "failed" };
+  if (!response.ok) return { error: await voiceFailure(response) };
+  const body = await response.json().catch(() => null) as { voices?: { voice_id: string; name?: string; labels?: Record<string, string>; category?: string; is_owner?: boolean }[] } | null;
+  if (!Array.isArray(body?.voices)) return { error: "failed" };
+  return {
+    voices: body.voices.filter(voice => /^[A-Za-z0-9]{1,64}$/.test(voice.voice_id)).map(voice => ({
+      id: voice.voice_id, name: (voice.name ?? "Unnamed").slice(0, 80),
+      traits: ["gender", "age", "accent", "descriptive", "description", "use_case"].map(label => voice.labels?.[label]).filter((value): value is string => Boolean(value)).map(value => value.replaceAll("_", " ").slice(0, 30)).slice(0, 4),
+      mine: voice.is_owner === true || ["cloned", "generated", "professional"].includes(voice.category ?? ""),
+    })),
+  };
+}
+
+/** The voice's free preview clip (ElevenLabs hosts it), or null. Only ElevenLabs' own hosts are fetched. */
+export async function elevenVoicePreview(apiKey: string | null, voiceId: string, signal?: AbortSignal): Promise<Response | null> {
+  const key = voiceKey(apiKey);
+  if (!key || !/^[A-Za-z0-9]{1,64}$/.test(voiceId)) return null;
+  const response = await fetch(`https://api.elevenlabs.io/v1/voices/${voiceId}`, { headers: { "xi-api-key": key }, signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
+  const url = response?.ok ? ((await response.json().catch(() => null)) as { preview_url?: string } | null)?.preview_url : null;
+  let host: URL | null = null;
+  try { host = url ? new URL(url) : null; } catch { host = null; }
+  if (!host || host.protocol !== "https:" || !(host.hostname === "storage.googleapis.com" && host.pathname.startsWith("/eleven-") || host.hostname.endsWith(".elevenlabs.io"))) return null;
+  const clip = await fetch(host, { signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
+  return clip?.ok && clip.body ? clip : null;
+}

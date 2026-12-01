@@ -353,33 +353,57 @@ impl NativeAuth {
         path: &str,
         limit: usize,
     ) -> Result<Option<Vec<u8>>, &'static str> {
-        const FAILED: &str = "The file could not be downloaded. Try again.";
+        self.bytes(
+            reqwest::Method::GET,
+            path,
+            None,
+            limit,
+            "The file could not be downloaded. Try again.",
+        )
+        .await
+    }
+
+    /// Bearer request returning bytes (attachments, Sprout's voice) for a
+    /// fixed path chosen by a narrow command module, with an optional JSON body.
+    pub async fn bytes(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+        limit: usize,
+        failed: &'static str,
+    ) -> Result<Option<Vec<u8>>, &'static str> {
         let origin = self.origin()?;
         let token = credentials::read(&origin)?.ok_or("Please sign in again.")?;
-        let mut response = self
+        let request = self
             .client
-            .get(self.url(path)?)
+            .request(method, self.url(path)?)
             .bearer_auth(&*token)
-            .timeout(Duration::from_secs(120))
+            .timeout(Duration::from_secs(120));
+        let request = match body {
+            Some(body) => request.json(&body),
+            None => request,
+        };
+        let mut response = request
             .send()
             .await
             .map_err(|_| "Cannot reach todalo. Check your connection and try again.")?;
         match response.status() {
             StatusCode::UNAUTHORIZED => return Err("Please sign in again."),
             StatusCode::NOT_FOUND => return Ok(None),
-            status if !status.is_success() => return Err(FAILED),
+            status if !status.is_success() => return Err(failed),
             _ => {}
         }
         if response
             .content_length()
             .is_some_and(|length| length > limit as u64)
         {
-            return Err(FAILED);
+            return Err(failed);
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| FAILED)? {
+        while let Some(chunk) = response.chunk().await.map_err(|_| failed)? {
             if bytes.len() + chunk.len() > limit {
-                return Err(FAILED);
+                return Err(failed);
             }
             bytes.extend_from_slice(&chunk);
         }

@@ -31,6 +31,8 @@
     "./drafts-store": "./src/drafts-store.ts",
     "./coach-recommendations": "./src/coach-recommendations.ts",
     "./coach-chat": "./src/coach-chat.ts",
+    "./coach-review-voice": "./src/coach-review-voice.ts",
+    "./voice-store": "./src/voice-store.ts",
     "./coach-chat-store": "./src/coach-chat-store.ts",
     "./coach-documents": "./src/coach-documents.ts",
     "./coach-documents-text": "./src/coach-documents-text.ts",

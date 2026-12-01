@@ -6,7 +6,7 @@
 // which are ordinary task writes. Skipping is always allowed.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, BatteryLow, Calendar, Check, Mic, Square, X, Zap } from "lucide-react";
+import { ArrowLeft, BatteryLow, Calendar, Check, Mic, Square, Volume2, VolumeX, X, Zap } from "lucide-react";
 import { projectReads, reads, ritualReads } from "./runtime";
 import { goalGuess, moods, type DayItem, type EveningReviewDto, type ProgressRating, type RatingDto, type Reflection, type RunStatus } from "./rituals";
 import { BIG, SproutDrop } from "./sprout";
@@ -21,6 +21,7 @@ import { shortDateLabel, todaySections, type TaskDto } from "./tasks";
 import { hasDueTime, movedDetails } from "./schedule";
 import { useTaskWrites } from "./task-writes";
 import { goalColorValue } from "./goals";
+import { reviewTurn, speak, stopSpeaking, talkPreference, withoutTags, type ReviewTurn } from "./voice";
 import "./evening-review.css";
 
 export interface ReviewGoal { goalId: string; title: string; color: Parameters<typeof goalColorValue>[0] }
@@ -115,13 +116,17 @@ function useDictation(onText: (text: string) => void) {
     if (text) latest.current(text);
   };
   useEffect(() => () => recorder.current?.dispose(), []);
+  const open = () => {
+    recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false }), setView);
+    recorder.current.open();
+  };
   return {
     listening: recorder.current !== null,
+    listen: () => { if (!recorder.current) open(); },
     hint: view ? view.error ?? (said(view) || (view.status === "listening" ? "Listening…" : "Starting microphone…")) : null,
     toggle: () => {
       if (recorder.current) { stop(); return; }
-      recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false }), setView);
-      recorder.current.open();
+      open();
     },
   };
 }
@@ -174,11 +179,35 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
   const step = steps[stepIndex]!;
   const notes = step === "better" ? better : step === "stop" ? stop : null;
   const setNotes = step === "better" ? setBetter : setStop;
-  const addNote = (text: string) => {
+  const addNote = (text: string, to = notes ? step : null) => {
     const items = text.split(/(?<=[.!?])\s+|\n+/).map(item => item.trim().replace(/[.!?]+$/, "")).filter(Boolean).map(item => item.slice(0, 200));
-    if (notes && items.length) setNotes(current => [...current, ...items.filter(item => !current.includes(item))].slice(0, 10));
+    if ((to === "better" || to === "stop") && items.length) (to === "better" ? setBetter : setStop)(current => [...current, ...items.filter(item => !current.includes(item))].slice(0, 10));
   };
-  const voice = useDictation(addNote);
+  // Voice review experiment: Sprout reads each step out loud; on Better/Stop
+  // what you say goes to the Coach, which asks one follow-up when it is vague.
+  const [talk, setTalk] = useState(talkPreference.get);
+  const [reply, setReply] = useState<string | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [voiceOff, setVoiceOff] = useState<string | null>(null);
+  const turns = useRef<ReviewTurn[]>([]);
+  const at = useRef<string>(step);
+  const respond = async (text: string) => {
+    if (!talk || !notes || (step !== "better" && step !== "stop")) { addNote(text); return; }
+    const asked = step, said = text.slice(0, 2_000);
+    setThinking(true);
+    const turn = await reviewTurn({ step: asked, mood: Math.round(mood), notes: notes.slice(0, 10), turns: turns.current, said });
+    // Moved on meanwhile (Next while talking): keep what was said, stay quiet.
+    const moved = at.current !== asked;
+    if (!moved) setThinking(false);
+    if (!turn?.reply) { addNote(text, asked); return; }
+    (asked === "better" ? setBetter : setStop)(turn.notes.slice(0, 10));
+    if (moved) return;
+    turns.current = [...turns.current, { user: said, sprout: turn.reply }].slice(-4);
+    setReply(turn.reply);
+    setVoiceOff(await speak(turn.reply));
+    if (turn.followUp && at.current === asked) voice.listen();
+  };
+  const voice = useDictation(text => void respond(text));
   const ratingOf = (goalId: string): ProgressRating => ratings[goalId] ?? guesses[goalId] ?? "not_relevant";
 
   const finish = () => {
@@ -214,6 +243,29 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
     void update.mutateAsync({ id: task.id, details: movedDetails(task, day, time) }).catch(() => undefined);
   const tomorrow = () => { const date = new Date(); date.setDate(date.getDate() + 1); return date; };
 
+  const tone = mood <= 2 ? "[gently] " : mood >= 5 ? "[warmly] " : "";
+  const prompts: Record<Step, string> = {
+    feel: "[warmly] Hey. How did today feel?",
+    better: `${tone}What could have gone better today? No judging, one or two things is plenty.`,
+    stop: data.lastStop
+      ? `${tone}Last time you wanted to stop ${data.lastStop.items.join(" and ")}. [curious] Did you manage? And is there something you want to stop now?`
+      : `${tone}What do you want to stop doing? I'll ask you about it tomorrow evening.`,
+    goals: `${tone}How did your goals move? I made a guess from today's tasks. Slide to change it.`,
+    energy: `${tone}What gave you energy today, and what drained you?`,
+    wrap: open.length ? `${tone}Let's wrap up. ${open.length === 1 ? "One task is" : `${open.length} tasks are`} still open. Move or finish them, so your head can let go.` : "[cheerfully] Nothing left open. Nice.",
+  };
+  const closing = mood <= 2 ? "[softly] That was a heavy one. You still closed the day, and that counts. Sleep well." : mood >= 5 ? "[warmly] A good day. Sleep well." : "[warmly] Done for today. Sleep well.";
+  const current = done ? "done" : step;
+  useEffect(() => {
+    at.current = current; turns.current = []; setReply(null); setThinking(false);
+    if (!talk) return;
+    let live = true;
+    void speak(done ? closing : prompts[step]).then(failed => { if (live) setVoiceOff(failed); if (live && !done && (step === "better" || step === "stop")) voice.listen(); });
+    return () => { live = false; stopSpeaking(); };
+    // Only a new step (or turning talk on) speaks; mood and lists changing mid-step don't.
+  }, [current, talk]);
+  const toggleTalk = () => { talkPreference.set(!talk); setTalk(!talk); setVoiceOff(null); };
+
   const heading = (title: string, sub: ReactNode) => <div className="er-head"><h2 className="er-q">{title}</h2><p className="er-sub">{sub}</p></div>;
 
   let body: ReactNode;
@@ -240,6 +292,8 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
           <button key={text} type="button" aria-pressed={kept === value} onClick={() => setKept(kept === value ? null : value)}>{text}</button>)}</div></div></div>
     </>}
     {voice.hint && <div className="er-transcript" aria-live="polite">{voice.hint}</div>}
+    {talk && voiceOff && <p className="er-sub">{voiceOff} Sprout's words still show here; change the voice in Settings › Coach.</p>}
+    {(thinking || reply) && <div className={`er-says${thinking ? " thinking" : ""}`} aria-live="polite">{thinking ? "Sprout is thinking…" : withoutTags(reply!)}</div>}
     {notes!.length > 0 && <><div className="er-label">{step === "stop" ? "Stopping" : "Next time"}</div>
       <div className="er-list">{notes!.map(note => <div key={note} className="er-row"><div className="er-text">{note}</div>
         <button type="button" className="er-icon small" aria-label={`Remove ${note}`} onClick={() => setNotes(current => current.filter(item => item !== note))}><X /></button></div>)}</div></>}
@@ -317,6 +371,8 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
       {stepIndex > 0 && !done ? <button type="button" className="er-icon" aria-label="Back" onClick={back}><ArrowLeft /></button>
         : <button type="button" className="er-icon" aria-label="Close" onClick={onClose}><X /></button>}
       <div className="er-dots" aria-label={`Step ${stepIndex + 1} of ${steps.length}`}>{steps.map((item, index) => <b key={item} className={index <= stepIndex ? "on" : ""} />)}</div>
+      <button type="button" className={`er-icon${talk ? " on" : ""}`} aria-label={talk ? "Stop talking with Sprout" : "Talk with Sprout"} aria-pressed={talk} title="Talk with Sprout (experiment)" onClick={toggleTalk}>
+        {talk ? <Volume2 /> : <VolumeX />}</button>
       {done ? <span className="er-icon-space" /> : stepIndex === 0 && status !== "completed"
         ? <button type="button" className="er-skip" onClick={onSkip} disabled={pending}>Skip review</button>
         : <button type="button" className="er-skip" onClick={next}>Skip</button>}
@@ -328,8 +384,8 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
           {done ? <button type="button" className="er-next wide" onClick={onClose}>Good night</button> : <>
             {typing && <>
               <input value={draft} placeholder={step === "better" ? "Type one thing, then Enter…" : "Type something to stop, then Enter…"} aria-label="Type an answer"
-                onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && draft.trim()) { event.preventDefault(); addNote(draft); setDraft(""); } }} />
-              <button type="button" className={`er-mic${voice.listening ? " on" : ""}`} aria-label={voice.listening ? "Stop talking" : "Talk"} aria-pressed={voice.listening} onClick={voice.toggle}>
+                onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && draft.trim()) { event.preventDefault(); void respond(draft); setDraft(""); } }} />
+              <button type="button" className={`er-mic${voice.listening ? " on" : ""}`} aria-label={voice.listening ? "Stop talking" : "Talk"} aria-pressed={voice.listening} onClick={() => { stopSpeaking(); voice.toggle(); }}>
                 {voice.listening ? <Square /> : <Mic />}</button>
             </>}
             {!typing && <span className="er-say-space" />}

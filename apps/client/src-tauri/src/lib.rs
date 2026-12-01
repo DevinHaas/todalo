@@ -29,6 +29,7 @@ mod rituals;
 mod search;
 mod seasons;
 mod settings;
+mod voice;
 mod writes;
 use auth::{Account, Credentials, NativeAuth};
 
@@ -258,6 +259,12 @@ pub fn run() {
             energy::rate_energy,
             coach_planning::coach_planning,
             coach_planning::coach_season_setup,
+            voice::voice_speak,
+            voice::coach_review_turn,
+            voice::voice_settings,
+            voice::save_voice_settings,
+            voice::voice_voices,
+            voice::voice_preview,
             organization::destinations,
             organization::create_section,
             organization::rename_section,

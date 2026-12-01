@@ -27,6 +27,9 @@ import * as drafts from "@todalo/server/drafts-store";
 import { createCoachChatRoutes } from "./coach-chat-routes";
 import * as coachChat from "@todalo/server/coach-chat-store";
 import { createCoachPlanningRoutes } from "./coach-planning-routes";
+import { createVoiceRoutes } from "./voice-routes";
+import { elevenSpeech, elevenVoicePreview, elevenVoices } from "./elevenlabs";
+import * as voice from "@todalo/server/voice-store";
 import { createCoachPatternRoutes } from "./coach-pattern-routes";
 import * as coachPatterns from "@todalo/server/coach-patterns-store";
 import { createCapacityRoutes } from "./capacity-routes";
@@ -356,6 +359,18 @@ const app = createApi(dependencies)
   saveDraft: drafts.saveDraft,
   patterns: coachPatterns.getPatterns,
   energy: energy.coachEnergy,
+})).use(createVoiceRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  provider: coach.getCoachProvider,
+  model: (config) => createCoachModel(config),
+  patterns: coachPatterns.getPatterns,
+  settings: voice.getVoiceSettings,
+  saveSettings: voice.saveVoiceSettings,
+  serverKey: Boolean(process.env.ELEVENLABS_API_KEY),
+  speak: elevenSpeech,
+  voices: elevenVoices,
+  preview: elevenVoicePreview,
 })).use(createAttachmentRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Asterisk, Bot, ChevronDown, Cpu, MessageCircle, Route } from "lucide-react";
+import { Asterisk, Bot, Check, ChevronDown, Cpu, MessageCircle, Play, Route, Square } from "lucide-react";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
 import { SettingSwitch } from "./settings-views";
@@ -17,6 +17,7 @@ import {
   ToggleGroup, ToggleGroupItem, cn,
 } from "./ui";
 import { CardsSkeleton } from "./skeletons";
+import { preview, saveVoiceSettings, speak, stopSpeaking, voiceSettings, voices, type VoiceSettingsChange } from "./voice";
 
 /**
  * Goals tickets 17, 17b, 18 and 17c: Settings › Coach. A card per provider
@@ -129,8 +130,119 @@ function CoachSettings({ userId, coach: state, open, setOpen }: { userId: string
     </ul>
     <CoachPatterns userId={userId} connected={state.provider !== null} />
     <EventTitlesSetting userId={userId} />
+    <SproutVoice userId={userId} />
     <Hint>When connected, your goal titles, season targets and status numbers (and your patterns) are sent to the active provider to write the explanations. Nothing is sent without a provider.</Hint>
   </div>;
+}
+
+/**
+ * Voice review: Sprout speaks with Eleven v4 Turbo. Bring your own ElevenLabs
+ * key and it speaks on your plan's credits (ElevenLabs has no sign-in for
+ * other apps' API use: a key is how a subscription is used); otherwise on
+ * todalo's key when this server has one. A sample checks the key and voice.
+ */
+function SproutVoice({ userId }: { userId: string }) {
+  const cache = useQueryClient();
+  const queryKey = useMemo(() => ["user", userId, "voice"] as const, [userId]);
+  const query = useQuery({ queryKey, queryFn: voiceSettings });
+  const [apiKey, setApiKey] = useState("");
+  const [voiceId, setVoiceId] = useState<string | null>(null);
+  const [sample, setSample] = useState<{ playing: boolean; error: string | null }>({ playing: false, error: null });
+  const save = useMutation({
+    mutationFn: (change: VoiceSettingsChange) => saveVoiceSettings(change),
+    onSuccess: data => { cache.setQueryData(queryKey, data); setApiKey(""); setVoiceId(null); },
+  });
+  if (!query.data) return null;
+  const saved = query.data;
+  const voice = voiceId ?? saved.voiceId ?? "";
+  const change = (): VoiceSettingsChange => ({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: voice.trim() || null });
+  const dirty = apiKey.trim() !== "" || voice.trim() !== (saved.voiceId ?? "");
+  const submit = (event: FormEvent) => { event.preventDefault(); if (dirty) save.mutate(change()); };
+  // Saves an edit first, so the sample is what the form shows.
+  const play = async () => {
+    setSample({ playing: true, error: null });
+    try { if (dirty) await save.mutateAsync(change()); }
+    catch { setSample({ playing: false, error: null }); return; }
+    setSample({ playing: false, error: await speak("[warmly] Hi, I'm Sprout. [curious] How did today feel?") });
+  };
+  const status = saved.keyHint ? `Your ElevenLabs key …${saved.keyHint}${saved.voiceId ? " · your voice" : ""}`
+    : saved.serverVoice ? "Included · add your own ElevenLabs key to use your plan" : "Add your ElevenLabs key to hear Sprout";
+  return <section className="flex flex-col gap-3 rounded-lg border border-border bg-card px-3 py-3 text-card-foreground" data-voice-settings="">
+    <div>
+      <p className="text-sm font-semibold">Sprout's voice</p>
+      <p className="text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
+    </div>
+    <p className="text-xs-plus text-muted-foreground">Only when you turn on talking in the Evening review: Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken.</p>
+    <form className="flex flex-col gap-3" onSubmit={submit}>
+      <Field>
+        <FieldLabel htmlFor="voice-api-key">ElevenLabs API key (optional)</FieldLabel>
+        <Input id="voice-api-key" type="password" autoComplete="off" className="max-w-sm" value={apiKey} disabled={save.isPending} maxLength={200}
+          placeholder={saved.keyHint ? `…${saved.keyHint} saved` : "sk_…"} onChange={event => setApiKey(event.target.value)} />
+        <FieldDescription>Sprout then speaks on your ElevenLabs plan's credits. Create one in ElevenLabs › Settings › API keys with Text to Speech access. Stored encrypted and never shown again.</FieldDescription>
+      </Field>
+      <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} disabled={save.isPending}
+        onPick={id => { setVoiceId(id); save.mutate({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: id || null }); }}
+        onType={setVoiceId} />
+      {(save.error?.message ?? sample.error) && <FormError>{save.error?.message ?? sample.error}</FormError>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={save.isPending || !dirty}>Save</Button>
+        <Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}>{sample.playing ? "Playing…" : "Play a sample"}</Button>
+        {saved.keyHint && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate({ apiKey: null, voiceId: saved.voiceId })}>Remove key</Button>}
+      </div>
+    </form>
+  </section>;
+}
+
+/**
+ * Sprout's voice: the paying account's voices (the user's own key's, else
+ * todalo's) with free previews; picking one saves it. Without Voices: Read
+ * on that key, the reason shows and a voice ID can still be typed.
+ */
+function VoicePicker({ userId, keyHint, value, disabled, onPick, onType }: {
+  userId: string; keyHint: string | null; value: string; disabled: boolean; onPick(id: string): void; onType(id: string): void;
+}) {
+  const query = useQuery({ queryKey: ["user", userId, "voice", "voices", keyHint], queryFn: voices, staleTime: 5 * 60_000 });
+  const [filter, setFilter] = useState("");
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => stopSpeaking(), []);
+  const listen = async (id: string) => {
+    if (playing === id) { stopSpeaking(); setPlaying(null); return; }
+    setPlaying(id); setError(null);
+    const failed = await preview(id);
+    setPlaying(current => current === id ? null : current);
+    if (failed) setError(failed);
+  };
+  const list = query.data?.voices ?? [];
+  if (!query.data || !list.length) return <Field>
+    <FieldLabel htmlFor="voice-id">Voice</FieldLabel>
+    {query.isPending ? <FieldDescription>Loading voices…</FieldDescription> : <>
+      <Input id="voice-id" className="max-w-sm" value={value} disabled={disabled} maxLength={64} placeholder="Default voice" onChange={event => onType(event.target.value)} />
+      <FieldDescription>{query.data?.message ?? query.error?.message ?? "No voices found."} You can still paste a voice ID from your ElevenLabs library.</FieldDescription>
+    </>}
+  </Field>;
+  const words = filter.trim().toLowerCase();
+  const shown = [...list].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name))
+    .filter(voice => !words || [voice.name, ...voice.traits].join(" ").toLowerCase().includes(words));
+  const row = (id: string, name: string, traits: string[]) => <li key={id || "default"} className="flex items-center gap-2 px-2 py-1.5">
+    <button type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onPick(id)}
+      className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left", value === id && "font-semibold")} data-voice-option={id || "default"}>
+      <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border border-border [&_svg]:size-3", value === id && "border-primary bg-primary text-primary-foreground")}>{value === id && <Check />}</span>
+      <span className="min-w-0"><span className="block truncate text-sm">{name}</span>
+        {traits.length > 0 && <span className="block truncate text-xs-plus font-normal text-muted-foreground">{traits.join(" · ")}</span>}</span>
+    </button>
+    {id && <Button type="button" variant="ghost" size="sm" aria-label={playing === id ? `Stop ${name}` : `Listen to ${name}`} onClick={() => void listen(id)}>
+      {playing === id ? <Square /> : <Play />}</Button>}
+  </li>;
+  return <Field>
+    <FieldLabel htmlFor="voice-filter">Voice</FieldLabel>
+    {list.length > 8 && <Input id="voice-filter" className="max-w-sm" value={filter} placeholder="Search voices" onChange={event => setFilter(event.target.value)} />}
+    <ul role="radiogroup" aria-label="Sprout's voice" className="max-h-64 max-w-md overflow-y-auto rounded-md border border-border-subtle">
+      {!words && row("", "Default voice", ["todalo's pick"])}
+      {shown.map(voice => row(voice.id, voice.name, voice.mine ? ["yours", ...voice.traits] : voice.traits))}
+    </ul>
+    <FieldDescription>{error ?? (keyHint ? "Voices from your ElevenLabs account. Listening to a preview is free." : "Listening to a preview is free.")}</FieldDescription>
+  </Field>;
 }
 
 /** Ticket 28: calendar events are busy time for the Coach's drafts; their titles go to the provider only when this is on. */

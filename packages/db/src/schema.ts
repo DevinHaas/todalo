@@ -468,6 +468,17 @@ export const coachSettings = pgTable("coach_settings", {
   updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
 });
 
+// Voice review: the user's own ElevenLabs key (it spends their subscription's
+// credits; without one Sprout speaks on todalo's key) and their pick of voice.
+// Sealed with COACH_SECRET_KEY like Coach keys, never sent back; keyLast4 is the hint.
+export const voiceSettings = pgTable("voice_settings", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  encryptedKey: text("encrypted_key"),
+  keyLast4: text("key_last4"),
+  voiceId: text("voice_id"),
+  updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
+});
+
 // Goals ticket 18: the user's ChatGPT sign-in, kept beside coach_providers so
 // the saved key stays as the fallback. encryptedTokens seals the access and
 // refresh tokens and their oaiapp_* client ID (COACH_SECRET_KEY); null once

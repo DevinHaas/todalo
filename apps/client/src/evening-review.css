@@ -45,6 +45,10 @@
 .er-link { border: 0; background: none; padding: 0; font: inherit; font-size: .75rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--color-brand); cursor: pointer; }
 .er-empty { color: var(--color-muted-foreground); text-align: center; margin-top: 2rem; }
 .er-transcript { margin: .75rem 0 0; padding: .625rem .75rem; border-radius: 10px; background: var(--color-card); box-shadow: var(--shadow-popover); color: var(--color-muted-foreground); }
+/* Voice review experiment: what Sprout just said (audio tags stripped). */
+.er-says { margin: .75rem 0 0; padding: .625rem .75rem; border-radius: 10px; background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-border); }
+.er-says.thinking { color: var(--color-muted-foreground); }
+.er-icon.on { background: var(--color-primary); color: var(--color-primary-foreground); box-shadow: none; }
 
 /* rows */
 .er-list { border-radius: 10px; background: var(--color-card); box-shadow: 0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3); }
