@@ -172,7 +172,7 @@ describe("schedule views", () => {
     const html = render(createElement(TodaySchedule, { tasks, events, slots: { ...slots, planner }, now: new Date(2026, 9, 7, 10) }));
     // 09:00–10:30 and the 09:30 event overlap: two columns.
     expect(html).toMatch(/class="event-block"[^>]*style="top:456px;height:24px;[^"]*left:calc\(50% \+ 0.125rem\);width:calc\(50% - 0.25rem\)/);
-    expect(html).toMatch(/data-block="task" data-task-id="Timed standup"[^>]*style="top:432px;height:72px;border-left:3px solid oklch\(0.64 0.16 150\)[^"]*left:calc\(0% \+ 0.125rem\)/);
+    expect(html).toMatch(/data-block="task" data-task-id="Timed standup"[^>]*style="top:432px;height:72px;background-color:color-mix\(in srgb, oklch\(0.64 0.16 150\) 18%[^"]*left:calc\(0% \+ 0.125rem\)/);
     expect(html).toContain('data-schedule-action="unscheduled"');
     expect(html).not.toContain("new-block");
   });

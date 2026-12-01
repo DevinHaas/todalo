@@ -327,7 +327,8 @@ const gridTemplate = (days: Date[]) => `3rem repeat(${days.length}, minmax(0, 1f
 function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[]; byDay: Map<string, TaskDto[]>; eventDays: Map<string, CalendarEventDto[]>; slots: ScheduleSlots; header: ReactNode }) {
   // The phone puts the toolbar (Plan) beside the page title when the page has a place for it (Today).
   const [titleSlot, setTitleSlot] = useState<Element | null>(null);
-  useEffect(() => { if (window.matchMedia("(max-width: 767px)").matches) setTitleSlot(document.querySelector("[data-title-actions]")); }, []);
+  // 2026-12 Plan mode: the entry sits beside the page title in every layout and on every screen size.
+  useEffect(() => { setTitleSlot(document.querySelector("[data-title-actions]")); }, []);
   const scroll = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const template = gridTemplate(days);
@@ -437,7 +438,7 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
               aria-label={`Draft: ${block.op === "add" ? "add" : "move"} ${block.title}, ${labels.time(block.start)}–${labels.time(block.end)}`}
               className="timed-block pointer-events-none z-[1] border border-dotted border-brand/65"
               // Ticket 29: the pending frame (pending-changes.tsx), dotted all round in the goal's colour, the Coach in its corner.
-              style={{ ...spanFor(block.start, block.end), ...tone(block.color), ...(block.color && { borderLeft: undefined, borderColor: block.color }), ...sideBySide(layout[events.length + tasks.length + index]!) }}>
+              style={{ ...spanFor(block.start, block.end), ...tone(block.color), ...(block.color && { borderColor: block.color }), ...sideBySide(layout[events.length + tasks.length + index]!) }}>
               <CoachMark />
               <span className="timed-title pr-4">{block.title}</span><span className="timed-range">{labels.time(block.start)}–{labels.time(block.end)}</span>
             </div>)}
@@ -466,7 +467,8 @@ type Ghost = Range & { title: string; color: string | null; key?: string };
 const sideBySide = ({ column, columns }: { column: number; columns: number }): CSSProperties => columns > 1
   ? { left: `calc(${(column / columns) * 100}% + 0.125rem)`, width: `calc(${100 / columns}% - 0.25rem)`, right: "auto" } : {};
 /** A task block's goal colour: a left edge and a light tint (over the glass surface when glass is on); the neutral task colour without a goal. */
-const tone = (color: string | null): CSSProperties => color ? { borderLeft: `3px solid ${color}`, backgroundColor: `color-mix(in srgb, ${color} 18%, var(--design-surface, var(--color-background)))` } : {};
+// A soft tint in the goal's colour, no side stripe (2026-12: keep blocks clean).
+const tone = (color: string | null): CSSProperties => color ? { backgroundColor: `color-mix(in srgb, ${color} 18%, var(--design-surface, var(--color-background)))` } : {};
 
 /**
  * One scheduled task on the grid, in its goal's colour. Drag to move, drag the

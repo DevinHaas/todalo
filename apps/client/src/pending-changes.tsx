@@ -8,8 +8,7 @@
 // Ticket 30: a task to complete shows ticked and faded, one to delete red and
 // struck through; a move names its new project or section.
 import { createContext, useContext, type CSSProperties } from "react";
-import { ArrowRight, CornerDownRight, Paperclip } from "lucide-react";
-import { Sprout } from "./sprout-face";
+import { ArrowRight, CornerDownRight, Paperclip, Sparkles } from "lucide-react";
 import type { DraftDto, DraftItemDto } from "./coach";
 import { draftTime } from "./draft-views";
 import { dayKey } from "./schedule";
@@ -64,7 +63,8 @@ export function pendingRowClass(change: DraftItemDto | undefined) {
 export const changesDate = (change: DraftItemDto | undefined) => (change?.op === "move" || change?.op === "add" || change?.op === "remove") && !change.place?.keepsDate;
 
 /** The Coach's face in a pending frame's top corner (inside it: the rows clip what sticks out). */
-export const CoachMark = () => <span aria-hidden="true" data-coach-mark="" className="pointer-events-none absolute top-1 right-1.5 leading-none"><Sprout size={14} still /></span>;
+// Sprout's face stays on the Coach button only (2026-12): a proposal gets a quiet sparkle.
+export const CoachMark = () => <span aria-hidden="true" data-coach-mark="" className="pointer-events-none absolute top-1 right-1.5 leading-none text-brand/70"><Sparkles className="size-3" /></span>;
 
 /** What the change leads to, after an arrow: "Wed 14:00–15:00", "Health › Gym", "Later", "Done" (a Keep changes nothing: no arrow). */
 const nextState = (change: DraftItemDto) => change.op === "complete" ? "Done" : change.op === "delete" ? "Deleted" : draftTime(change, true).replace(/^To /, "");

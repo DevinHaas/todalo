@@ -1,3 +1,4 @@
+import { planOffer } from "./plan-offer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useOpenSettings } from "./settings-nav";
@@ -542,9 +543,11 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
         }).catch(() => toasts.add({ title: "Could not switch the Coach's provider", description: "Try again." }));
       },
       // Goals ticket 19: the Coach's draft of today in the Plan sidebar.
-      "coach.draft-day": () => press(document.querySelector("[data-plan]"), '[data-coach-action="draft-day"]'),
+      // 2026-12 Plan mode: the Coach bar plans what the shown Plan sidebar offers (plan-offer.ts).
+      "coach.draft-day": () => { const offer = planOffer.get(); if (offer?.scope !== "day") return false; offer.plan(); },
       // Ticket 20: the week's draft beside the week calendar.
-      "coach.draft-week": () => press(document.querySelector("[data-plan]"), '[data-coach-action="draft-week"]'),
+      // 2026-12 Plan mode: the Coach bar plans what the shown Plan sidebar offers (plan-offer.ts).
+      "coach.draft-week": () => { const offer = planOffer.get(); if (offer?.scope !== "week") return false; offer.plan(); },
       "coach.accept-draft": () => press(document, '[data-coach-draft] [data-draft-action="accept-all"]'),
       "coach.decline-draft": () => press(document, '[data-coach-draft] [data-draft-action="decline-all"]'),
       "coach.overflow-schedule": () => press(document, '[data-coach-draft] [data-draft-action="overflow-schedule"]'),

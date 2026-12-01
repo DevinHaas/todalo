@@ -1,7 +1,8 @@
 // Upcoming and Today's calendar layouts (ticket 16). Both read the Today query:
 // it is the full owned-task collection (getTasksForUser), exactly what the legacy
 // Upcoming page loaded, so every task write already refreshes these views.
-import { useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { planOffer, type PlanOffer } from "./plan-offer";
 import { CalendarDays } from "lucide-react";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { createPortal } from "react-dom";
@@ -9,7 +10,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Account } from "./session";
 import { coach, coachReads, goalReads, metadataReads, projectReads, reads, seasonReads } from "./runtime";
 import { draftMutations, type DraftDto } from "./coach";
-import { DraftPanel } from "./draft-views";
 import { goalColorValue } from "./goals";
 import { useTaskWrites } from "./task-writes";
 import { Composer, Failure, listTree, TaskDialogs, TaskRow, type SelectionSlots } from "./views";
@@ -178,13 +178,13 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   // The phone: a quiet filled pill beside the Today title (schedule-views portals it there), no outline
   // or panel icon (the plan opens as a bottom sheet there); the count beside the label, red when some is overdue.
   const overdue = groups.overdue.length > 0;
-  slots.toolbar = <Button type="button" variant={shown ? "secondary" : "outline"} size="sm" aria-pressed={shown} aria-expanded={shown}
-    aria-label={`Plan, ${count} task${count === 1 ? "" : "s"}${overdue ? `, ${groups.overdue.length} overdue` : ""}`} data-schedule-action="plan" onClick={() => setSidebarOpen(open => !open)}
-    className="max-md:h-9 max-md:gap-1.5 max-md:rounded-full max-md:border-transparent max-md:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:px-3.5 max-md:text-[0.9375rem] max-md:font-semibold max-md:text-foreground">
-    Plan<span className="max-md:hidden">: {count}</span>
-    {count > 0 && <span className={cn("hidden tabular-nums max-md:inline", overdue ? "text-destructive" : "text-muted-foreground")}>{count}</span>}
-    <PanelIcon open={shown} className="max-md:hidden" />
-  </Button>;
+  slots.toolbar = <PlanEntry scope={scope ?? "day"} open={shown} count={count} overdue={overdue ? groups.overdue.length : 0} onClick={() => setSidebarOpen(open => !open)} />;
+  // 2026-12 Plan mode: the Coach bar offers to plan what this sidebar shows (a pill by Sprout, a chip in the bar).
+  const freeMinutes = scope === "week" ? nowLoad.free : freeMinutesLeft(tasks, events, addDays(startOfDay(now), 1), now);
+  usePlanOffer(enabled && shown && coachDraft.connected ? {
+    scope: scope ?? "day", count, overdue: groups.overdue.length, freeMinutes, draftId: coachDraft.draftId,
+    drafting: coachDraft.drafting, message: coachDraft.message, plan: coachDraft.plan,
+  } : null);
   const rowOf = ({ task, goal }: (typeof groups)["today"][number]): PlanRowData => {
     const subtasks = subtasksOf(task.id, tasks);
     return {
@@ -202,7 +202,7 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
     key={ritual ? "check-in" : "plan"}
     groups={Object.fromEntries(planGroupOrder.map(group => [group, groups[group].map(rowOf)])) as Record<keyof typeof groups, PlanRowData[]>}
     projects={(projects.data ?? []).map(project => ({ id: project.id, name: project.name }))}
-    projectId={projectId} onProject={setProjectId} ritual={ritual} coach={coachDraft.panel} remember={`todalo:plan-closed-v2:${userId}`} nowLoad={nowLoad}
+    projectId={projectId} onProject={setProjectId} ritual={ritual} remember={`todalo:plan-closed-v2:${userId}`} nowLoad={nowLoad}
     slots={{
       onComplete: withTask(writes.actions.complete), onOpen: withTask(openTask),
       onDragStart: (id, event) => { const task = find(id); if (task) drag.start(task, event); },
@@ -224,10 +224,41 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   return { slots, overlay, sidebar: sidebar || null, reschedule };
 }
 
-/** lucide PanelRight; open, its right pane is filled. */
-const PanelIcon = ({ open, className }: { open: boolean; className?: string }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />{open && <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4z" fill="currentColor" />}
+/**
+ * 2026-12 Plan mode: the one way into planning, in the page header in every layout
+ * ("Plan today" on Today, "Plan the week" on Upcoming; Sprout stays on the Coach button).
+ * Its panel icon fills from the right as the sidebar slides in, with the sidebar's own
+ * duration and easing (page.tsx `slide`), and empties as it closes. The phone shows a pill.
+ */
+export function PlanEntry({ scope, open, count, overdue = 0, onClick }: { scope: "day" | "week"; open: boolean; count?: number; overdue?: number; onClick(): void }) {
+  // One look open or closed: the icon's filled pane says the sidebar is open, no grey "pressed" fill.
+  return <Button type="button" variant="outline" size="sm" aria-pressed={open} aria-expanded={open}
+    aria-label={`${scope === "week" ? "Plan the week" : "Plan today"}${count !== undefined ? `, ${count} task${count === 1 ? "" : "s"}` : ""}${overdue ? `, ${overdue} overdue` : ""}`}
+    data-schedule-action="plan" onClick={onClick}
+    className="rounded-full aria-pressed:bg-[color:var(--color-field)] aria-expanded:bg-[color:var(--color-field)] max-md:aria-pressed:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:aria-expanded:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:h-9 max-md:gap-1.5 max-md:border-transparent max-md:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:px-3.5 max-md:text-[0.9375rem] max-md:font-semibold max-md:text-foreground">
+    {scope === "week" ? "Plan the week" : "Plan today"}
+    {count !== undefined && count > 0 && <span className={cn("tabular-nums", overdue ? "text-destructive" : "text-muted-foreground")}>{count}</span>}
+    <PanelIcon open={open} />
+  </Button>;
+}
+
+/** lucide PanelRight; its right pane fills from the edge while the sidebar slides in. */
+const PanelIcon = ({ open }: { open: boolean }) => <svg className="max-md:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />
+  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4z" fill="currentColor" stroke="none" data-plan-pane={open ? "open" : "closed"}
+    className="origin-right transition-transform duration-250 ease-[cubic-bezier(.2,.8,.2,1)] [transform-box:fill-box] motion-reduce:transition-none"
+    style={{ transform: open ? "scaleX(1)" : "scaleX(0)" }} />
 </svg>;
+
+/** List or board: the Plan entry switches to the calendar (Upcoming: its week) with the sidebar open. */
+export function PlanEntryElsewhere({ userId, scope }: { userId: string; scope: "day" | "week" }) {
+  const display = useDisplay();
+  return <PlanEntry scope={scope} open={false} onClick={() => {
+    try { localStorage.setItem(`todalo:plan-open:${userId}`, "true"); } catch { /* private mode: the calendar opens, the sidebar as it was */ }
+    display.set(scope === "week" ? { layout: "calendar", calendarRange: "week" } : { layout: "calendar" });
+    openPlan();
+  }} />;
+}
 
 /**
  * Goals ticket 19: the Coach's open draft of today, for the Plan sidebar and
@@ -248,9 +279,6 @@ function useCoachDraft(userId: string, enabled: boolean, scope: { kind: "day" | 
   });
   // Another week shown: its own draft, and no message left from the last one.
   useEffect(() => { setMessage(null); }, [scope.kind, scope.period]);
-  const decide = useMutation({ mutationFn: writes.decide, meta: { action: ({ accept }: { accept: boolean }) => accept ? "accept the draft" : "decline the draft" } });
-  // Ticket 28: Yes or No to the overflow; Yes's day draft shows on Today (or the week it lands in).
-  const overflow = useMutation({ mutationFn: writes.overflow, onSuccess: (result) => setMessage(result.message ?? result.next?.summary ?? null), meta: { action: ({ schedule }: { schedule: boolean }) => schedule ? "schedule the tasks that didn't fit" : "drop the tasks that didn't fit" } });
   // Ticket 28: the overflow's day draft sits on a later day: Today shows it when today has none, a week when it falls in it.
   const today = dayKey(new Date());
   const later = (item: DraftDto) => item.kind === "day" && item.period > today && (scope.kind === "day" || (item.period >= scope.period && item.period <= dayKey(addDays(parseDayKey(scope.period), 6))));
@@ -266,11 +294,23 @@ function useCoachDraft(userId: string, enabled: boolean, scope: { kind: "day" | 
     blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => [...pending, ...chatPending].flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "horizon" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
       itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, start: new Date(item.start), end: item.end ? new Date(item.end) : null, color: color(item),
     }]),
-    panel: connected ? <DraftPanel scope={scope.kind} week={scope.kind === "week" ? labels.week(parseDayKey(scope.period)) : undefined}
-      draft={draft} drafting={propose.isPending} deciding={decide.isPending || overflow.isPending} message={message}
-      onDraft={() => propose.mutate(scope)} onDecide={(accept, itemIds) => decide.mutate({ draftId: draft!.id, accept, itemIds })}
-      onOverflow={(schedule) => overflow.mutate({ draftId: draft!.id, schedule })} /> : null,
+    // 2026-12 Plan mode: drafting and deciding moved to the Coach bar (plan-offer.ts); the sidebar only lists tasks.
+    connected, drafting: propose.isPending, message,
+    draftId: draft && (pending.length > 0 || draft.overflow) ? draft.id : null,
+    plan: () => { if (!propose.isPending) propose.mutate(scope); },
   };
+}
+
+/** Publishes the offer while mounted (and clears it after); the plan action always calls the latest one. */
+function usePlanOffer(next: PlanOffer | null) {
+  const latest = useRef(next);
+  latest.current = next;
+  const key = next && JSON.stringify({ ...next, plan: undefined });
+  useEffect(() => {
+    const current = latest.current;
+    planOffer.set(current && { ...current, plan: () => latest.current?.plan() });
+  }, [key]);
+  useEffect(() => () => planOffer.set(null), []);
 }
 
 /** The week Calendar layout of a project or task collection (legacy ViewSwitcher default CalendarView); a slot adds a task to the project (else the Inbox). */
@@ -306,7 +346,9 @@ export function UpcomingScreen({ account }: { account: Account }) {
       : layout === "calendar" ? <Planner sidebar={calendarRange === "week" && sidebar}><CalendarView tasks={tasks} events={events} slots={slots} now={now} /></Planner>
       : <>{selection.toolbar}<UpcomingList tasks={tasks} events={events} slots={slots} composer={composer} now={now} onReschedule={reschedule} /></>}
   </>;
-  return <div><div className="project-header"><h1 className="page-title upcoming-title"><CalendarDays aria-hidden="true" />Upcoming</h1></div>
+  const planning = layout === "calendar" && calendarRange === "week";
+  return <div><div className="project-header"><h1 className="page-title upcoming-title"><CalendarDays aria-hidden="true" />Upcoming</h1>
+    <div className="ui" data-title-actions>{!planning && <PlanEntryElsewhere userId={account.user.id} scope="week" />}</div></div>
     {query.data && <PrimaryTimeBanner userId={account.user.id} tasks={tasks} days={7} now={now} />}{body}{overlay}</div>;
 }
 

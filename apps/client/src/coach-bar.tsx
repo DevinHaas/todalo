@@ -19,7 +19,8 @@ import { AddButton, usePhone } from "./mobile-nav";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Paperclip, Sparkles, X } from "lucide-react";
+import { freeLabel, planOffer } from "./plan-offer";
 import { coach, coachReads, goalReads, reads } from "./runtime";
 import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto } from "./coach";
 import type { LiquidParams } from "./liquid";
@@ -38,7 +39,7 @@ import { modalOpen } from "./keyboard";
 import { reportCoachError } from "./coach-errors";
 import { playCue } from "./sounds";
 import { CoachSproutSlot, LiquidCoach } from "./liquid-coach";
-import { Sprout, type SproutMood } from "./sprout-face";
+import type { SproutMood } from "./sprout-face";
 import { markStep } from "./onboarding";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
@@ -93,6 +94,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const phone = usePhone();
   const cache = useQueryClient();
   const { focus, prompt, send: sending, open } = useSyncExternalStore(barState.subscribe, barState.get);
+  // 2026-12 Plan mode: what the shown Plan sidebar can have planned (plan-offer.ts).
+  const offer = useSyncExternalStore(planOffer.subscribe, planOffer.get);
   const chat = useQuery(coachReads.chat(userId));
   const drafts = useQuery(coachReads.drafts(userId));
   const goals = useQuery(goalReads.list(userId));
@@ -209,7 +212,17 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   };
   const reply = chat.data?.messages.filter(item => item.role === "assistant").at(-1)?.content ?? null;
   // The latest chat draft still to decide (a new message replaces it).
-  const draft = drafts.data?.drafts.filter(item => item.kind === "chat" && (item.items.some(row => row.state === "pending") || item.overflow)).at(-1) ?? null;
+  const chatDraft = drafts.data?.drafts.filter(item => item.kind === "chat" && (item.items.some(row => row.state === "pending") || item.overflow)).at(-1) ?? null;
+  // 2026-12 Plan mode: else the Plan sidebar's day/week draft, decided here like a chat draft (pill, review).
+  const planDraft = offer?.draftId ? drafts.data?.drafts.find(item => item.id === offer.draftId && (item.items.some(row => row.state === "pending") || item.overflow)) ?? null : null;
+  const draft = chatDraft ?? planDraft;
+  useEffect(() => { if (planDraft) setBeat("act"); }, [planDraft?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- a new plan only
+  // A: offered beside the closed Sprout (dismissable per plan kind); B: a chip in the open bar.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const offering = offer && !draft && offer.count > 0 ? offer : null;
+  const planWord = offer?.scope === "week" ? "Plan the week" : "Plan my day";
+  const planning = offer?.scope === "week" ? "Planning your week…" : "Planning your day…";
+  const startPlan = () => { offer?.plan(); update({ open: true }); };
   const pending = draft?.items.filter(item => item.state === "pending") ?? [];
   const colors = [...new Set(pending.flatMap(item => {
     const goal = goals.data?.hidden ? undefined : goals.data?.goals.find(entry => entry.id === item.goalId);
@@ -256,8 +269,17 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
       </div>;
   const files = (list: FileList | null | undefined) => [...list ?? []];
 
+  const offerPill = offering && dismissed !== offering.scope && <div role="group" aria-label="Plan with the Coach" data-plan-offer={offering.scope}
+    className="flex items-center gap-1 rounded-full border border-border bg-background py-1 pr-1 pl-3 shadow-popover">
+    <button type="button" className="flex items-center gap-2 py-1 text-sm disabled:cursor-default" onClick={startPlan} disabled={offering.drafting} data-plan-offer-action="plan">
+      {offering.drafting ? <Spinner /> : <Sparkles aria-hidden="true" className="size-3.5 text-brand" />}
+      <span className="font-medium">{offering.drafting ? planning : planWord}</span>
+      {!offering.drafting && <span className="text-xs text-muted-foreground">{offering.count} task{offering.count === 1 ? "" : "s"} · {freeLabel(offering.freeMinutes)}</span>}
+    </button>
+    {!offering.drafting && <Button type="button" variant="ghost" size="icon-xs" aria-label="Not now" title="Not now" onClick={() => setDismissed(offering.scope)} data-plan-offer-action="dismiss"><X /></Button>}
+  </div>;
   // Centred over the main column: a right sidebar inside the page (Plan, rituals; gap-4 beside it) is left out.
-  return <LiquidCoach open={open} params={params} mood={mood} docked={!open && pill ? pill : undefined}
+  return <LiquidCoach open={open} params={params} mood={mood} docked={!open ? (pill || offerPill || undefined) : undefined}
     onOpenChange={(next) => { if (next) focusCoachBar(); else closeCoachBar(); }}>
       {/* The reply, review and pill float above the composer, so they never take height from the page (the calendar). */}
       <div className="absolute inset-x-0 bottom-full flex flex-col gap-2 pb-2 empty:hidden">
@@ -272,6 +294,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
           </div>}
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Close reply" title="Close (Esc)" onClick={() => setReplyOpen(false)}><X /></Button>
       </section>}
+      {open && offer?.drafting && <section aria-live="polite" data-plan-drafting="" className="flex items-center gap-1.5 rounded-xl border border-border bg-background p-3 text-sm text-muted-foreground shadow-popover"><Spinner />{planning}</section>}
+      {open && draft && draft === planDraft && planDraft.summary && !reviewing && <section aria-label="The Coach's plan" data-plan-summary="" className="rounded-xl border border-border bg-background p-3 text-sm shadow-popover">{planDraft.summary}</section>}
       {draft && reviewing && <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-background p-1 shadow-popover" data-coach-review="">
         <ChangeGroups draft={draft} deciding={decide.isPending || overflow.isPending}
           onDecide={onDecide} onOverflow={(schedule) => overflow.mutate({ draftId: draft.id, schedule })} />
@@ -291,9 +315,15 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
           {upload.isPending && <li className="flex items-center gap-1 text-xs text-muted-foreground" role="status"><Spinner />Reading…</li>}
         </ul>}
         {message && <Hint className="px-1 text-xs text-destructive" role="alert">{message}</Hint>}
-        {stale > 0 && !text && !draft && !send.isPending && <div className="flex px-1 pt-0.5">
-          <Button type="button" variant="outline" size="xs" className="rounded-full" onClick={() => send.mutate(TIDY_PROMPT)} data-coach-bar-action="tidy"
-            title={`${stale} open task${stale === 1 ? "" : "s"} untouched for 30+ days`}><Sprout size={16} still />Tidy up</Button>
+        {!message && offer?.message && <Hint className="px-1 text-xs" role="status" data-plan-message="">{offer.message}</Hint>}
+        {/* B: planning first when the Plan sidebar is shown, then the backlog tidy-up (Sprout stays on the Coach button). */}
+        {!text && !draft && !send.isPending && (stale > 0 || offering) && <div className="flex flex-wrap gap-1 px-1 pt-0.5" data-coach-chips="">
+          {offering && <Button type="button" size="xs" className="rounded-full" disabled={offering.drafting} onClick={() => offering.plan()} data-coach-bar-action="plan">
+            {offering.drafting ? <Spinner /> : <Sparkles />}{offering.drafting ? planning : planWord}</Button>}
+          {offering && offering.scope === "day" && offering.overdue > 0 && !offering.drafting && <Button type="button" variant="outline" size="xs" className="rounded-full"
+            onClick={() => send.mutate(`Fit my ${offering.overdue} overdue task${offering.overdue === 1 ? "" : "s"} into today.`)} data-coach-bar-action="fit-overdue">Fit the {offering.overdue} overdue</Button>}
+          {stale > 0 && <Button type="button" variant="outline" size="xs" className="rounded-full" onClick={() => send.mutate(TIDY_PROMPT)} data-coach-bar-action="tidy"
+            title={`${stale} open task${stale === 1 ? "" : "s"} untouched for 30+ days`}>Tidy up</Button>}
         </div>}
         <div className="flex items-end gap-1">
           <CoachSproutSlot mood={mood} />

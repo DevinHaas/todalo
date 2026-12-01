@@ -13,7 +13,7 @@ import { Composer, TaskDialogs, TaskEditor, TaskTree, TaskView, TodayView, type 
 import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
 import { DisplayMenu, DisplayProvider, LayoutSwitcher, LayoutToggle, useDisplay, useShownTasks } from "./schedule-views";
-import { TodayCalendar } from "./schedule-screens";
+import { PlanEntryElsewhere, TodayCalendar } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
 import { TaskAttachmentsScreen } from "./attachment-screens";
 import { TaskOrganizerScreen, useOrganizationMutations } from "./organization-screens";
@@ -336,6 +336,7 @@ export function TodayScreen({ account }: { account: Account }) {
   const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
+    titleActions={display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}
     banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
     showCompleted={display.showCompleted} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />

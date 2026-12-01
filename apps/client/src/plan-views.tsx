@@ -10,7 +10,7 @@
 import { useEffect, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CalendarClock, CalendarDays, Check, ChevronDown, Ellipsis, GitBranch, Hash, Inbox, MessageSquare, Plus, X } from "lucide-react";
 import {
-  Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Hint, Input, List, Popover,
+  Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Hint, Input, Popover,
   PopoverContent, PopoverTrigger, Progress, RightSidebar, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Toggle, cn,
 } from "./ui";
 import { GoalIcon } from "./goal-views";
@@ -146,8 +146,9 @@ function PlanRow({ row, slots, checkIn, onLeave }: { row: PlanRowData; slots: Pl
   const [time, setTime] = useState(row.slot);
   const color = row.goal && goalColorValue(row.goal.color);
   const quiet = (event: ReactPointerEvent) => event.stopPropagation();
+  // A card (2026-12 redesign): clean, no colour stripe (the checkbox ring carries the goal's colour), a soft lift on hover.
   return <li data-slot="plan-row" data-task-id={row.id} data-check-in-candidate={checkIn ? row.id : undefined}
-    className="group/row flex cursor-grab touch-pan-y select-none items-start gap-2.5 border-b border-border-subtle py-2"
+    className="group/row relative flex cursor-grab touch-pan-y select-none items-start gap-2.5 rounded-xl bg-background py-2.5 pr-2 pl-3 shadow-xs ring-1 ring-border transition-[box-shadow,translate] duration-150 hover:-translate-y-px hover:shadow-md"
     onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("[data-no-drag]")) slots.onDragStart(row.id, event); }}>
     <button type="button" role="checkbox" aria-checked="false" aria-label={`Complete ${row.title}`} data-no-drag="" onClick={() => slots.onComplete(row.id)}
       className="group/check mt-0.5 grid size-4.5 shrink-0 cursor-pointer place-content-center rounded-full border border-subtle-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -224,14 +225,17 @@ export function PlanSidebar({ groups, projects, projectId, onProject, slots, rit
   const all = planGroupOrder.flatMap(group => groups[group]).filter(row => !left.has(row.id));
   const searchable = all.length >= planSearchFrom;
   const shownIds = new Set((searchable ? filterPlan(all, text, chips) : all).map(row => row.id));
-  const shown = (group: PlanGroup) => groups[group].filter(row => shownIds.has(row.id));
+  // 2026-12 redesign: pills show one group at a time (All by default).
+  const [only, setOnly] = useState<PlanGroup | null>(null);
+  const shown = (group: PlanGroup) => only && only !== group ? [] : groups[group].filter(row => shownIds.has(row.id));
   // The Check-in's progress: rows planned (scheduled, dated away or left) since it opened.
   const [first] = useState(all.length);
   const planned = Math.max(first - all.length, 0);
   const toggle = <T,>(set: (update: (all: ReadonlySet<T>) => ReadonlySet<T>) => void, value: T) => set(current => { const next = new Set(current); if (!next.delete(value)) next.add(value); return next; });
   const projectItems = [{ value: ALL, label: "All projects" }, { value: INBOX, label: "Inbox" }, ...projects.map(project => ({ value: project.id, label: project.name }))];
   const close = ritual ? ritual.onClose : slots.onClose;
-  return <RightSidebar className="ui w-plan! scrollbar-subtle data-[drop-target]:bg-selected [&>*]:shrink-0 max-md:w-full!" onClose={ritual ? ritual.onClose : slots.onClose} aria-label={ritual ? "Check-in" : "Plan"} data-plan="" data-region="plan"
+  const pills = planGroupOrder.filter(group => groups[group].some(row => !left.has(row.id)));
+  return <RightSidebar className="ui w-plan! scrollbar-subtle bg-sidebar data-[drop-target]:bg-selected [&>*]:shrink-0 max-md:w-full!" onClose={ritual ? ritual.onClose : slots.onClose} aria-label={ritual ? "Check-in" : "Plan"} data-plan="" data-region="plan"
     data-ritual-panel={ritual ? "checkIn" : undefined}
     title={ritual ? "Check-in" : <>Plan <span className="font-normal text-muted-foreground">{all.length}</span></>}
     actions={<>
@@ -244,15 +248,23 @@ export function PlanSidebar({ groups, projects, projectId, onProject, slots, rit
       {ritual.status && <Hint className="text-xs">Already {ritual.status === "completed" ? "done" : "skipped"} today; Done again replaces it.</Hint>}
     </div>}
     {coach}
-    <Select items={projectItems} value={projectId === undefined ? ALL : projectId === null ? INBOX : projectId}
-      onValueChange={(next) => { if (next) onProject(next === ALL ? undefined : next === INBOX ? null : next as string); }}>
-      <SelectTrigger size="sm" aria-label="Project" className="w-fit max-w-full shrink-0 gap-1.5" data-plan-filter="first"><Hash className="text-subtle-foreground" /><SelectValue /></SelectTrigger>
-      <SelectContent>{projectItems.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-    </Select>
+    <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 py-0.5 [mask-image:linear-gradient(90deg,#000_86%,transparent)] [scrollbar-width:none]" role="group" aria-label="Show">
+      {[null, ...pills].map((group, index) => {
+        const count = group ? groups[group].filter(row => !left.has(row.id)).length : all.length;
+        return <Toggle key={group ?? "all"} variant="outline" size="sm" className="shrink-0 rounded-full bg-background data-[pressed]:bg-foreground data-[pressed]:text-background" pressed={only === group}
+          onPressedChange={() => setOnly(group)} data-plan-filter={index === 0 ? "first" : undefined} data-plan-pill={group ?? "all"}>
+          {group ? groupTitles[group] : "All"}<span className="font-normal opacity-60">{count}</span></Toggle>;
+      })}
+      <Select items={projectItems} value={projectId === undefined ? ALL : projectId === null ? INBOX : projectId}
+        onValueChange={(next) => { if (next) onProject(next === ALL ? undefined : next === INBOX ? null : next as string); }}>
+        <SelectTrigger size="sm" aria-label="Project" className="w-fit max-w-full shrink-0 gap-1.5 rounded-full bg-background"><Hash className="text-subtle-foreground" /><SelectValue /></SelectTrigger>
+        <SelectContent>{projectItems.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
     {searchable && <div className="flex flex-col gap-2" data-plan-search="">
       <Input type="search" className="shrink-0" aria-label="Search tasks to plan" placeholder={`Search ${all.length} tasks`} value={text} onChange={event => setText(event.target.value)} />
       {planChips(all).length > 0 && <div className="flex flex-wrap gap-1" role="group" aria-label="Filter tasks to plan">{planChips(all).map(([chip, name]) =>
-        <Toggle key={chip} variant="outline" size="sm" pressed={chips.has(chip)} onPressedChange={() => toggle(setChips, chip)} data-plan-chip={chip}>{name}</Toggle>)}
+        <Toggle key={chip} variant="outline" size="sm" className="rounded-full bg-background data-[pressed]:bg-foreground data-[pressed]:text-background" pressed={chips.has(chip)} onPressedChange={() => toggle(setChips, chip)} data-plan-chip={chip}>{name}</Toggle>)}
       </div>}
     </div>}
     <div className="flex flex-col gap-3 pt-1">
@@ -260,20 +272,20 @@ export function PlanSidebar({ groups, projects, projectId, onProject, slots, rit
         const rows = shown(group);
         if (!rows.length) return null;
         const open = !closed.has(group);
-        return <section key={group} aria-label={groupTitles[group]} data-plan-group={group}>
-          <div className="flex h-control-sm items-center justify-between gap-2 border-b border-border">
+        return <section key={group} aria-label={groupTitles[group]} data-plan-group={group} className="flex flex-col gap-1.5">
+          <div className="flex h-control-sm items-center justify-between gap-2">
             <button type="button" aria-expanded={open} onClick={() => toggle(setClosed, group)}
-              className="-ml-1 flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <ChevronDown aria-hidden="true" className={cn("size-4 text-subtle-foreground transition-transform", !open && "-rotate-90")} />
-              {groupTitles[group]}<span className="font-normal text-muted-foreground">{rows.length}</span>
+              className="-ml-1 flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <ChevronDown aria-hidden="true" className={cn("size-3.5 text-subtle-foreground transition-transform", !open && "-rotate-90")} />
+              {groupTitles[group]}<span className="font-medium tracking-normal normal-case">{rows.length}</span>
             </button>
             {group === "overdue" && <Button type="button" variant="link" size="xs" className="px-0 text-destructive" data-plan-action="reschedule"
               onClick={() => slots.onReschedule(rows.map(row => row.id))}>Reschedule</Button>}
           </div>
           {group === "now" && nowLoad && nowLoad.minutes > nowLoad.free && <Hint className="pt-1 text-xs text-attention" role="status" data-plan-now-warning="">
             Now has {hoursLabel(nowLoad.minutes)}; about {hoursLabel(nowLoad.free)} are free this week.</Hint>}
-          {open && <List aria-label={groupTitles[group]}>{rows.map(row => <PlanRow key={row.id} row={row} slots={slots} checkIn={Boolean(ritual)}
-            onLeave={() => setLeft(current => new Set(current).add(row.id))} />)}</List>}
+          {open && <ul aria-label={groupTitles[group]} className="flex flex-col gap-1.5">{rows.map(row => <PlanRow key={row.id} row={row} slots={slots} checkIn={Boolean(ritual)}
+            onLeave={() => setLeft(current => new Set(current).add(row.id))} />)}</ul>}
         </section>;
       })}
       {!all.length ? <Hint className="py-2">Nothing to plan: no overdue, upcoming, Now, Next, Inbox or Later tasks without a time.</Hint>

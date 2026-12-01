@@ -209,7 +209,7 @@ export function useRowBudget() {
   return budget;
 }
 
-export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, calendar, events = [], selection, banner }: {
+export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, calendar, events = [], selection, banner, titleActions }: {
   state: ReadState<TodayDto>; onRetry: () => void; now?: Date; projectNames?: Record<string, string>;
   actions?: RowActions; composer?: ReactNode;
   /** Display settings (ticket 16): completed tasks, and the Calendar layout in place of the list. */
@@ -220,10 +220,12 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   selection?: SelectionSlots;
   /** Goals ticket 27: the no-primary-goal-time banner, under the title. */
   banner?: ReactNode;
+  /** 2026-12 Plan mode: beside the title (the calendar's planner portals its own there instead). */
+  titleActions?: ReactNode;
 }) {
   const [overdueOpen, setOverdueOpen] = useState(true);
   const budget = useRowBudget();
-  const header = <><div className="project-header"><h1 className="page-title">Today</h1><div className="ui" data-title-actions /></div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p>{banner}</>;
+  const header = <><div className="project-header"><h1 className="page-title">Today</h1><div className="ui" data-title-actions>{titleActions}</div></div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p>{banner}</>;
   if (state.status === "pending") return <div>{header}{calendar ? <CalendarSkeleton days={1} /> : <TaskListSkeleton />}</div>;
   if (!state.data) return <div>{header}<Failure error={state.error} onRetry={onRetry} /></div>;
   if (calendar) return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{calendar(state.data.tasks)}</div>;
