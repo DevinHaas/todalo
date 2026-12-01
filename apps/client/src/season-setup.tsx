@@ -7,7 +7,8 @@
 // points through the ordinary season and goal calls. Pure view: the Coach call
 // comes in as `suggest`.
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
+import { Sprout } from "./sprout";
 import { nextGoalColor, type GoalColor, type GoalDto, type GoalIcon as GoalIconName } from "./goals";
 import { FormError, GoalIcon } from "./goal-views";
 import { primaryGuideline, tooManyPrimary, type SeasonTier } from "./seasons";
@@ -170,7 +171,7 @@ export function SeasonSetup({ existing, suggest, onStart, write }: {
               <Switch className="mt-0.5" checked={goal.included} onCheckedChange={included => patch(goal.key, { included })} aria-label={`Focus on ${goal.title} this season`} data-setup-include="" />
               <div className={cn("flex min-w-0 flex-1 flex-col gap-1", !goal.included && "opacity-60")}>
                 <span className="flex items-center gap-2 text-sm font-medium"><GoalIcon color={goal.color} icon={goal.icon} />{goal.title}
-                  {goal.source === "coach" && <Sparkles aria-label="Suggested by the Coach" className="size-3.5 text-brand" />}</span>
+                  {goal.source === "coach" && <span role="img" aria-label="Suggested by the Coach"><Sprout size={16} still /></span>}</span>
                 {goal.source === "existing" && goal.included
                   ? <Input aria-label={`Target for ${goal.title}`} value={goal.target} maxLength={1_000} placeholder="What does done look like by the season's end?" onChange={event => patch(goal.key, { target: event.target.value })} />
                   : goal.target && <span className="text-xs text-muted-foreground">{goal.target}</span>}
@@ -190,7 +191,7 @@ export function SeasonSetup({ existing, suggest, onStart, write }: {
             </div>
           </div> : <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" className="-ml-2 font-normal text-muted-foreground hover:text-brand" data-season-action="add-goal" onClick={() => setAdding(true)}><Plus className="text-brand" />Add a goal</Button>
-            {suggest && <Button type="button" variant="ghost" className="font-normal text-muted-foreground" onClick={() => void askCoach()}><Sparkles className="text-brand" />Suggest again</Button>}
+            {suggest && <Button type="button" variant="ghost" className="font-normal text-muted-foreground" onClick={() => void askCoach()}><Sprout size={16} still />Suggest again</Button>}
           </div>}
           {chosen.length > 0 && <Hint className="text-sm">{chosen.filter(goal => goal.tier === "primary").length} primary, {chosen.filter(goal => goal.tier === "secondary").length} secondary.{tooManyPrimary(chosen) && ` More than ${primaryGuideline} primary goals compete for the same best hours.`}</Hint>}
         </>}

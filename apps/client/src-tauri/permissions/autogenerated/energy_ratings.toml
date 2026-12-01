@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-energy-ratings"
+description = "Enables the energy_ratings command without any pre-configured scope."
+commands.allow = ["energy_ratings"]
+
+[[permission]]
+identifier = "deny-energy-ratings"
+description = "Denies the energy_ratings command without any pre-configured scope."
+commands.deny = ["energy_ratings"]

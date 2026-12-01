@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "label": "step8-sync",
+    "date": "2026-11-24T06:52:26.334Z",
+    "git": "152dd40+wip",
+    "runs": 5,
+    "cpu": 1,
+    "tasks": 400
+  },
+  "summary": {
+    "sync:other-device": {
+      "p50": 629.699951171875,
+      "p95": 641.7998046875,
+      "n": 5
+    }
+  },
+  "renders": {},
+  "api": {},
+  "bundle": {
+    "initialJS": {
+      "kb": 1741.7666015625,
+      "gzipKB": 533.853515625
+    },
+    "initialCSS": {
+      "kb": 367.923828125,
+      "gzipKB": 53.1787109375
+    },
+    "totalJS": {
+      "kb": 2416.4521484375,
+      "gzipKB": 715.95703125
+    },
+    "chunks": 8,
+    "largest": [
+      "bulk-views-BNSES4ZA.js 934KB (279 gz)",
+      "index-71fttpVv.js 806KB (253 gz)",
+      "settings-dialog-CDStt91t.js 590KB (153 gz)",
+      "index-CcIYMc-f.css 368KB (53 gz)",
+      "dist-BY9j4ReK.js 49KB (16 gz)",
+      "dist-BoHMOFax.js 22KB (8 gz)"
+    ]
+  },
+  "samples": {
+    "sync:other-device": [
+      {
+        "ms": 641.7998046875
+      },
+      {
+        "ms": 626.300048828125
+      },
+      {
+        "ms": 629.699951171875
+      },
+      {
+        "ms": 619.699951171875
+      },
+      {
+        "ms": 631.2998046875
+      }
+    ]
+  }
+}

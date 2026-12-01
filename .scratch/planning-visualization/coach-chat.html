@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Coach: talk, ask, plan and add in one conversation</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css. Coach bar from coach-bar.tsx, task cards from Ramble (ramble-stage.tsx). */
+  :root {
+    --brand:#dc4c3e; --brand-hover:#c3392c; --brand-tint:#ffefe5; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --border-strong:#999999; --today:#058527; --attention:#eb8909;
+    --r-md:4px; --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+    --ease:cubic-bezier(.32,.72,0,1);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--foreground, var(--fg)); }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { display:flex; align-items:center; gap:12px; padding:14px 20px 6px; }
+  header.top h1 { font-size:15px; margin:0; }
+  header.top p { margin:2px 0 0; color:var(--muted-foreground, var(--mfg)); max-width:860px; }
+  header.top .ctl { margin-left:auto; display:flex; gap:8px; }
+  .btn { font:inherit; font-size:13px; border:0; border-radius:var(--r-lg); padding:6px 12px; background:var(--brand); color:#fff; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .btn.outline { background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); }
+  .row { display:flex; gap:26px; padding:10px 20px 20px; overflow-x:auto; align-items:flex-start; }
+  .col { flex:none; }
+  .col h2 { font-size:13px; margin:0 0 8px; }
+
+  /* mac */
+  .mac { position:relative; width:760px; height:540px; background:#fff; color:var(--fg); border-radius:10px; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 18px 44px rgba(0,0,0,.18); overflow:hidden; }
+  .traffic { position:absolute; left:12px; top:11px; display:flex; gap:6px; z-index:5; } .traffic i { width:10px; height:10px; border-radius:50%; background:#e2e2e2; }
+  .side { position:absolute; left:0; top:0; bottom:0; width:132px; background:#fcfaf8; border-right:1px solid #f0eeeb; padding:36px 10px 0; font-size:12px; color:var(--mfg); }
+  .side .add { display:flex; align-items:center; gap:6px; color:var(--brand); font-weight:600; margin-bottom:10px; }
+  .side .add .ramb { margin-left:auto; display:flex; padding:3px; border-radius:var(--r-lg); }
+  .side .tip { font-size:10.5px; color:var(--subtle); margin:-6px 0 10px 0; line-height:1.3; }
+  .side div.n { padding:4px 0; }
+  .main { position:absolute; left:132px; right:0; top:0; bottom:0; }
+  .tb { height:44px; display:flex; align-items:center; gap:8px; padding:8px 14px 0; font-weight:600; font-size:15px; }
+  .tb .sp { flex:1; }
+  .tbtn { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; padding:4px 8px; border-radius:var(--r-lg); box-shadow:inset 0 0 0 1px var(--border); }
+  .heads { display:grid; grid-template-columns:40px repeat(5,1fr); font-size:10.5px; color:var(--subtle); text-align:center; padding:4px 0; border-bottom:1px solid var(--border-subtle); }
+  .heads .t { color:var(--brand); font-weight:600; }
+  .grid { position:absolute; left:0; right:0; top:70px; bottom:0; }
+  .hr { position:absolute; left:0; right:0; border-top:1px solid var(--border-subtle); }
+  .hr span { position:absolute; left:6px; top:-7px; font-size:9.5px; color:var(--subtle); background:#fff; padding-right:3px; }
+  .cols { position:absolute; inset:0 0 0 40px; display:grid; grid-template-columns:repeat(5,1fr); }
+  .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .blk { position:absolute; left:2px; right:3px; border-radius:var(--r-md); background:var(--bg); border-left:3px solid var(--bd); padding:2px 5px; font-size:10.5px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .35s, box-shadow .35s; }
+  .blk b { font-weight:600; }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border:1px dashed var(--bd); border-left:0; border-radius:inherit; }
+  .now { position:absolute; left:0; right:0; border-top:1.5px solid var(--brand); z-index:2; }
+  .dock { position:absolute; left:50%; bottom:14px; width:450px; transform:translateX(-50%); z-index:8; display:flex; flex-direction:column; gap:8px; }
+  .surface { background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); transition:opacity .35s; }
+  .surface.peek { opacity:.12; }
+
+  /* conversation */
+  .thread { padding:10px 12px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; scrollbar-width:none; }
+  .mac .thread { max-height:330px; }
+  .msg-u { align-self:flex-end; max-width:82%; animation:in .3s ease-out both; }
+  .msg-u .b { background:var(--muted); border-radius:12px 12px 3px 12px; padding:6px 10px; font-size:12.5px; }
+  .msg-u .b.live { color:var(--mfg); }
+  .msg-u .via { display:flex; align-items:center; gap:4px; color:var(--subtle); font-size:10.5px; margin-top:3px; justify-content:flex-end; }
+  .msg-u .via svg { width:11px; height:11px; }
+  .read { display:flex; align-items:center; gap:5px; justify-content:flex-end; font-size:10.5px; color:var(--subtle); margin-top:2px; }
+  .read .tag { padding:1px 6px; border-radius:999px; background:var(--muted); color:var(--mfg); animation:in .3s ease-out both; }
+  .msg-c { display:flex; gap:8px; font-size:12.5px; animation:in .3s ease-out both; }
+  .msg-c .mk { color:var(--brand); padding-top:1px; display:flex; }
+  .msg-c .mk svg { width:14px; height:14px; }
+  .msg-c .body { flex:1; min-width:0; }
+  .chipb { display:inline-flex; align-items:center; gap:5px; margin-top:6px; font-size:12px; padding:3px 9px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); animation:in .3s ease-out both; }
+  .chipb svg { width:12px; height:12px; color:var(--brand); }
+  .chipb.done { color:var(--mfg); }
+  .chipb.done svg { color:var(--today); }
+  .prop { margin-top:6px; border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); padding:4px 6px 6px; animation:in .3s ease-out both; }
+  .rc { padding:5px 4px; border-radius:var(--r-lg); animation:in .35s cubic-bezier(.2,.7,.2,1) both; }
+  .rc .t { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+  .rc .t p { margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rc .cb { width:15px; height:15px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--subtle); flex:none; }
+  .rc .x { color:var(--subtle); display:flex; } .rc .x svg { width:12px; height:12px; }
+  .rc .meta { display:flex; gap:9px; margin:2px 0 0 23px; font-size:11px; color:var(--mfg); align-items:center; min-height:15px; }
+  .rc .meta > span { display:inline-flex; align-items:center; gap:3px; animation:in .3s ease-out both; }
+  .rc .meta svg { width:11px; height:11px; }
+  .rc .today { color:var(--today); } .rc .tomorrow { color:var(--attention); }
+  .phone .rc .proj:not(:has(use[href="#inbox"])) { display:none; }
+  .rc .dest { margin-left:auto; color:var(--fg); font-weight:500; }
+  .skel { display:block; width:55%; height:8px; margin:3px 0; border-radius:999px; background:linear-gradient(90deg, #ececec 30%, #f8f8f8 50%, #ececec 70%) 0 0 / 250% 100%; animation:shimmer 1.1s linear infinite; }
+  .pfoot { display:flex; align-items:center; gap:6px; padding:6px 4px 0; border-top:1px solid var(--border-subtle); margin-top:2px; }
+  .pfoot p { margin:0; flex:1; font-size:11.5px; color:var(--mfg); }
+  .pfoot .add { height:26px; padding:0 10px; border-radius:var(--r-lg); background:var(--brand); color:#fff; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; transition:transform .15s, background .15s; }
+  .pfoot .add.press { transform:scale(.9); background:var(--brand-hover); }
+  .added { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--mfg); padding:2px 4px; }
+  .added svg { color:var(--today); width:13px; height:13px; }
+  .added .u { margin-left:auto; display:inline-flex; gap:4px; align-items:center; color:var(--fg); }
+  .added .u svg { color:var(--mfg); }
+
+  /* input */
+  .bar { display:flex; align-items:center; gap:2px; padding:5px; }
+  .bar .f { flex:1; min-width:0; padding:5px 6px; font-size:13px; color:var(--subtle); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }
+  .bar .f.typed { color:var(--fg); }
+  .ib { width:28px; height:28px; border-radius:var(--r-lg); display:grid; place-items:center; color:var(--mfg); flex:none; transition:background .2s, color .2s; }
+  .ib svg { width:15px; height:15px; }
+  .ib.send { background:var(--brand); color:#fff; }
+  .ib.send.off { background:#ececec; }
+  .ib.mic.live { background:var(--brand); color:#fff; border-radius:50%; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgb(220 76 62 / .14); } }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; flex:none; color:var(--brand); }
+  .wave i { width:2px; background:currentColor; border-radius:1px; height:3px; animation:wv .9s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.12s } .wave i:nth-child(3) { animation-delay:.24s } .wave i:nth-child(4) { animation-delay:.36s } .wave i:nth-child(5) { animation-delay:.48s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:12px } }
+
+  /* phone */
+  .phone { position:relative; width:320px; height:700px; background:#fff; color:var(--fg); border-radius:42px; box-shadow:0 0 0 8px #1d1d1f, 0 16px 40px rgba(0,0,0,.18); overflow:hidden; }
+  .ptb { height:84px; padding:44px 16px 0; display:flex; align-items:center; gap:8px; font-weight:700; font-size:20px; }
+  .ptb .sp { flex:1; }
+  .ptb .pill { font-size:12px; font-weight:600; padding:4px 9px; border-radius:999px; background:var(--muted); }
+  .pgrid { position:absolute; left:0; right:0; top:90px; height:230px; }
+  .pgrid .blk { left:44px; right:12px; font-size:11px; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; top:300px; z-index:7; background:#fff; border-radius:16px 16px 0 0; box-shadow:0 -4px 20px rgb(0 0 0 / .12); padding:6px 12px 24px; display:flex; flex-direction:column; }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:#d9d9d9; margin:2px auto 6px; flex:none; }
+  .sheet .thread { flex:1; min-height:0; padding:4px 2px; }
+  .vin { flex:none; display:flex; align-items:center; justify-content:center; gap:22px; padding-top:8px; position:relative; }
+  .vin .big { width:54px; height:54px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; }
+  .vin .big svg { width:22px; height:22px; }
+  .vin .big.live { animation:pulse 1.2s infinite; }
+  .vin .side-b { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; color:var(--mfg); background:var(--muted); }
+  .vin .lbl { position:absolute; bottom:-16px; left:0; right:0; text-align:center; font-size:10.5px; color:var(--subtle); }
+  .tin { flex:none; border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); margin-top:6px; animation:in .3s ease-out both; }
+  .notes { padding:0 20px 30px; color:var(--muted-foreground, var(--mfg)); max-width:1120px; }
+  .notes li { margin:3px 0; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+  @keyframes shimmer { to { background-position:-250% 0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+</svg>
+<header class="top">
+  <div>
+    <h1>One Coach: talk, ask, plan and add in one conversation</h1>
+    <p>Whatever you say is written out as your message first. The Coach then reads it, says what it understood ("a question", "1 change · 2 new tasks") and answers. New tasks show up as Ramble-style cards inside its reply, with Add. Ramble itself stays as a separate add-only tool (AudioLines next to Add task).</p>
+  </div>
+  <div class="ctl"><button class="btn" id="play">Play</button><button class="btn outline" id="slow">Speed 1×</button></div>
+</header>
+<div class="row">
+  <div class="col"><h2>macOS · the existing Coach bar (Sparkles, bottom centre), with a Mic in the field</h2><div class="mac" id="M"></div></div>
+  <div class="col"><h2>iPhone · Coach sheet, voice first, keyboard toggle</h2><div class="phone" id="P"></div></div>
+</div>
+<ul class="notes">
+  <li><b>Your words always come first.</b> Spoken input becomes your message, word by word, marked "Spoken". You see exactly what the Coach heard before it acts.</li>
+  <li><b>"Read as" tags</b> under your message show how the Coach understood it (a question / a change / new tasks). That's how one input can do everything without modes.</li>
+  <li><b>See the change, then the chat.</b> On macOS the conversation floats over the calendar, so it fades out for a moment while the Coach places a block, then comes back.</li>
+  <li><b>Nothing happens silently.</b> Changes are chips ("Block 14:00–16:00"), and tasks are cards with Add. Both show dashed on the calendar until accepted.</li>
+  <li><b>Ramble stays</b> for pure capture: AudioLines next to Add task and in quick add. It never answers back; it only makes cards.</li>
+</ul>
+<script>
+let speed = +new URLSearchParams(location.search).get("speed") || 1;
+const wait = ms => new Promise(r => setTimeout(r, ms / speed));
+const EASE = "cubic-bezier(.32,.72,0,1)";
+const icon = id => `<svg class="i"><use href="#${id}"/></svg>`;
+const wave = `<span class="wave"><i></i><i></i><i></i><i></i><i></i></span>`;
+const rect = el => el.getBoundingClientRect();
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"], amber:["#fbefd6","#d99a1e"] };
+const BLOCKS = [[0,9,11,"Deep work","blue"],[1,9,10.5,"Write essay","purple"],[1,14,15,"Design review","blue"],[2,8.5,8.75,"Standup","blue"],[2,9.5,11.5,"Deep work","blue"],[2,16.5,17.5,"Gym","green"],[3,8.5,8.75,"Standup","blue"],[3,10,11.5,"Write essay","purple"],[4,13,15,"Deep work","blue"]];
+const SAY1 = "What should I focus on this afternoon?";
+const SAY2 = "Yes, do that. And remind me to call the dentist tomorrow morning and to buy a birthday gift for Mia.";
+const TASKS = [
+  { t:"Call the dentist", date:"Tomorrow", kind:"tomorrow", est:"≈ 15m", proj:"Personal", c:"green", d:3, s:9, e:9.25, dest:"Thu 9:00" },
+  { t:"Buy a birthday gift for Mia", date:null, est:"≈ 30m", inbox:true, dest:"Inbox" },
+];
+const IU = { d:2, s:14, e:16, t:"Investor update", c:"purple" };
+
+function grid(host, H0, H1, h, days, px0) {
+  const px = (h - 8) / (H1 - H0), y = t => 4 + (t - H0) * px;
+  const g = document.createElement("div"); g.className = host.classList.contains("pgrid") ? "" : "grid";
+  const target = host.classList.contains("pgrid") ? host : g;
+  let s = ""; for (let t = H0; t <= H1; t += 2) s += `<div class="hr" style="top:${y(t)}px"><span>${t}:00</span></div>`;
+  target.innerHTML = s;
+  const cols = document.createElement("div");
+  if (days.length > 1) { cols.className = "cols"; cols.innerHTML = days.map(() => "<div></div>").join(""); target.appendChild(cols); }
+  const colOf = d => days.length > 1 ? cols.children[d] : (d === days[0] ? target : null);
+  const place = (el, b) => Object.assign(el.style, { top:y(b.s) + "px", height:Math.max(12, (b.e - b.s) * px - 2) + "px" });
+  const block = (b, ghost) => { const c = colOf(b.d); if (!c) return null; const el = document.createElement("div"); el.className = "blk" + (ghost ? " ghost" : ""); el.style.setProperty("--bg", COL[b.c][0]); el.style.setProperty("--bd", COL[b.c][1]); el.innerHTML = `<b>${b.t}</b>`; place(el, b); c.appendChild(el); return el; };
+  BLOCKS.forEach(([d, s, e, t, c]) => block({ d, s, e, t, c }));
+  const nowc = colOf(2); if (nowc) nowc.insertAdjacentHTML("beforeend", `<div class="now" style="top:${y(13.33)}px;${days.length > 1 ? "" : "left:40px;right:12px"}"></div>`);
+  if (target === g) host.appendChild(g);
+  return { block };
+}
+async function morph(from, el) {
+  if (!el) return;
+  const a = rect(from), b = rect(el);
+  await el.animate([
+    { transform:`translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.max(.2, a.height / b.height)})`, opacity:.3, transformOrigin:"0 0" },
+    { transform:"none", opacity:1, transformOrigin:"0 0" }], { duration:700 / speed, easing:EASE }).finished;
+}
+
+function buildMac() {
+  const root = document.getElementById("M");
+  root.innerHTML = `<div class="traffic"><i></i><i></i><i></i></div>
+    <div class="side"><div class="add">${icon("plus")}Add task<span class="ramb" title="Ramble">${icon("audio")}</span></div><div class="tip">Ramble: add tasks only</div><div class="n">Inbox</div><div class="n" style="color:var(--fg);font-weight:600">Today</div><div class="n">Upcoming</div><div class="n">Goals</div></div>
+    <div class="main"><div class="tb">Upcoming<span class="sp"></span><span class="tbtn">Plan: 7</span></div><div class="heads"><span></span><span>Mon 9</span><span>Tue 10</span><span class="t">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div></div>`;
+  const main = root.querySelector(".main");
+  const g = grid(main, 8, 19, 470, [0,1,2,3,4]);
+  const dock = document.createElement("div"); dock.className = "dock";
+  dock.innerHTML = `<div class="surface" style="display:none"><div class="thread"></div></div><div class="surface"><div class="bar"><span class="ib">${icon("paperclip")}</span><div class="f">Ask the Coach or ask for a change…</div><span class="ib mic">${icon("mic")}</span><span class="ib send off">${icon("arrow-up")}</span></div></div>`;
+  main.appendChild(dock);
+  const thread = dock.querySelector(".thread"), f = dock.querySelector(".f"), mic = dock.querySelector(".mic"), send = dock.querySelector(".send");
+  return { g, thread, showThread() { dock.firstElementChild.style.display = ""; },
+    peek(on) { dock.firstElementChild.classList.toggle("peek", on); },
+    async speak(text) {
+      mic.classList.add("live"); f.classList.add("typed"); const w = text.split(" ");
+      for (let i = 1; i <= w.length; i++) { f.innerHTML = `${wave}<span>${w.slice(0, i).join(" ")}</span>`; await wait(105); }
+      mic.classList.remove("live"); send.classList.remove("off"); f.textContent = text; await wait(350);
+      send.animate([{ transform:"scale(1)" }, { transform:"scale(.85)" }, { transform:"scale(1)" }], { duration:200 / speed });
+      f.classList.remove("typed"); f.textContent = "Ask the Coach or ask for a change…"; send.classList.add("off");
+      this.showThread(); return addUser(thread, text, true);
+    } };
+}
+function buildPhone() {
+  const root = document.getElementById("P");
+  root.innerHTML = `<div class="ptb">Today<span class="sp"></span><span class="pill">Plan 7</span></div><div class="pgrid"></div>
+    <div class="sheet"><div class="grab"></div><div class="thread"><div class="msg-c"><span class="mk">${icon("sparkles")}</span><div class="body">Ask, plan or add. Just talk.</div></div></div>
+    <div class="vin"><span class="side-b kb" title="Type instead">${icon("keyboard")}</span><span class="big">${icon("mic")}</span><span class="side-b" style="visibility:hidden"></span><span class="lbl">Tap to talk</span></div></div>`;
+  const g = grid(root.querySelector(".pgrid"), 9, 18, 230, [2]);
+  const thread = root.querySelector(".thread"), big = root.querySelector(".big"), lbl = root.querySelector(".lbl"), vin = root.querySelector(".vin");
+  return { g, thread, root,
+    async speak(text) {
+      big.classList.add("live"); lbl.textContent = "Listening… tap to stop";
+      const m = addUser(thread, "", false); const b = m.querySelector(".b"); b.classList.add("live");
+      const w = text.split(" ");
+      for (let i = 1; i <= w.length; i++) { b.textContent = w.slice(0, i).join(" "); thread.scrollTop = thread.scrollHeight; await wait(105); }
+      big.classList.remove("live"); lbl.textContent = "Tap to talk"; b.classList.remove("live");
+      m.insertAdjacentHTML("beforeend", `<div class="via">${icon("mic")}Spoken</div>`);
+      return m;
+    },
+    keyboard() {
+      vin.outerHTML = `<div class="tin"><div class="bar"><span class="ib">${icon("paperclip")}</span><div class="f">Ask the Coach…</div><span class="ib mic">${icon("mic")}</span><span class="ib send off">${icon("arrow-up")}</span></div></div>`;
+    } };
+}
+function addUser(thread, text, spoken) {
+  const m = document.createElement("div"); m.className = "msg-u";
+  m.innerHTML = `<div class="b">${text}</div>${spoken ? `<div class="via">${icon("mic")}Spoken</div>` : ""}`;
+  thread.appendChild(m); thread.scrollTop = thread.scrollHeight; return m;
+}
+async function readAs(thread, m, tags) {
+  const r = document.createElement("div"); r.className = "read"; r.innerHTML = `<span>Reading</span>${wave}`; m.appendChild(r); thread.scrollTop = thread.scrollHeight;
+  await wait(900);
+  r.innerHTML = `<span>Read as</span>` + tags.map(t => `<span class="tag">${t}</span>`).join("");
+  await wait(500);
+}
+async function coach(thread, text) {
+  const c = document.createElement("div"); c.className = "msg-c"; c.innerHTML = `<span class="mk">${icon("sparkles")}</span><div class="body"><span class="txt"></span></div>`;
+  thread.appendChild(c); const t = c.querySelector(".txt"); const w = text.split(" ");
+  for (let i = 1; i <= w.length; i++) { t.textContent = w.slice(0, i).join(" "); thread.scrollTop = thread.scrollHeight; await wait(38); }
+  return c.querySelector(".body");
+}
+
+async function run(dev, isMac) {
+  await wait(800);
+  // 1 · a question, with a suggested change
+  const m1 = await dev.speak(SAY1);
+  await readAs(dev.thread, m1, ["a question"]);
+  const b1 = await coach(dev.thread, "The investor update. It's the only open task on your primary goal this week, and you're free 14:00–16:00.");
+  b1.insertAdjacentHTML("beforeend", `<br><span class="chipb">${icon("calendar")}Block 14:00–16:00</span>`);
+  const chip = b1.querySelector(".chipb"); dev.thread.scrollTop = dev.thread.scrollHeight;
+  await wait(300);
+  dev.peek?.(true); const ghost = dev.g.block(IU, true); await morph(chip, ghost);
+  await wait(900); dev.peek?.(false);
+  await wait(700);
+  // 2 · a change + two new tasks in one sentence
+  const m2 = await dev.speak(SAY2);
+  await readAs(dev.thread, m2, ["1 change", "2 new tasks"]);
+  chip.classList.add("done"); chip.innerHTML = `${icon("check")}Blocked 14:00–16:00`; ghost?.classList.remove("ghost");
+  const b2 = await coach(dev.thread, "Done, it's blocked. Two new tasks:");
+  const prop = document.createElement("div"); prop.className = "prop"; b2.appendChild(prop);
+  const cards = [];
+  for (const t of TASKS) {
+    const li = document.createElement("div"); li.className = "rc";
+    li.innerHTML = `<div class="t"><span class="cb"></span><p>${t.t}</p><span class="x">${icon("x")}</span></div><div class="meta"><span class="skel"></span></div>`;
+    prop.appendChild(li); dev.thread.scrollTop = dev.thread.scrollHeight; await wait(450);
+    li.querySelector(".meta").innerHTML = `${t.date ? `<span class="${t.kind}">${icon("calendar")}${t.date}</span>` : ""}<span class="proj">${icon(t.inbox ? "inbox" : "hash")}${t.proj ?? "Inbox"}</span><span>${icon("hourglass")}${t.est}</span><span class="dest">→ ${t.dest}</span>`;
+    if (!t.inbox) { const gb = dev.g.block(t, true); if (gb) { dev.peek?.(true); await morph(li, gb); await wait(700); dev.peek?.(false); } else await wait(400); }
+    cards.push(li); await wait(250);
+  }
+  prop.insertAdjacentHTML("beforeend", `<div class="pfoot"><p>2 tasks · nothing saved yet</p><span class="ib">${icon("x")}</span><span class="add">${icon("arrow-up")}Add 2</span></div>`);
+  dev.thread.scrollTop = dev.thread.scrollHeight;
+  await wait(1700);
+  const add = prop.querySelector(".add"); add.classList.add("press"); await wait(170); add.classList.remove("press");
+  dev.peek?.(true); setTimeout(() => dev.peek?.(false), 1300 / speed);
+  document.querySelectorAll(`#${isMac ? "M" : "P"} .blk.ghost`).forEach((el, i) => setTimeout(() => el.classList.remove("ghost"), i * 90));
+  prop.animate([{ opacity:1 }, { opacity:0, transform:"translateY(-6px)" }], { duration:300 / speed, fill:"forwards" }).finished.then(() => {
+    prop.outerHTML = `<div class="added">${icon("check")}2 tasks added · Thursday and Inbox<span class="u">${icon("undo")}Undo</span></div>`;
+  });
+  if (!isMac) { await wait(1400); dev.keyboard(); }
+}
+let running = false;
+async function play() { if (running) return; running = true; const mac = buildMac(), phone = buildPhone(); await Promise.all([run(mac, true), run(phone, false)]); running = false; }
+document.getElementById("play").onclick = play;
+document.getElementById("slow").onclick = e => { speed = speed === 1 ? .5 : speed === .5 ? 2 : 1; e.target.textContent = `Speed ${speed}×`; };
+play();
+</script>
+</body>
+</html>

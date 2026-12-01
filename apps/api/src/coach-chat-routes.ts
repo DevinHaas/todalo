@@ -14,6 +14,7 @@ import { AttachmentError, readUploadForm, uploadedFiles } from "@todalo/server/a
 import { draftCurrent, localParts, toDraftDto, weekPlan, type DayContext, type DraftRecord, type NewDraft } from "@todalo/server/drafts";
 import type { SeasonGoalRecord, SeasonRecord } from "@todalo/server/season-dto";
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
+import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
 
@@ -38,6 +39,8 @@ export interface CoachChatStore {
   revise(userId: string, draft: DraftRecord, revisions: DraftRevision[]): Promise<void>;
   /** Ticket 24: the user's Patterns, sent with every message. */
   patterns?(userId: string): Promise<PatternRecord[]>;
+  /** Ticket 26: the user's Energy ratings, sent with every message (the chat drafts too). */
+  energy?(userId: string): Promise<EnergyFact[]>;
   /** Ticket 29: the session's documents, oldest first; clear() removes them too. */
   documents(userId: string): Promise<CoachDocumentRecord[]>;
   addDocuments(userId: string, documents: NewCoachDocument[]): Promise<void>;
@@ -136,8 +139,8 @@ export function createCoachChatRoutes(store: CoachChatStore) {
       const zone = zoneOrUtc(new URL(request.url).searchParams.get("timeZone"));
       const at = now();
       const today = localParts(at, zone).day;
-      const [context, notes, earlier, patterns, files, open] = await Promise.all([
-        store.dayContext(userId), goalNotes(userId, zone, at), store.messages(userId, CHAT_CONTEXT_TURNS), store.patterns?.(userId) ?? [], store.documents(userId), store.drafts(userId),
+      const [context, notes, earlier, patterns, files, open, energy] = await Promise.all([
+        store.dayContext(userId), goalNotes(userId, zone, at), store.messages(userId, CHAT_CONTEXT_TURNS), store.patterns?.(userId) ?? [], store.documents(userId), store.drafts(userId), store.energy?.(userId) ?? [],
       ]);
       // The seven days from today: what the Coach can see and draft.
       const plan = weekPlan({ context, zone, now: at, start: today });
@@ -150,7 +153,7 @@ export function createCoachChatRoutes(store: CoachChatStore) {
       let answer: ReturnType<typeof parseChatReply>;
       try {
         const messages = chatMessages(chatFacts(plan, notes, extras, images), earlier, input.data.message, attached);
-        const content = await store.model(saved).complete({ messages: withPatterns(messages, patterns), schema: chatSchema }, request.signal);
+        const content = await store.model(saved).complete({ messages: withEnergy(withPatterns(messages, patterns), energyProfile(energy, at, zone)), schema: chatSchema }, request.signal);
         answer = parseChatReply(content, plan, extras);
       } catch (error) {
         if (error instanceof CoachModelError) return failed(error.message, coachErrorDto(error, saved.provider));

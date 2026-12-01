@@ -7,7 +7,7 @@
 // this dialog: closing it before the draft keeps nothing.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import { Sprout } from "./sprout";
 import { coach, coachReads, goalReads, seasonReads } from "./runtime";
 import { coachKeys, draftMutations, type DraftsDto, type PlanningDto, type PlanningInput, type PlanningQuestionDto, type PlanningSource } from "./coach";
 import { DraftPanel } from "./draft-views";
@@ -105,7 +105,7 @@ function PlanningSession({ userId, initialGoal, source }: { userId: string; init
   const error = message && <Hint role="alert" className="text-destructive">{message}</Hint>;
 
   const header = <DialogHeader>
-    <DialogTitle className="flex items-center gap-2"><Sparkles aria-hidden="true" className="size-4 text-brand" />Plan with the Coach</DialogTitle>
+    <DialogTitle className="flex items-center gap-2"><Sprout size={16} still />Plan with the Coach</DialogTitle>
     <DialogDescription>Talk about a goal; the Coach asks a few questions and drafts new tasks and milestones. Nothing changes until you accept.</DialogDescription>
   </DialogHeader>;
 

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Energy review on iPhone: say it, flick it, see the pattern</title>
+<style>
+  :root { --fg:#1d1d1f; --mut:#86868b; --line:#ececf0; --accent:#e5483d; --up:#f0a63a; --upbg:#fff4e2; --down:#6f7f96; --downbg:#eef1f5; --ease:cubic-bezier(.32,.72,0,1); }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color:var(--foreground, #1d1d1f); }
+  header.top { display:flex; align-items:center; gap:12px; padding:14px 20px 6px; }
+  header.top h1 { font-size:15px; margin:0; font-weight:600; }
+  header.top p { margin:0; color:var(--muted-foreground, var(--mut)); }
+  header.top button { margin-left:auto; }
+  button { font:inherit; border:0; border-radius:999px; padding:6px 14px; background:var(--fg); color:#fff; cursor:pointer; }
+  button.ghostbtn { background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--line); }
+  .row { display:flex; gap:22px; padding:10px 20px 24px; overflow-x:auto; }
+  .col { flex:none; }
+  .col h2 { font-size:13px; margin:0 0 2px; }
+  .col .sub { color:var(--muted-foreground, var(--mut)); font-size:12px; margin:0 0 10px; width:340px; min-height:48px; }
+  .phone { width:340px; height:700px; background:#fff; color:#1d1d1f; border-radius:44px; box-shadow:0 0 0 9px #1d1d1f, 0 20px 50px rgba(0,0,0,.18); position:relative; overflow:hidden; }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; }
+  .bar { height:52px; padding:22px 18px 0; display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:15px; flex:none; }
+  .bar small { font-weight:500; color:var(--mut); font-size:12px; }
+
+  /* ribbon (same as planning canvas A) */
+  .ribbon { flex:none; display:grid; grid-template-columns:repeat(7,1fr); gap:5px; padding:20px 12px 14px; background:#fafafb; border-bottom:1px solid var(--line); }
+  .rday { position:relative; height:84px; border-radius:8px; background:#f1f1f4; }
+  .rday.on { background:#fff; box-shadow:0 0 0 1.5px var(--fg); }
+  .rday label { position:absolute; top:-3px; left:0; right:0; text-align:center; font-size:9.5px; color:var(--mut); transform:translateY(-100%); }
+  .rday.on label { color:var(--fg); font-weight:600; }
+  .sl { position:absolute; left:5px; right:5px; border-radius:3px; background:#d6d6dc; transition:background .5s, box-shadow .3s, opacity .3s; }
+  .sl.up { background:var(--up); }
+  .sl.down { background:var(--down); }
+  .sl.hl { box-shadow:0 0 0 2px var(--fg); z-index:2; }
+  .ribbon.dim .sl:not(.hl) { opacity:.25; }
+
+  .dayhead { flex:none; display:flex; align-items:baseline; justify-content:space-between; padding:12px 16px 8px; }
+  .dayhead b { font-size:15px; }
+  .dayhead small { color:var(--mut); font-size:11.5px; }
+  .tally { display:flex; gap:6px; }
+  .tally span { font-size:11px; padding:2px 7px; border-radius:999px; }
+  .tally .u { background:var(--upbg); color:#a8650a; }
+  .tally .d { background:var(--downbg); color:#4a5870; }
+
+  /* day timeline */
+  .day { position:relative; flex:none; }
+  .hour { position:absolute; left:0; right:0; border-top:1px solid var(--line); }
+  .hour span { position:absolute; left:10px; top:-7px; font-size:9.5px; color:var(--mut); background:#fff; padding-right:4px; }
+  .blk { position:absolute; left:46px; right:12px; border-radius:6px; background:var(--bg); border-left:3px solid var(--bd); padding:2px 6px; font-size:11px; line-height:1.15; white-space:nowrap; overflow:visible; transition:background .5s, filter .5s, box-shadow .5s; touch-action:none; cursor:grab; }
+  .blk b { font-weight:600; }
+  .blk span { color:#666; font-size:10px; margin-left:4px; }
+  .blk .tag { color:var(--bd); font-size:9.5px; margin-left:4px; }
+  .blk .badge { position:absolute; right:5px; top:50%; transform:translateY(-50%) scale(0); font-size:10px; font-weight:600; padding:1px 7px; border-radius:999px; transition:transform .35s var(--ease); }
+  .blk.up { box-shadow:0 0 0 1.5px var(--up), 0 0 14px 2px color-mix(in srgb, var(--up) 45%, transparent); }
+  .blk.up .badge { transform:translateY(-50%) scale(1); background:var(--up); color:#fff; }
+  .blk.down { filter:saturate(.25); box-shadow:0 0 0 1.5px var(--down); background:color-mix(in srgb, var(--bg) 60%, #e8ebf0); }
+  .blk.down .badge { transform:translateY(-50%) scale(1); background:var(--down); color:#fff; }
+  .blk.ask { box-shadow:0 0 0 1.5px var(--fg); animation:breathe 1.4s infinite; }
+  @keyframes breathe { 50% { box-shadow:0 0 0 3px color-mix(in srgb, var(--fg) 25%, transparent); } }
+  .finger { position:absolute; width:34px; height:34px; border-radius:50%; background:rgba(0,0,0,.18); border:2px solid rgba(255,255,255,.9); pointer-events:none; z-index:9; opacity:0; transform:translate(-50%,-50%); }
+  .zone { position:absolute; left:0; right:0; height:44px; display:grid; place-items:center; font-size:11px; font-weight:600; opacity:0; transition:opacity .25s; pointer-events:none; z-index:4; }
+  .zone.top { top:0; background:linear-gradient(var(--upbg), transparent); color:#a8650a; }
+  .zone.bot { bottom:0; background:linear-gradient(transparent, var(--downbg)); color:#4a5870; }
+  .zone.show { opacity:1; }
+  .spark-dot { position:absolute; width:10px; height:10px; border-radius:50%; z-index:8; pointer-events:none; }
+
+  /* dock */
+  .dock { margin-top:auto; flex:none; padding:8px 12px 26px; position:relative; }
+  .bubble { font-size:12px; background:#f7f7f9; border-radius:14px; padding:8px 10px; margin-bottom:8px; min-height:52px; display:flex; gap:7px; align-items:flex-start; }
+  .bubble .who { flex:none; font-weight:600; color:var(--mut); font-size:11px; padding-top:1px; }
+  .bubble .who.coach { color:var(--accent); }
+  .ph { border-radius:4px; transition:background .4s, box-shadow .4s; }
+  .ph.up { background:var(--upbg); box-shadow:inset 0 -2px 0 var(--up); }
+  .ph.down { background:var(--downbg); box-shadow:inset 0 -2px 0 var(--down); }
+  .chips { display:flex; gap:6px; margin-top:6px; }
+  .chips button { padding:4px 10px; font-size:11.5px; }
+  .chips .u { background:var(--up); }
+  .chips .d { background:var(--down); }
+  .input { display:flex; align-items:center; gap:8px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--line); padding:7px 7px 7px 13px; font-size:12px; color:var(--mut); }
+  .input .txt { flex:1; }
+  .mic { width:26px; height:26px; border-radius:50%; background:var(--accent); display:grid; place-items:center; color:#fff; font-size:12px; flex:none; }
+  .mic.live { animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); } }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; }
+  .wave i { width:2px; background:var(--accent); border-radius:1px; animation:wv .8s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.1s } .wave i:nth-child(3) { animation-delay:.2s } .wave i:nth-child(4) { animation-delay:.3s } .wave i:nth-child(5) { animation-delay:.4s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:13px } }
+
+  /* patterns */
+  .sect { flex:none; padding:10px 16px 0; }
+  .sect h3 { margin:0 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); font-weight:600; display:flex; justify-content:space-between; }
+  .sect h3 em { font-style:normal; text-transform:none; letter-spacing:0; }
+  .div { display:grid; grid-template-columns:78px 1fr 1fr; align-items:center; gap:0; height:22px; border-radius:6px; cursor:pointer; padding:0 4px; transition:background .3s; }
+  .div.hl { background:#f3f3f6; }
+  .div .nm { font-size:11.5px; font-weight:500; }
+  .div .l, .div .r { height:10px; position:relative; }
+  .div .l { border-right:1px solid #cfcfd6; }
+  .div .l i, .div .r i { position:absolute; top:0; bottom:0; border-radius:3px; width:0; transition:width .8s var(--ease); }
+  .div .l i { right:1px; background:var(--down); }
+  .div .r i { left:1px; background:var(--up); }
+  .div .l b, .div .r b { position:absolute; top:-1px; font-size:9.5px; color:var(--mut); font-weight:500; }
+  .legend { display:flex; justify-content:space-between; font-size:9.5px; color:var(--mut); padding:0 4px 0 82px; margin-top:2px; }
+  .insight { flex:none; margin:12px 12px 0; padding:10px 12px; border-radius:14px; background:#f7f7f9; font-size:12px; min-height:110px; }
+  .insight .k { font-size:10.5px; color:var(--accent); font-weight:600; margin-bottom:3px; }
+  .insight q { font-style:italic; color:#4a5870; }
+  .notes { padding:0 20px 30px; color:var(--muted-foreground, #555); max-width:1100px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Energy review on iPhone: three iterations on the planning canvas</h1>
+    <p>Evening review for Tue 10: say it or flick it to rate each block, then the weekly review shows the pattern.</p>
+  </div>
+  <button id="play">▶ Play</button>
+  <button id="slow" class="ghostbtn">Speed: 1×</button>
+</header>
+<div class="row">
+  <div class="col"><h2>1 · Say it</h2><p class="sub">Talk about your day. The Coach matches each phrase to a block, rates it, and asks about anything it couldn't place.</p><div class="phone" id="P1"></div></div>
+  <div class="col"><h2>2 · Flick it</h2><p class="sub">No talking: flick a block up for energizing, down for draining. Same canvas, one thumb, a haptic tick on each.</p><div class="phone" id="P2"></div></div>
+  <div class="col"><h2>3 · See the pattern (weekly)</h2><p class="sub">The week tinted by energy, broken down by label and time of day. The Coach quotes what you said as evidence. Tap a row to find it in the week.</p><div class="phone" id="P3"></div></div>
+</div>
+<ul class="notes">
+  <li><b>Warm glow ↑</b> = energizing, <b>cool and desaturated ↓</b> = draining. The goal colour stays, so the energy layer never hides which goal a block belongs to.</li>
+  <li>Ratings from speech are proposals like Coach drafts: the matched phrase stays highlighted, and tapping a block undoes or flips its rating.</li>
+  <li>On macOS the same review keeps right-click → Energy and adds <code>↑</code>/<code>↓</code> on a focused block; the transcript sits in the Coach column, and hovering a phrase highlights its block.</li>
+</ul>
+
+<script>
+const H0 = 7, H1 = 18, DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"], amber:["#fbefd6","#d99a1e"] };
+const TUE = [
+  { id:"iv", s:7, e:7.75, t:"Intervals", c:"green", tag:"#running" },
+  { id:"we", s:9, e:10.5, t:"Write essay", c:"purple", tag:"#writing" },
+  { id:"dr", s:11, e:12, t:"Design review", c:"blue", tag:"#meetings" },
+  { id:"in", s:13, e:13.5, t:"Invoices", c:"amber", tag:"#admin" },
+  { id:"em", s:13.5, e:14, t:"Email triage", c:"amber", tag:"#admin" },
+  { id:"pr", s:14.5, e:16.5, t:"Prototype checklist", c:"blue", tag:"#deep-work" },
+  { id:"oo", s:16.75, e:17.25, t:"1:1 with Sam", c:"blue", tag:"#meetings" },
+];
+// Rest of the week for the ribbon: [day, start, end, label, rating]
+const WEEK = [
+  [0,7,7.75,"#running","up"],[0,9,11,"#deep-work","up"],[0,15,16,"#meetings","down"],[0,16,16.5,"#admin","down"],
+  [2,7,7.75,"#running","up"],[2,9,11,"#deep-work","up"],[2,15.5,16.5,"#meetings","down"],[2,13,13.5,"#admin",null],
+  [3,8.5,10,"#writing","up"],[3,10.5,12,"#writing","up"],[3,13,14.5,"#deep-work","down"],[3,15,15.5,"#meetings","up"],
+  [4,7,7.75,"#running","up"],[4,9,10.5,"#deep-work","up"],[4,13,15,"#deep-work",null],[4,16,17,"#meetings","down"],
+  [5,8,8.83,"#running","up"],[5,10,12,"#admin","down"],[6,9,10.5,"#running","up"],[6,11,11.75,"#writing","up"],
+];
+const TUE_RATED = { iv:"up", we:"up", dr:"down", in:"down", em:"down", pr:"up", oo:"down" };
+const SPEECH = [
+  { text:"Writing this morning felt great.", ids:["we"], r:"up" },
+  { text:"The design review totally drained me.", ids:["dr"], r:"down" },
+  { text:"Intervals were good,", ids:["iv"], r:"up" },
+  { text:"the admin stuff after lunch was draining,", ids:["in","em"], r:"down" },
+  { text:"and the prototype work was actually fun.", ids:["pr"], r:"up" },
+];
+let speed = +new URLSearchParams(location.search).get("speed") || 1;
+const wait = ms => new Promise(r => setTimeout(r, ms / speed));
+const EASE = "cubic-bezier(.32,.72,0,1)";
+const fmt = h => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+const rect = el => el.getBoundingClientRect();
+
+function shell(root, title, sub) {
+  root.innerHTML = `<div class="screen"><div class="bar">${title}<small>${sub}</small></div></div>`;
+  return root.querySelector(".screen");
+}
+function ribbon(host, focus, tueRatings) {
+  const r = document.createElement("div"); r.className = "ribbon";
+  r.innerHTML = DAYS.map((n, d) => `<div class="rday${d === focus ? " on" : ""}"><label>${n} ${9 + d}</label></div>`).join("");
+  const y = t => 6 + (t - H0) / (H1 - H0) * 72, h = (s, e) => Math.max(3, (e - s) / (H1 - H0) * 72);
+  const add = (d, s, e, tag, rating, id) => {
+    const el = document.createElement("div"); el.className = "sl" + (rating ? " " + rating : ""); el.dataset.tag = tag; if (id) el.dataset.id = id;
+    Object.assign(el.style, { top:y(s) + "px", height:h(s, e) + "px" }); r.children[d].appendChild(el);
+  };
+  WEEK.forEach(w => add(...w));
+  TUE.forEach(b => add(1, b.s, b.e, b.tag, tueRatings ? tueRatings[b.id] : null, b.id));
+  host.appendChild(r); return r;
+}
+function dayCanvas(host, h) {
+  const PX = (h - 10) / (H1 - H0), y = t => 6 + (t - H0) * PX;
+  const day = document.createElement("div"); day.className = "day"; day.style.height = h + "px";
+  let html = ""; for (let t = H0; t <= H1; t++) if (t % 2 === 1) html += `<div class="hour" style="top:${y(t)}px"><span>${t}:00</span></div>`;
+  day.innerHTML = html + `<div class="zone top">↑ Energizing</div><div class="zone bot">↓ Draining</div>`;
+  TUE.forEach(b => {
+    const el = document.createElement("div"); el.className = "blk"; el.dataset.id = b.id;
+    el.style.setProperty("--bg", COL[b.c][0]); el.style.setProperty("--bd", COL[b.c][1]);
+    Object.assign(el.style, { top:y(b.s) + "px", height:Math.max(15, (b.e - b.s) * PX - 2) + "px" });
+    el.innerHTML = `<b>${b.t}</b><span>${fmt(b.s)}</span><span class="tag">${b.tag}</span><em class="badge"></em>`;
+    day.appendChild(el);
+  });
+  host.appendChild(day); return day;
+}
+function rate(scope, id, r) {
+  const el = scope.querySelector(`.blk[data-id="${id}"]`); if (!el) return;
+  el.classList.remove("up", "down", "ask"); if (r) el.classList.add(r);
+  el.querySelector(".badge").textContent = r === "up" ? "↑ Energizing" : r === "down" ? "↓ Draining" : "";
+  el.animate([{ transform:"scale(1)" }, { transform:"scale(1.04)" }, { transform:"scale(1)" }], { duration:350 / speed, easing:EASE });
+  scope.querySelector(`.sl[data-id="${id}"]`)?.classList.remove("up", "down");
+  if (r) scope.querySelector(`.sl[data-id="${id}"]`)?.classList.add(r);
+  tally(scope);
+}
+function tally(scope) {
+  const t = scope.querySelector(".tally"); if (!t) return;
+  const u = scope.querySelectorAll(".blk.up").length, d = scope.querySelectorAll(".blk.down").length, left = TUE.length - u - d;
+  t.innerHTML = `<span class="u">↑ ${u}</span><span class="d">↓ ${d}</span>${left ? `<small>${left} left</small>` : ""}`;
+}
+function head(host) { const h = document.createElement("div"); h.className = "dayhead"; h.innerHTML = `<b>Tuesday 10</b><div class="tally"></div>`; host.appendChild(h); return h; }
+function dock(host, placeholder) {
+  const d = document.createElement("div"); d.className = "dock";
+  d.innerHTML = `<div class="bubble"><span class="who coach">Coach</span><span class="msg"></span></div><div class="input"><span class="txt">${placeholder}</span><span class="mic">●</span></div>`;
+  host.appendChild(d); return { msg:d.querySelector(".msg"), who:d.querySelector(".who"), mic:d.querySelector(".mic"), txt:d.querySelector(".txt"), bubble:d.querySelector(".bubble") };
+}
+// click to flip a rating (all phones)
+document.addEventListener("click", e => {
+  const el = e.target.closest(".blk"); if (!el) return;
+  const scope = el.closest(".phone");
+  rate(scope, el.dataset.id, el.classList.contains("up") ? "down" : el.classList.contains("down") ? null : "up");
+});
+
+/* ---------- 1: say it ---------- */
+async function playSay() {
+  const s = shell(document.getElementById("P1"), "Evening review", "Tue 10");
+  ribbon(s, 1); head(s); const day = dayCanvas(s, 330); const d = dock(s, "Hold to talk"); tally(s);
+  d.msg.textContent = "How did today feel? Tell me what gave you energy and what took it.";
+  await wait(1400);
+  d.mic.classList.add("live"); d.who.textContent = "You"; d.who.classList.remove("coach"); d.txt.innerHTML = `<span class="wave"><i></i><i></i><i></i><i></i><i></i></span> Listening`;
+  d.msg.innerHTML = "";
+  for (const p of SPEECH) {
+    const span = document.createElement("span"); span.className = "ph"; d.msg.appendChild(span); d.msg.append(" ");
+    const words = p.text.split(" ");
+    for (let i = 1; i <= words.length; i++) { span.textContent = words.slice(0, i).join(" "); await wait(120); }
+    span.classList.add(p.r);
+    for (const id of p.ids) {
+      const target = day.querySelector(`.blk[data-id="${id}"]`);
+      const dot = document.createElement("div"); dot.className = "spark-dot"; dot.style.background = p.r === "up" ? "var(--up)" : "var(--down)";
+      s.appendChild(dot);
+      const a = rect(span), b = rect(target), o = rect(s);
+      const x0 = a.left - o.left + a.width / 2, y0 = a.top - o.top, x1 = b.left - o.left + b.width - 40, y1 = b.top - o.top + b.height / 2;
+      await dot.animate([{ transform:`translate(${x0}px,${y0}px) scale(.6)` }, { transform:`translate(${(x0 + x1) / 2 + 30}px,${(y0 + y1) / 2}px) scale(1.2)`, offset:.5 }, { transform:`translate(${x1}px,${y1}px) scale(.8)`, opacity:.2 }], { duration:600 / speed, easing:EASE }).finished;
+      dot.remove(); rate(s, id, p.r);
+    }
+    await wait(250);
+  }
+  d.mic.classList.remove("live"); d.txt.textContent = "Hold to talk";
+  await wait(800);
+  d.who.textContent = "Coach"; d.who.classList.add("coach");
+  day.querySelector('.blk[data-id="oo"]').classList.add("ask");
+  d.msg.innerHTML = `Got 6 of 7. And the 1:1 with Sam?<div class="chips"><button class="u" data-r="up">↑ Energizing</button><button class="d" data-r="down">↓ Draining</button><button class="ghostbtn">Skip</button></div>`;
+  d.msg.querySelectorAll("button").forEach(b => b.onclick = e => { e.stopPropagation(); rate(s, "oo", b.dataset.r || null); d.msg.textContent = "Thanks. Meetings drained you twice today; I'll keep an eye on that."; });
+  await wait(1600);
+  if (day.querySelector(".blk.ask")) d.msg.querySelector(".d").click();
+}
+
+/* ---------- 2: flick it ---------- */
+async function playFlick() {
+  const s = shell(document.getElementById("P2"), "Evening review", "Tue 10");
+  ribbon(s, 1); head(s); const day = dayCanvas(s, 330); const d = dock(s, "Or say how it went…"); tally(s);
+  d.msg.textContent = "Flick each block: up if it gave you energy, down if it took it.";
+  const f = document.createElement("div"); f.className = "finger"; day.appendChild(f);
+  const top = day.querySelector(".zone.top"), bot = day.querySelector(".zone.bot");
+  await wait(1200);
+  for (const b of TUE) {
+    const el = day.querySelector(`.blk[data-id="${b.id}"]`), r = TUE_RATED[b.id], dir = r === "up" ? -1 : 1;
+    const x = 150, y0 = el.offsetTop + el.offsetHeight / 2;
+    f.style.left = x + "px"; f.style.top = y0 + "px";
+    await f.animate([{ opacity:0, transform:"translate(-50%,-50%) scale(1.4)" }, { opacity:1, transform:"translate(-50%,-50%) scale(1)" }], { duration:220 / speed, fill:"forwards" }).finished;
+    (r === "up" ? top : bot).classList.add("show");
+    const o = { duration:320 / speed, easing:"ease-out" };
+    await Promise.all([
+      el.animate([{ transform:"none" }, { transform:`translateY(${dir * 26}px) rotate(${dir * -1.5}deg)` }, { transform:"none" }], { duration:620 / speed, easing:EASE }).finished,
+      f.animate([{ top:y0 + "px" }, { top:y0 + dir * 26 + "px" }], o).finished.then(() => rate(s, b.id, r)),
+    ]);
+    (r === "up" ? top : bot).classList.remove("show");
+    f.animate([{ opacity:1 }, { opacity:0 }], { duration:160 / speed, fill:"forwards" });
+    await wait(260);
+  }
+  d.msg.textContent = "All 7 rated: 3 up, 4 down. Afternoons were the heavy part.";
+}
+
+/* ---------- 3: patterns ---------- */
+const BY_TAG = [["#running", 0, 6], ["#writing", 0, 4], ["#deep-work", 1, 4], ["#meetings", 5, 1], ["#admin", 4, 0]];
+const BY_TIME = [["Morning", 2, 13], ["Afternoon", 8, 2]];
+async function playPattern() {
+  const s = shell(document.getElementById("P3"), "Weekly review", "Nov 9 – 15");
+  const rb = ribbon(s, -1, TUE_RATED);
+  const mk = (title, rows, note) => {
+    const sec = document.createElement("div"); sec.className = "sect";
+    sec.innerHTML = `<h3>${title}<em>${note}</em></h3>` + rows.map(([n, dn, up]) => `<div class="div" data-tag="${n}"><span class="nm">${n}</span><span class="l"><i data-w="${dn}"></i><b style="left:2px">${dn || ""}</b></span><span class="r"><i data-w="${up}"></i><b style="right:2px">${up || ""}</b></span></div>`).join("") + `<div class="legend"><span>↓ draining</span><span>energizing ↑</span></div>`;
+    s.appendChild(sec); return sec;
+  };
+  const tags = mk("By label", BY_TAG, "25 ratings");
+  mk("By time of day", BY_TIME, "");
+  const card = document.createElement("div"); card.className = "insight"; s.appendChild(card);
+  const max = 16;
+  await wait(500);
+  s.querySelectorAll(".div i").forEach((i, k) => setTimeout(() => i.style.width = (i.dataset.w / max * 100) + "%", k * 70 / speed));
+  await wait(1400);
+  card.innerHTML = `<div class="k">Coach noticed</div><span class="msg"></span>`;
+  const text = `Meetings drained you 5 of 6 times, mostly after 15:00. On Tuesday you said the design review <q>totally drained me</q>. Mornings are your best time: 13 of 15 energizing.`;
+  const msg = card.querySelector(".msg"); const words = text.split(" ");
+  for (let i = 1; i <= words.length; i++) { msg.innerHTML = words.slice(0, i).join(" "); await wait(40); }
+  card.insertAdjacentHTML("beforeend", `<div class="chips"><button>Keep afternoons meeting-light</button><button class="ghostbtn">Not now</button></div>`);
+  const highlight = tag => {
+    s.querySelectorAll(".div").forEach(r => r.classList.toggle("hl", r.dataset.tag === tag));
+    rb.classList.toggle("dim", !!tag); rb.querySelectorAll(".sl").forEach(x => x.classList.toggle("hl", x.dataset.tag === tag));
+  };
+  s.querySelectorAll(".div").forEach(r => r.onclick = () => highlight(r.classList.contains("hl") ? null : r.dataset.tag));
+  await wait(900); highlight("#meetings");
+}
+
+let running = false;
+async function play() {
+  if (running) return; running = true;
+  await Promise.all([playSay(), playFlick(), playPattern()]);
+  running = false;
+}
+document.getElementById("play").onclick = play;
+document.getElementById("slow").onclick = e => { speed = speed === 1 ? .5 : speed === .5 ? 2 : 1; e.target.textContent = `Speed: ${speed}×`; };
+play();
+</script>
+</body>
+</html>

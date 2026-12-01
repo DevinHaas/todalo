@@ -1,6 +1,10 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { CalendarAccountDto, CalendarEventDto, CalendarVisibilityInput } from "../../../packages/server/src/calendar-input";
+import type { NudgeDto } from "../../../packages/server/src/nudges";
+import type { TaskDto } from "./tasks";
+import { localZone } from "./seasons";
+import { browserNotifies, canNotify } from "./ritual-notify";
 import { AccountTransportError, nativeAccountError, type AccountErrorCode } from "./errors";
 import { dayKey } from "./schedule";
 import { change, optimistic } from "./optimistic";
@@ -148,18 +152,49 @@ export function openEvent(event: CalendarEventDto, click: { preventDefault(): vo
 
 /* Live updates: client side of GET /api/v1/stream (contract in packages/server/src/calendar-input.ts). */
 
-export interface LiveListener { ready(): void; change(topic: string): void; closed(error?: AccountTransportError): void }
+/** What a task write's `sync` frame carries (calendar-input.ts contract): applied before the pull. */
+export interface LiveWritten { tasks?: TaskDto[]; deleted?: string[] }
+/** The frame's tasks and deleted IDs, kept only when well formed. */
+export function liveWritten(frame: { tasks?: unknown; deleted?: unknown }): LiveWritten | undefined {
+  const tasks = Array.isArray(frame.tasks) ? frame.tasks.filter((task): task is TaskDto => Boolean(task) && typeof task === "object" && typeof (task as TaskDto).id === "string") : [];
+  const deleted = Array.isArray(frame.deleted) ? frame.deleted.filter((id): id is string => typeof id === "string") : [];
+  return tasks.length || deleted.length ? { tasks, deleted } : undefined;
+}
+
+export interface LiveListener {
+  ready(): void; change(topic: string, written?: LiveWritten): void; closed(error?: AccountTransportError): void;
+  /**
+   * Goals ticket 27: an accountability notification due now. Only a device that
+   * can show it asks (sends its time zone): the server then counts it as delivered.
+   */
+  nudge?(nudge: NudgeDto): void;
+}
 /** Opens one stream; the returned function closes it. `closed` fires when it ends by itself. */
 export interface LiveTransport { open(listener: LiveListener): () => void }
+
+/** A nudge frame's NudgeDto, or null when malformed. */
+function parseNudge(value: unknown): NudgeDto | null {
+  const nudge = value as Partial<NudgeDto> | null;
+  const text = (field: unknown) => typeof field === "string";
+  const id = (field: unknown) => field == null || text(field);
+  return nudge && text(nudge.key) && text(nudge.kind) && text(nudge.title) && text(nudge.body) && id(nudge.goalId) && id(nudge.taskId) ? nudge as NudgeDto : null;
+}
 
 /** Browser: same-origin EventSource with the cookie session. It reconnects by itself while it can. */
 export function browserLiveTransport(create = (url: string) => new EventSource(url, { withCredentials: true })): LiveTransport {
   return {
     open(listener) {
-      const source = create("/api/v1/stream");
+      const source = create(browserNotifies() ? `/api/v1/stream?timeZone=${encodeURIComponent(localZone())}` : "/api/v1/stream");
       source.addEventListener("ready", () => listener.ready());
       source.addEventListener("change", (event) => {
-        try { listener.change(String(JSON.parse((event as MessageEvent).data).topic)); } catch { /* malformed frames are ignored */ }
+        let frame: { topic?: unknown; tasks?: unknown; deleted?: unknown };
+        try { frame = JSON.parse((event as MessageEvent).data); } catch { return; /* malformed frames are ignored */ }
+        listener.change(String(frame.topic), liveWritten(frame));
+      });
+      source.addEventListener("nudge", (event) => {
+        let nudge: NudgeDto | null = null;
+        try { nudge = parseNudge(JSON.parse((event as MessageEvent).data)); } catch { /* malformed frames are ignored */ }
+        if (nudge) listener.nudge?.(nudge);
       });
       source.onerror = () => { if (source.readyState === EventSource.CLOSED) listener.closed(); };
       return () => source.close();
@@ -167,7 +202,7 @@ export function browserLiveTransport(create = (url: string) => new EventSource(u
   };
 }
 
-type NativeLiveMessage = { type: "ready" } | { type: "change"; topic: string } | { type: "closed"; error: string | null };
+type NativeLiveMessage = { type: "ready" } | { type: "change"; topic: string; tasks?: unknown; deleted?: unknown } | { type: "nudge"; nudge: NudgeDto } | { type: "closed"; error: string | null };
 /** Native: Rust holds the bearer and forwards parsed frames over a channel. */
 export function nativeLiveTransport(): LiveTransport {
   let current = 0;
@@ -180,10 +215,12 @@ export function nativeLiveTransport(): LiveTransport {
       channel.onmessage = (message) => {
         if (!open) return;
         if (message.type === "ready") listener.ready();
-        else if (message.type === "change") listener.change(message.topic);
+        else if (message.type === "change") listener.change(message.topic, liveWritten(message));
+        else if (message.type === "nudge") { const nudge = parseNudge(message.nudge); if (nudge) listener.nudge?.(nudge); }
         else { open = false; listener.closed(message.error ? nativeAccountError(message.error) : undefined); }
       };
-      invoke("live_stream", { onEvent: channel }).catch((error) => { if (open) { open = false; listener.closed(nativeAccountError(error)); } });
+      canNotify().then(allowed => open ? invoke("live_stream", { onEvent: channel, ...(allowed && { timeZone: localZone() }) }) : undefined)
+        .catch((error) => { if (open) { open = false; listener.closed(nativeAccountError(error)); } });
       return () => { open = false; if (id === current) void invoke("stop_live_stream").catch(() => {}); };
     },
   };
@@ -200,16 +237,21 @@ export const liveTopicKeys: Record<string, (userId: string) => QueryKey[]> = {
   calendar: (userId) => [calendarKeys.all(userId)],
 };
 
+const reopens = new Set<() => void>();
+/** Ticket 27: reconnects the live stream once notifications are allowed, so it now asks for nudges. */
+export const reopenLive = () => { for (const reopen of reopens) reopen(); };
+
 /**
  * Keeps one live stream open for the signed-in user: refetches every live topic
  * when a connection opens (it may have missed changes) and when the app returns
  * to the foreground (iOS suspends streams), and the changed topic's queries on
  * each change. Reconnects with backoff; an expired session asks the account.
  */
-export function startLiveUpdates({ transport, cache, userId, onUnauthenticated, sync, delays = [1_000, 2_000, 5_000, 15_000, 30_000], page = document }: {
+export function startLiveUpdates({ transport, cache, userId, onUnauthenticated, sync, onNudge, delays = [1_000, 2_000, 5_000, 15_000, 30_000], page = document }: {
   transport: LiveTransport; cache: QueryClient; userId: string; onUnauthenticated(): void;
   /** Pulls the delta (sync.ts): on each `sync` change, and to catch up on connect and resume. */
-  sync?: { pull(): Promise<void> };
+  sync?: { pull(): Promise<void>; apply?(written: LiveWritten): Promise<void> };
+  onNudge?(nudge: NudgeDto): void;
   delays?: number[]; page?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
 }) {
   let close: (() => void) | null = null;
@@ -225,7 +267,9 @@ export function startLiveUpdates({ transport, cache, userId, onUnauthenticated, 
     clearTimeout(timer);
     close = transport.open({
       ready() { failures = 0; refresh([...Object.keys(liveTopicKeys), "sync"]); },
-      change(topic) { refresh([topic]); },
+      // A task write's frame carries the tasks: shown now, then the pull as for any change.
+      change(topic, written) { if (written) void sync?.apply?.(written).catch(() => {}); refresh([topic]); },
+      nudge(nudge) { onNudge?.(nudge); },
       closed(error) {
         close = null;
         if (stopped) return;
@@ -234,19 +278,25 @@ export function startLiveUpdates({ transport, cache, userId, onUnauthenticated, 
       },
     });
   }
+  const reopen = () => {
+    if (stopped) return;
+    close?.();
+    failures = 0;
+    connect();
+  };
   // A suspended app's stream may be silently dead, so resuming always reconnects
   // (its ready frame refetches); the direct refresh covers a failed reconnect.
   const resume = () => {
     if (page.visibilityState !== "visible" || stopped) return;
     refresh([...Object.keys(liveTopicKeys), "sync"]);
-    close?.();
-    failures = 0;
-    connect();
+    reopen();
   };
   page.addEventListener("visibilitychange", resume);
+  reopens.add(reopen);
   connect();
   return () => {
     stopped = true;
+    reopens.delete(reopen);
     clearTimeout(timer);
     page.removeEventListener("visibilitychange", resume);
     close?.();

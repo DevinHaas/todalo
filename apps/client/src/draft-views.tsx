@@ -7,7 +7,8 @@
 // Ticket 30: and completions, deletions (red, struck through) and moves to another place.
 // Ticket 31: and new horizons ("To Later"); ticket 32: a tidy-up's Keep ("Stays as it is").
 import { useContext } from "react";
-import { ArrowRight, ArrowUpDown, Check, CircleCheck, CornerDownRight, Minus, Paperclip, Pin, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowRight, ArrowUpDown, Check, CircleCheck, CornerDownRight, Minus, Paperclip, Pin, Plus, Trash2, X } from "lucide-react";
+import { Sprout } from "./sprout";
 import { Button, Hint, List, Spinner } from "./ui";
 import { draftCounts, type DraftDto, type DraftItemDto } from "./coach";
 import { dayKey, labels } from "./schedule";
@@ -83,14 +84,14 @@ export function DraftPanel({ scope, week, draft, drafting, deciding, message, on
   const copy = scopeCopy[scope];
   if (!draft || (!pending.length && !draft.overflow)) return <div className="flex flex-col gap-1.5 pb-1" data-coach-draft="">
     <Button type="button" variant="outline" size="sm" className="self-start" disabled={drafting} onClick={onDraft} data-coach-action={copy.action}>
-      {drafting ? <Spinner /> : <Sparkles className="text-brand" />}{drafting ? copy.drafting : copy.draft}
+      {drafting ? <Spinner /> : <Sprout size={16} still />}{drafting ? copy.drafting : copy.draft}
     </Button>
     {scope === "week" && week && !drafting && <Hint className="text-xs">{week}: primary goals first; secondary-goal work gives way when time is short.</Hint>}
     {message && !drafting && <Hint className="text-xs" aria-live="polite">{message}</Hint>}
   </div>;
   return <section aria-label="Coach draft" data-coach-draft={draft.id} className="flex flex-col gap-2 rounded-lg border border-dashed border-primary p-2.5">
     <div className="flex items-center justify-between gap-2">
-      <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Sparkles aria-hidden="true" className="size-4 shrink-0 text-brand" />Coach draft</h3>
+      <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Sprout size={16} still />Coach draft</h3>
       <span className="truncate text-xs text-muted-foreground" data-draft-counts="">{draftCounts(draft.items)}</span>
     </div>
     {scope === "week" && week && <span className="text-xs text-muted-foreground">{week}</span>}

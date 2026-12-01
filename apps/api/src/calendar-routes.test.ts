@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCalendarRoutes } from "./calendar-routes";
 import { memoryCalendarStore, type StubGoogleEvent } from "../test-fixtures/calendar-store";
-import { publish, subscribe } from "../../../packages/server/src/live";
+import { hasNudgeStream, publish, publishNudge, subscribe, subscribeNudges } from "../../../packages/server/src/live";
 
 const origin = "http://localhost:5173";
 const at = (iso: string) => new Date(iso);
@@ -9,6 +9,7 @@ let google: Map<string, StubGoogleEvent[]>;
 let fixture: ReturnType<typeof memoryCalendarStore>;
 let app: ReturnType<typeof createCalendarRoutes>;
 let unlinked: Headers[];
+let zones: [string, string][];
 
 beforeEach(() => {
   google = new Map([
@@ -32,12 +33,15 @@ beforeEach(() => {
     subscribe, publish,
   });
   unlinked = [];
+  zones = [];
   const disconnect = fixture.store.disconnect;
   app = createCalendarRoutes({
     ...fixture.store,
     verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
     allowedOrigins: new Set([origin]),
     disconnect: async (userId, accountId, session) => { unlinked.push(session); return disconnect(userId, accountId, session); },
+    subscribeNudges,
+    nudgeStream: (userId, zone) => { zones.push([userId, zone]); },
     heartbeatMs: 20,
   });
 });
@@ -199,6 +203,20 @@ describe("live stream and Google webhook", () => {
     const { frames: received, reader } = await frames(stream, 2);
     expect(received).toEqual(["event: ready\ndata: {}", 'event: change\ndata: {"topic":"calendar"}']);
     await reader.cancel();
+  });
+
+  it("sends nudges only on streams opened with a time zone, which becomes the user's", async () => {
+    const [released, current] = await Promise.all([call("GET", "/api/v1/stream", { user: "alice" }), call("GET", "/api/v1/stream?timeZone=Europe/Zurich", { user: "alice" })]);
+    await call("GET", "/api/v1/stream?timeZone=Mars/Olympus", { cookie: "alice" });
+    expect(zones).toEqual([["alice", "Europe/Zurich"], ["alice", "UTC"]]);
+    const nudge = { key: "checkin:2026-10-15", kind: "missedCheckIn" as const, goalId: null, taskId: null, title: "You skipped today's Check-in", body: "Take two minutes." };
+    publishNudge("alice", nudge);
+    publish("alice", "sync"); // a later frame: the released build's stream saw no nudge before it
+    expect((await frames(current, 3)).frames).toEqual(["event: ready\ndata: {}", `event: nudge\ndata: ${JSON.stringify(nudge)}`, 'event: change\ndata: {"topic":"sync"}']);
+    expect((await frames(released, 2)).frames).toEqual(["event: ready\ndata: {}", 'event: change\ndata: {"topic":"sync"}']);
+    expect(hasNudgeStream("alice")).toBe(true);
+    connections.forEach(connection => connection.abort());
+    expect(hasNudgeStream("alice")).toBe(false);
   });
 
   it("unsubscribes when the client disconnects", async () => {

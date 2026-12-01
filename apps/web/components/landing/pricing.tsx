@@ -4,29 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { FOUNDING_MEMBERS } from "@todalo/server/founders";
-
-type Currency = "CHF" | "EUR" | "USD";
-const CURRENCIES: Currency[] = ["CHF", "EUR", "USD"];
-const SYMBOL: Record<Currency, string> = { CHF: "CHF", EUR: "€", USD: "$" };
-
-// ponytail: EUR/USD mirror the CHF numbers (brief §3) until the Stripe Prices exist; Lifetime from the founder offer.
-const PRO = { monthly: 6, yearly: 4 }; // per month; yearly is billed 48 at once, monthly 72 a year → "Save 33%"
-const LIFETIME: Record<Currency, { full: number; founders: number }> = {
-  CHF: { full: 149, founders: 75 },
-  EUR: { full: 159, founders: 79 },
-  USD: { full: 179, founders: 89 },
-};
-
-const EURO = new Set("AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" "));
-/** The visitor's currency from their locale's region, CHF otherwise. */
-function localCurrency(): Currency {
-  try {
-    const region = new Intl.Locale(navigator.language).maximize().region ?? "";
-    if (EURO.has(region)) return "EUR";
-    if (region === "US") return "USD";
-  } catch {}
-  return "CHF";
-}
+import { CURRENCIES, CURRENCY_SYMBOL as SYMBOL, LIFETIME_PRICE as LIFETIME, PRO_PRICE as PRO, localCurrency, type Currency } from "@todalo/server/plans";
 
 const SIGNUP = "/login?mode=signup";
 const noop = () => () => {};

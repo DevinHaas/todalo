@@ -45,10 +45,10 @@ describe("shared account authentication", () => {
   });
 
   it("adds the member badge to the account when membership is known", async () => {
-    const { request } = fixture(3600, async () => ({ number: 42, since: "2026-06-14T00:00:00.000Z", founding: true }));
+    const { request } = fixture(3600, async () => ({ number: 42, since: "2026-06-14T00:00:00.000Z", founding: true, plan: "pro" as const, enforced: false }));
     const cookie = (await signIn(request)).headers.get("set-cookie")!.split(";")[0];
     const body = await (await request("/api/v1/account", { headers: { cookie } })).json() as { member?: unknown };
-    expect(body.member).toEqual({ number: 42, since: "2026-06-14T00:00:00.000Z", founding: true });
+    expect(body.member).toEqual({ number: 42, since: "2026-06-14T00:00:00.000Z", founding: true, plan: "pro", enforced: false });
   });
 
   it("preserves browser cookies and returns only safe account identity", async () => {

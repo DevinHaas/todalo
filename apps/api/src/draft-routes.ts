@@ -7,6 +7,7 @@ import {
 } from "@todalo/server/drafts";
 import { recommendationDraftMessages, recommendationWeek } from "@todalo/server/coach-recommendations";
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
+import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
 
@@ -30,6 +31,8 @@ export interface DraftStore {
   recommendation(userId: string, goalId: string): Promise<string | null>;
   /** Ticket 24: the user's Patterns, sent with every draft. */
   patterns?(userId: string): Promise<PatternRecord[]>;
+  /** Ticket 26: the user's Energy ratings, sent with every draft. */
+  energy?(userId: string): Promise<EnergyFact[]>;
   now?: () => Date;
 }
 
@@ -153,7 +156,7 @@ export function createDraftRoutes(store: DraftStore) {
     })();
     if (!ask) return status(404, NO_RECOMMENDATION);
     let drafted: Omit<NewDraft, "kind" | "period">;
-    const messages = withPatterns(ask.messages, await store.patterns?.(userId) ?? []);
+    const messages = withEnergy(withPatterns(ask.messages, await store.patterns?.(userId) ?? []), energyProfile(await store.energy?.(userId) ?? [], at, zone));
     try { drafted = ask.parse(await store.model(saved).complete({ messages, schema: ask.schema }, request.signal)); }
     catch (error) {
       if (error instanceof CoachModelError) return { draft: null, message: error.message, error: coachErrorDto(error, saved.provider) } satisfies DraftDayDto;

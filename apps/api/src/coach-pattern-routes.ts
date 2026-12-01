@@ -9,6 +9,7 @@ import { seasonSignals, type StatusInputs } from "@todalo/server/goal-status";
 import type { SeasonGoalRecord, SeasonRecord } from "@todalo/server/season-dto";
 import { todayIn } from "@todalo/server/season-days";
 import { zonedTaskDate } from "@todalo/server/dates";
+import { energyProfile, type EnergyFact } from "@todalo/server/energy";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
 
@@ -25,6 +26,8 @@ export interface CoachPatternStore {
   /** False when the user has no such pattern. */
   update(userId: string, id: string, statement: string, at: Date): Promise<boolean>;
   remove(userId: string, id: string): Promise<boolean>;
+  /** Ticket 26: the user's Energy ratings, learned from with the season's goal work. */
+  energy?(userId: string): Promise<EnergyFact[]>;
   now?: () => Date;
 }
 
@@ -69,9 +72,9 @@ export function createCoachPatternRoutes(store: CoachPatternStore) {
       const at = now(), today = todayIn(zone, at);
       const { season } = current;
       const goals = current.goals.filter(goal => !goal.archivedAt);
-      const [inputs, moves] = await Promise.all([store.statusInputs(userId, season), store.moves(userId, zonedTaskDate(season.startDate, "00:00", zone)!)]);
+      const [inputs, moves, rated] = await Promise.all([store.statusInputs(userId, season), store.moves(userId, zonedTaskDate(season.startDate, "00:00", zone)!), store.energy?.(userId) ?? []]);
       const { perGoal } = seasonSignals({ ...season, today, now: at, zone, goalIds: goals.map(goal => goal.goalId), inputs });
-      const facts = learnFacts({ startDate: season.startDate, today, zone, now: at, goals, weeks: perGoal, inputs, moves, known: known.map(row => row.statement) });
+      const facts = learnFacts({ startDate: season.startDate, today, zone, now: at, goals, weeks: perGoal, inputs, moves, known: known.map(row => row.statement), energy: energyProfile(rated, at, zone) });
       if (!facts) return nothing("Not enough to learn from yet: complete, schedule or rate some goal work first.");
       let fresh: ReturnType<typeof parseLearned>;
       try {
@@ -82,7 +85,7 @@ export function createCoachPatternRoutes(store: CoachPatternStore) {
         throw error;
       }
       if (!fresh.length) return nothing("The Coach found nothing new it is sure about.");
-      const source = patternSource(season.startDate, today);
+      const source = patternSource(season.startDate, today, Boolean(facts.energy));
       await store.add(userId, fresh.map(pattern => ({ ...pattern, source })), at);
       return { ...await list(userId), learned: fresh.length } satisfies CoachPatternsDto;
     })

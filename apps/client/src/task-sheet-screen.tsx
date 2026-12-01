@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useEnergy } from "./energy-screens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commentReads, comments as commentTransport } from "./runtime";
 import { commentMutations } from "./comments";
@@ -30,6 +31,7 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
   const list = useQuery({ ...commentReads.task(userId, task?.id ?? ""), enabled: Boolean(task) });
   const goals = useGoalSlots(userId, "tasks", task?.id);
   const milestone = useMilestoneSlots(userId, task?.id);
+  const energy = useEnergy(userId, Boolean(task));
   if (!task) return {};
   const comments: CommentSlots = {
     state: list, onRetry: () => void list.refetch(),
@@ -48,5 +50,6 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
     comments,
     goals,
     milestone,
+    energy: energy.task(task),
   };
 }

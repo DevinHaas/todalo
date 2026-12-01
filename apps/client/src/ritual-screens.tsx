@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { settingsBackground } from "./settings-nav";
 import { Mic, Square } from "lucide-react";
 import { coachReads, reads, ritualReads, rituals, seasonReads, seasons } from "./runtime";
@@ -8,13 +8,17 @@ import { askCoach } from "./coach-bar";
 import { STALE_DAYS, TIDY_PROMPT, staleTasks } from "../../../packages/server/src/task-dto";
 import { seasonMutations, type NextSeason } from "./seasons";
 import { EndSeasonStep, seasonRange } from "./season-views";
-import { addDays, dueRituals, readyRituals, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsDto, type RitualsDto } from "./rituals";
-import { eveningReviewCopy, RatingHistory, RitualPanel, RitualSettingsForm, DueRitualsNav, seasonReviewCopy, WeekSummary, weeklyReviewCopy } from "./ritual-views";
+import { addDays, dueRituals, readyRituals, ritualTimeline, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsDto, type RitualsDto } from "./rituals";
+import { eveningReviewCopy, RatingHistory, RitualPanel, RitualSettingsForm, RitualTimeline, DueRitualsNav, seasonReviewCopy, WeekSummary, weeklyReviewCopy } from "./ritual-views";
 import { createRambleRecorder, type RambleView } from "./ramble";
 import { platform } from "./ramble-screen";
 import { showCalendarDay, useDisplay } from "./schedule-views";
 import { parseDayKey } from "./schedule";
-import { askNotificationPermission, firstTimeFor, notifyReady } from "./ritual-notify";
+import { askNotificationPermission, canNotify, firstTimeFor, notifiedFor, notifyReady } from "./ritual-notify";
+import type { NudgeDto } from "../../../packages/server/src/nudges";
+import { NUDGE, registerPush } from "./push";
+import { reopenLive } from "./calendar";
+import { localZone } from "./seasons";
 import { openPlan } from "./schedule-screens";
 import { planRitual } from "./plan-views";
 import { LoadFailure } from "./goal-views";
@@ -23,6 +27,7 @@ import { openPlanning } from "./planning-screens";
 import { patternMutations } from "./patterns";
 import { reportCoachError } from "./coach-errors";
 import { CardsSkeleton } from "./skeletons";
+import { markStep } from "./onboarding";
 
 // Goals ticket 11: ritual settings, the sidebar entry and the step runner in the right sidebar.
 
@@ -34,6 +39,7 @@ const SHOW_PLAN = "todalo:show-plan";
 export const showWeekPlan = (day: string) => window.dispatchEvent(new CustomEvent(SHOW_PLAN, { detail: day }));
 
 const ritualNames: Record<RitualKind, string> = { checkIn: "Check-in", eveningReview: "Evening review", weeklyReview: "Weekly review", seasonReview: "Season review" };
+const nudgeKinds = ["statusDrop", "missedTask", "missedCheckIn"] as const;
 
 function useRitualWrites(userId: string) {
   const cache = useQueryClient();
@@ -41,7 +47,7 @@ function useRitualWrites(userId: string) {
   const seasonWrites = useMemo(() => seasonMutations(seasons, cache, userId), [cache, userId]);
   return {
     save: useMutation({ mutationFn: writes.save, meta: { action: () => "save your ritual settings" } }),
-    record: useMutation({ mutationFn: writes.record, meta: { action: (run: RitualRun) => `${run.status === "skipped" ? "skip" : "save"} the ${ritualNames[run.kind]}` } }),
+    record: useMutation({ mutationFn: writes.record, onSuccess: (_, run) => { if (run.kind === "checkIn" && run.status === "completed") markStep("checkIn"); }, meta: { action: (run: RitualRun) => `${run.status === "skipped" ? "skip" : "save"} the ${ritualNames[run.kind]}` } }),
     // Ticket 14: the existing End season write (carrying goals into the next season), then the review's own ratings.
     review: useMutation({
       mutationFn: async ({ seasonId, period, ratings, next }: { seasonId: string; period: string; ratings: RatingDto[]; next: NextSeason | null }) => {
@@ -60,20 +66,33 @@ export function useRitualTaskIds(userId: string): ReadonlyMap<string, RitualKind
     data?.settings[kind].enabled && data[kind].taskId ? [[data[kind].taskId!, kind] as const] : [])), [data]);
 }
 
+/**
+ * Saves ritual settings, first asking for notification permission when a notifying ritual
+ * (or notifications) is turned on (Settings › Rituals and onboarding).
+ */
+export function useSaveRitualSettings(userId: string) {
+  const { save } = useRitualWrites(userId);
+  return (before: RitualSettingsDto, settings: RitualSettingsDto) => {
+    // Ticket 14b: ask for notification permission when a notifying ritual (or notifications) is first turned on.
+    const turnedOn = (["checkIn", "eveningReview", "weeklyReview"] as const).some(kind => settings[kind].enabled && !before[kind].enabled) || (settings.notify && !before.notify);
+    // Ticket 27: likewise when an accountability notification is turned on. Once allowed, the live stream
+    // reopens asking for nudges (with the time zone) and the server can push them while todalo is closed.
+    if ((settings.notify && turnedOn) || nudgeKinds.some(kind => settings.nudges[kind] && !before.nudges[kind])) {
+      void askNotificationPermission().then(async () => { if (await canNotify()) { reopenLive(); await registerPush(localZone()); } });
+    }
+    save.mutate(settings);
+  };
+}
+
 export function RitualSettingsScreen({ userId }: { userId: string }) {
   const query = useQuery(ritualReads.state(userId));
-  const { save } = useRitualWrites(userId);
+  const saveSettings = useSaveRitualSettings(userId);
   const navigate = useNavigate();
   const location = useLocation();
   if (query.status === "pending") return <CardsSkeleton rows={3} label="Loading rituals" />;
   if (!query.data) return <LoadFailure error={query.error} onRetry={() => void query.refetch()} />;
   const before = query.data.settings;
-  return <RitualSettingsForm settings={before} onChange={(settings: RitualSettingsDto) => {
-    // Ticket 14b: ask for notification permission when a notifying ritual (or notifications) is first turned on.
-    const turnedOn = (["checkIn", "eveningReview", "weeklyReview"] as const).some(kind => settings[kind].enabled && !before[kind].enabled) || (settings.notify && !before.notify);
-    if (settings.notify && turnedOn) void askNotificationPermission();
-    save.mutate(settings);
-  }}
+  return <RitualSettingsForm settings={before} onChange={(settings: RitualSettingsDto) => saveSettings(before, settings)}
     // Opening one closes Settings: the ritual panel sits beside the page.
     rituals={query.data} onOpen={(kind) => { navigate(settingsBackground(location) ?? "/today"); openRitual(kind); }} />;
 }
@@ -84,6 +103,14 @@ export function RitualsSidebar({ userId }: { userId: string }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(timer); }, []);
   return query.data ? <DueRitualsNav due={dueRituals(query.data, now)} onStart={openRitual} /> : null;
+}
+
+/** The phone's Today card: today's rituals as a timeline (hidden from md up); re-checked each minute. */
+export function TodayRituals({ userId }: { userId: string }) {
+  const query = useQuery(ritualReads.state(userId));
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(timer); }, []);
+  return query.data ? <RitualTimeline items={ritualTimeline(query.data, now)} onStart={openRitual} /> : null;
 }
 
 /**
@@ -133,8 +160,14 @@ function useRitualNotifications(userId: string, data: RitualsDto | undefined, re
       const now = new Date();
       return state ? readyRituals(state, `${pad(now.getHours())}:${pad(now.getMinutes())}`, now.getDay()) : [];
     };
+    let fetchedAt = 0;
     const tick = async () => {
-      if (!due(latest.current.data).length) return;
+      const ready = due(latest.current.data);
+      if (!ready.length) return;
+      // Already notified for every due ritual: a fresh read matters only if the cached state is old
+      // (a new period), so every 5 minutes instead of every 30 seconds for the rest of the day.
+      if (ready.every(({ kind, period }) => notifiedFor(userId, kind, period)) && Date.now() - fetchedAt < 5 * 60_000) return;
+      fetchedAt = Date.now();
       // The cached state may be hours old: confirm against a fresh read before notifying.
       for (const { kind, period } of due((await latest.current.refetch()).data)) {
         if (firstTimeFor(userId, kind, period)) void notifyReady(readyTitles[kind], readyBodies[kind], () => openRitual(kind));
@@ -143,6 +176,34 @@ function useRitualNotifications(userId: string, data: RitualsDto | undefined, re
     void tick();
     const timer = setInterval(() => void tick(), 30_000);
     return () => clearInterval(timer);
+  }, [userId]);
+}
+
+/**
+ * Ticket 27: shows the accountability notifications the live stream brings
+ * (the server applies the toggles, quiet hours and the cap of two a day).
+ * A device the server pushes to gets none here: its push shows them (push.ts).
+ * Each key shows once per account and session; its tag merges open tabs' copies.
+ */
+function useNudges(userId: string) {
+  const navigate = useNavigate();
+  const latest = useRef(navigate);
+  latest.current = navigate;
+  useEffect(() => {
+    const shown = new Set<string>();
+    const open = (nudge: NudgeDto) => {
+      if (nudge.kind === "missedCheckIn") openRitual("checkIn");
+      else if (nudge.taskId) latest.current(`/tasks/${encodeURIComponent(nudge.taskId)}`);
+      else if (nudge.goalId) latest.current(`/goals/${encodeURIComponent(nudge.goalId)}`);
+    };
+    const show = (event: Event) => {
+      const nudge = (event as CustomEvent<NudgeDto>).detail;
+      if (shown.has(nudge.key)) return;
+      shown.add(nudge.key);
+      void notifyReady(nudge.title, nudge.body, () => open(nudge), nudge.key);
+    };
+    window.addEventListener(NUDGE, show);
+    return () => window.removeEventListener(NUDGE, show);
   }, [userId]);
 }
 
@@ -176,6 +237,10 @@ export function RitualHost({ userId }: { userId: string }) {
   const connected = Boolean(useQuery(coachReads.provider(userId)).data?.provider);
   const cache = useQueryClient();
   useRitualNotifications(userId, query.data, query.refetch);
+  useNudges(userId);
+  // Ticket 27: once per start and account, lets the server push nudges while todalo is closed.
+  // Even with every toggle off: the upsert moves a shared device off the previous account's nudges.
+  useEffect(() => { void canNotify().then(allowed => allowed && registerPush(localZone())); }, [userId]);
   // Ending refetches the season before the review closes: keep showing the season under review meanwhile.
   const reviewed = useRef<typeof season.data>(undefined);
   if (!review.isPending) reviewed.current = season.data;
@@ -201,6 +266,14 @@ export function RitualHost({ userId }: { userId: string }) {
     window.addEventListener(SHOW_PLAN, show);
     return () => { window.removeEventListener(OPEN, start); window.removeEventListener(SHOW_PLAN, show); };
   }, [navigate]);
+  // Ticket 27: a pushed Check-in nudge opens /today?ritual=checkIn (public/sw.js); after the listener above.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const kind = params.get("ritual");
+    if (!kind) return;
+    setParams(next => { next.delete("ritual"); return next; }, { replace: true });
+    if (Object.hasOwn(ritualNames, kind)) openRitual(kind as RitualKind);
+  }, [params, setParams]);
   if (!open || !query.data || season.status === "pending") return null;
   const goals = (shown?.season?.goals ?? []).filter(goal => !goal.archived).map(({ goalId, title, color, icon }) => ({ goalId, title, color, icon }));
   const voice = (append: (text: string) => void) => <VoiceContext onText={append} />;

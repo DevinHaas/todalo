@@ -12,7 +12,7 @@ export const settingsSections = [
   { id: "rituals", name: "Rituals", terms: ["Check-in", "Weekly review", "Season review"] },
   { id: "coach", name: "Coach", terms: ["AI provider", "API key", "OpenAI", "OpenRouter", "Ollama", "Test connection"] },
   { id: "calendars", name: "Calendars", terms: ["Google Calendar", "Show events"] },
-  { id: "integrations", name: "Integrations", terms: ["Import from Todoist"] },
+  { id: "integrations", name: "Integrations", terms: ["Import from Todoist", "AI agents", "MCP", "Claude", "Codex", "Cursor", "API token"] },
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number]["id"];
 

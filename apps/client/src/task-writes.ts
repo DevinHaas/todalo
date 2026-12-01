@@ -4,17 +4,21 @@ import { metadataReads, tasks } from "./runtime";
 import { taskUrl } from "./links";
 import { operationId, taskMutations } from "./tasks";
 import { nativeFeedback } from "./feedback";
+import { markStep } from "./onboarding";
 import type { RowActions } from "./views";
 
 /** The signed-in user's task writes (taskMutations) for any screen. */
 export function useTaskWrites(userId: string) {
   const cache = useQueryClient();
-  const writes = useMemo(() => taskMutations(tasks, cache, userId, nativeFeedback), [cache, userId]);
-  const create = useMutation(writes.create);
+  // Onboarding's checklist ticks "Check off a task" and "Add a task" from here.
+  const writes = useMemo(() => taskMutations(tasks, cache, userId, { play: (event) => { if (event === "taskCompleted") markStep("complete"); nativeFeedback.play(event); } }), [cache, userId]);
+  const create = useMutation({ ...writes.create, mutationFn: async (task: Parameters<typeof writes.create.mutationFn>[0]) => { const saved = await writes.create.mutationFn(task); markStep("add"); return saved; } });
   const complete = useMutation(writes.complete);
   const remove = useMutation(writes.remove);
   const update = useMutation(writes.update);
-  const actions: RowActions = { complete: (task) => complete.mutate({ task, operationId: operationId() }), remove: (task) => remove.mutate(task) };
+  // Stable (TanStack's mutate is), so memoised rows keep it between renders.
+  const { mutate: completeTask } = complete, { mutate: removeTask } = remove;
+  const actions = useMemo<RowActions>(() => ({ complete: (task) => completeTask({ task, operationId: operationId() }), remove: (task) => removeTask(task) }), [completeTask, removeTask]);
   // Failures are toasted (toasts.ts); screens show no inline write banner.
   return { create, complete, remove, update, actions };
 }

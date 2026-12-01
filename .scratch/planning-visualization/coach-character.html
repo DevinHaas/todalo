@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A Coach that feels alive: three characters drawn in the bonsai's dashes</title>
+<style>
+  /* Tokens from apps/client/src/ui/theme.css. The characters use the logo's language: horizontal strokes with round caps (todalo-logo.svg, bonsai-loader.svg). */
+  :root {
+    --brand:#dc4c3e; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --today:#058527;
+    --r-lg:5px; --r-xl:10px; --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+    --being:var(--brand);
+  }
+  body.ink { --being:var(--fg); }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--fg); }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { padding:14px 20px 4px; }
+  header.top h1 { font-size:15px; margin:0; }
+  header.top p { margin:2px 0 0; color:var(--mfg); max-width:900px; }
+  .ctl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 20px 4px; }
+  .ctl b { font-weight:600; margin-right:2px; }
+  .ctl .sep { width:1px; height:18px; background:var(--border); margin:0 6px; }
+  .chip { font:inherit; font-size:12px; border:0; border-radius:999px; padding:3px 10px; background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); cursor:pointer; }
+  .chip.on { background:var(--fg); color:#fff; box-shadow:none; }
+  h2 { font-size:13px; margin:18px 20px 8px; }
+  .cards { display:grid; grid-template-columns:repeat(3, 300px); gap:16px; padding:0 20px; }
+  .card { border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); padding:14px 14px 12px; }
+  .card h3 { margin:0; font-size:13px; }
+  .card .sub { margin:2px 0 0; color:var(--mfg); font-size:12px; min-height:34px; }
+  .stage { height:170px; display:grid; place-items:center; cursor:pointer; }
+  .sizes { display:flex; align-items:center; gap:18px; padding-top:8px; border-top:1px solid var(--border-subtle); color:var(--subtle); font-size:10.5px; }
+  .sizes > div { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .sizes .lab { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--mfg); font-weight:600; }
+  .card ul { margin:8px 0 0; padding-left:16px; color:var(--mfg); font-size:12px; }
+  .card ul li { margin:2px 0; }
+  .being { overflow:visible; display:block; }
+  .being line { stroke:var(--being); stroke-linecap:round; transition:stroke .3s; }
+
+  /* in context */
+  .ctx { display:flex; gap:16px; padding:0 20px 10px; align-items:flex-start; }
+  .win { position:relative; width:640px; height:380px; border-radius:10px; background:#fff; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 14px 36px rgba(0,0,0,.14); overflow:hidden; }
+  .win .tb { height:40px; display:flex; align-items:center; padding:6px 14px 0 70px; font-weight:600; font-size:14px; }
+  .traffic { position:absolute; left:12px; top:14px; display:flex; gap:6px; } .traffic i { width:10px; height:10px; border-radius:50%; background:#e2e2e2; }
+  .cal { position:absolute; left:0; right:0; top:44px; bottom:0; }
+  .cal .hd { display:grid; grid-template-columns:36px repeat(5,1fr); font-size:10.5px; color:var(--subtle); text-align:center; padding:3px 0; border-bottom:1px solid var(--border-subtle); }
+  .cal .cols { position:absolute; inset:22px 0 0 36px; display:grid; grid-template-columns:repeat(5,1fr); }
+  .cal .cols > div { position:relative; border-left:1px solid var(--border-subtle); }
+  .blk { position:absolute; left:2px; right:3px; border-radius:4px; background:var(--bg); border-left:3px solid var(--bd); padding:2px 5px; font-size:10.5px; font-weight:600; white-space:nowrap; overflow:hidden; transition:background .35s, box-shadow .35s, opacity .35s; }
+  .blk.ghost { background:#fff; box-shadow:inset 0 0 0 1px var(--bd); }
+  .blk.ghost::after { content:""; position:absolute; inset:0; border:1px dashed var(--bd); border-left:0; border-radius:inherit; }
+  .rest { position:absolute; right:22px; bottom:18px; z-index:6; cursor:pointer; }
+  .coach { position:absolute; left:95px; width:450px; bottom:14px; z-index:7; background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); display:flex; flex-direction:column; transform-origin:85% 100%; }
+  .coach[hidden] { display:none; }
+  .chd { display:flex; align-items:center; gap:7px; padding:8px 8px 0 10px; font-size:12px; font-weight:600; color:var(--mfg); }
+  .chd .who { cursor:pointer; }
+  .chd .st { font-weight:400; color:var(--subtle); font-size:11.5px; }
+  .chd .sp { flex:1; }
+  .thread { height:132px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:8px; padding:8px 12px; }
+  .msg-u { align-self:flex-end; max-width:82%; background:var(--muted); border-radius:12px 12px 3px 12px; padding:6px 10px; font-size:12.5px; animation:in .3s ease-out both; }
+  .msg-c { font-size:12.5px; padding-left:2px; animation:in .3s ease-out both; }
+  .act { display:inline-flex; align-items:center; gap:6px; margin-top:5px; font-size:11.5px; color:var(--mfg); padding:3px 9px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--border); }
+  .act svg { width:12px; height:12px; color:var(--today); }
+  .bar { display:flex; align-items:center; gap:2px; padding:5px; }
+  .bar .f { flex:1; padding:5px 6px; color:var(--subtle); font-size:13px; }
+  .ib { width:28px; height:28px; border-radius:var(--r-lg); display:grid; place-items:center; color:var(--mfg); flex:none; }
+  .ib svg { width:15px; height:15px; }
+  .ib.send { background:#ececec; color:#fff; }
+  .empty { width:300px; height:380px; border-radius:10px; box-shadow:0 0 0 1px rgb(0 0 0 / .12), 0 14px 36px rgba(0,0,0,.14); display:flex; flex-direction:column; align-items:center; padding:20px 16px 14px; }
+  .empty .hd { align-self:stretch; display:flex; align-items:center; font-size:12px; color:var(--mfg); font-weight:600; gap:6px; }
+  .empty .hd .sp { flex:1; }
+  .empty .mid { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; cursor:pointer; }
+  .empty .mid p { margin:0; font-size:15px; font-weight:600; }
+  .empty .mid small { color:var(--subtle); font-size:12px; margin-top:-8px; }
+  .empty .bar { align-self:stretch; border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); }
+  .notes { padding:4px 20px 30px; color:var(--mfg); max-width:1000px; }
+  .notes li { margin:3px 0; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></symbol>
+</svg>
+<header class="top">
+  <h1>A Coach that feels alive</h1>
+  <p>Three characters drawn in the logo's language: horizontal strokes with round ends, like the bonsai. The strokes slide into a new shape for each state, so the Coach visibly listens, thinks, talks and acts. That keeps the "magical, transformative" feel of the liquid button without looking like a button. Move your pointer: they all watch it. Click one to poke it.</p>
+</header>
+<div class="ctl" id="ctl">
+  <b>State</b>
+  <button class="chip on" data-s="auto">Auto</button>
+  <button class="chip" data-s="idle">Idle</button>
+  <button class="chip" data-s="listen">Listening</button>
+  <button class="chip" data-s="think">Thinking</button>
+  <button class="chip" data-s="speak">Talking</button>
+  <button class="chip" data-s="act">Changing your plan</button>
+  <button class="chip" data-s="done">Done</button>
+  <span class="sep"></span><b>Colour</b>
+  <button class="chip on" data-c="brand">Brand red</button>
+  <button class="chip" data-c="ink">Ink, like the logo</button>
+</div>
+
+<h2>Three characters</h2>
+<div class="cards">
+  <div class="card"><h3>A · Sprout</h3><p class="sub">A young bonsai: the logo's tree, small and alive. Eyes sit in the canopy. Leaves fall while it thinks, and it grows a little when you finish something.</p>
+    <div class="stage" data-k="sprout"></div>
+    <div class="sizes" data-k="sprout"></div>
+    <ul><li>Strongest story: your Coach is the tree you grow.</li><li>Busiest at small sizes; trunk drops below 28px.</li></ul></div>
+  <div class="card"><h3>B · Dash</h3><p class="sub">A round face made of strokes. The eyes and mouth are gaps in the lines, so blinking is just a gap closing.</p>
+    <div class="stage" data-k="dash"></div>
+    <div class="sizes" data-k="dash"></div>
+    <ul><li>Most expressive and still readable at 20px.</li><li>The canopy's shape without the tree.</li></ul></div>
+  <div class="card"><h3>C · Wisp</h3><p class="sub">Six loose strokes with no face. It shows feeling only through how the strokes move: a waveform, an orbit, an arrow, a check.</p>
+    <div class="stage" data-k="wisp"></div>
+    <div class="sizes" data-k="wisp"></div>
+    <ul><li>Calmest and most abstract, the least "cute".</li><li>The states are the clearest signals.</li></ul></div>
+</div>
+
+<h2>In context <span style="font-weight:400;color:var(--subtle)">· character:</span>
+  <button class="chip" data-ctx="sprout">Sprout</button> <button class="chip on" data-ctx="dash">Dash</button> <button class="chip" data-ctx="wisp">Wisp</button></h2>
+<div class="ctx">
+  <div class="win" id="W">
+    <div class="traffic"><i></i><i></i><i></i></div><div class="tb">Upcoming</div>
+    <div class="cal"><div class="hd"><span></span><span>Mon 9</span><span>Tue 10</span><span style="color:var(--brand);font-weight:600">Wed 11</span><span>Thu 12</span><span>Fri 13</span></div><div class="cols"><div></div><div></div><div></div><div></div><div></div></div></div>
+    <div class="rest" title="Coach"></div>
+    <div class="coach" hidden>
+      <div class="chd"><span class="who"></span>Coach<span class="st"></span><span class="sp"></span><span class="ib">${max}</span></div>
+      <div class="thread"></div>
+      <div class="bar"><span class="ib"><svg class="i"><use href="#paperclip"/></svg></span><div class="f">Ask the Coach or ask for a change…</div><span class="ib"><svg class="i"><use href="#mic"/></svg></span><span class="ib send"><svg class="i"><use href="#arrow-up"/></svg></span></div>
+    </div>
+  </div>
+  <div class="empty">
+    <div class="hd">Coach<span class="sp"></span><span class="ib"><svg class="i"><use href="#min"/></svg></span></div>
+    <div class="mid" id="E"><p>What's on your mind?</p><small>Talk, ask, or plan your week.</small></div>
+    <div class="bar"><span class="ib"><svg class="i"><use href="#paperclip"/></svg></span><div class="f">Ask the Coach…</div><span class="ib"><svg class="i"><use href="#mic"/></svg></span><span class="ib send"><svg class="i"><use href="#arrow-up"/></svg></span></div>
+  </div>
+</div>
+<ul class="notes">
+  <li><b>Closed, it isn't a button.</b> It sits in the corner of the main column, breathing and watching the pointer. Clicking it hops it into the Coach header, where it stays as the Coach's face (replacing Sparkles).</li>
+  <li><b>States come straight from the chat:</b> listening while the mic is open, thinking while waiting for the reply, talking while text streams, changing your plan while a draft is placed, done on approve. It needs no new data.</li>
+  <li><b>Reduced motion:</b> keeps the shapes per state and drops the idle sway and blinking.</li>
+</ul>
+<script>
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wob = (t, s) => Math.sin(t * 1.7 + s) * .5 + Math.sin(t * 2.9 + s * 1.3) * .3 + Math.sin(t * 5.3 + s * 2.1) * .2;
+const voice = (t, i) => clamp(.5 + .5 * wob(t * 2.4, i * 1.9), 0, 1) * (.55 + .45 * Math.abs(Math.sin(t * 3.3 + i * .4)));
+const blinkAt = (t, seed) => { const P = 3.6 + seed, ph = (t + seed * 1.7) % P; return ph < .16 ? Math.sin(ph / .16 * Math.PI) : 0; };
+const ease = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+
+// One row of strokes, cut by up to two gaps (eyes, a mouth, the logo's breaks). Always 3 segments, so rows can morph.
+function row(y, x0, x1, gaps = [], o = 1) {
+  const g = gaps.filter(g => g.w > 0 && g.c - g.w / 2 > x0 + 1 && g.c + g.w / 2 < x1 - 1).sort((a, b) => a.c - b.c).slice(0, 2);
+  const p = [x0]; g.forEach(q => p.push(q.c - q.w / 2, q.c + q.w / 2)); p.push(x1);
+  const out = []; for (let i = 0; i < p.length; i += 2) out.push({ y, a:p[i], b:p[i + 1], o });
+  while (out.length < 3) out.push({ ...out[out.length - 1] });
+  return out;
+}
+const hidden = (x = 50, y = 50) => ({ y, a:x, b:x, o:0 });
+
+const KINDS = {
+  // B · a round face; eyes and mouth are gaps
+  dash: {
+    rows: n => n, count: n => n * 3, sw: n => n >= 9 ? 4 : 7,
+    shape(be, t) {
+      const n = be.rows, el = t - be.since, s = be.state, R = 40, sw = this.sw(n);
+      let sy = 1 + .025 * Math.sin(t * 2.2), sx = 1, eye = 9, gx = be.gaze.x * 7, gy = be.gaze.y < -.45 ? -1 : 0;
+      let mouth = 0, wave = 0, amp = false, shear = 0, hop = 0, blink = be.still ? 0 : blinkAt(t, be.seed);
+      if (s === "listen") { amp = true; eye = 11; sx = 1.04; blink = 0; }
+      if (s === "think") { gx = 8; gy = -1; wave = 2.5; eye = 7; blink = 0; }
+      if (s === "speak") mouth = 3 + 11 * clamp(wob(t * 4, 1) + .3, 0, 1);
+      if (s === "act") { shear = .5 * ease(el * 2); eye = 6; gx = 6; }
+      if (s === "done") { mouth = 18; eye = 6; hop = el < 1.4 ? Math.abs(Math.sin(el * 7)) * 6 * (1 - el / 1.4) : 0; }
+      if (t - be.poke < .4) { sy *= .84; sx *= 1.08; blink = 1; }
+      const e = Math.floor(n * .4) - (n < 7 ? 1 : 0), m = Math.floor(n * .72), out = [];
+      for (let i = 0; i < n; i++) {
+        const y0 = 50 - R + 2 * R * (i + .5) / n, dy = y0 - 50;
+        let hw = Math.sqrt(Math.max(0, R * R - dy * dy)) * sx;
+        if (amp) hw *= .72 + .32 * voice(t, i);
+        const x = 50 + wave * Math.sin(t * 4 + i * .8) + shear * (R - Math.abs(dy)) - shear * 12 + (s === "act" ? Math.sin(t * 7) * 2 : 0);
+        const y = 50 + dy * sy - hop;
+        const gaps = [];
+        const eyeRow = i === e + gy || (n >= 9 && i === e + gy + 1 && s !== "done" && s !== "act");
+        if (eyeRow) { const w = (eye * (1 - blink)) + (eye * (1 - blink) > .3 ? sw : 0); gaps.push({ c:x - 14 + gx, w }, { c:x + 14 + gx, w }); }
+        if (i === m && mouth > .3) gaps.push({ c:x + gx * .4, w:mouth + sw });
+        out.push(...row(y, x - hw, x + hw, gaps));
+      }
+      return out;
+    },
+  },
+  // A · a young bonsai with eyes in its canopy
+  sprout: {
+    rows: n => n, count: n => n * 3 + 3, sw: n => n >= 10 ? 3.4 : 6,
+    shape(be, t) {
+      const n = be.rows, el = t - be.since, s = be.state, sw = this.sw(n);
+      let eye = 8, gx = be.gaze.x * 6, gy = be.gaze.y < -.45 ? -1 : 0, mouth = 0, amp = false, lean = 0, hop = 0;
+      let blink = be.still ? 0 : blinkAt(t, be.seed), grow = 0;
+      if (s === "listen") { amp = true; eye = 10; blink = 0; }
+      if (s === "think") { gx = 7; gy = -1; eye = 6; blink = 0; }
+      if (s === "speak") mouth = 3 + 9 * clamp(wob(t * 4, 2) + .3, 0, 1);
+      if (s === "act") { lean = ease(el * 2); eye = 6; gx = 6; }
+      if (s === "done") { mouth = 14; eye = 5; grow = ease(el * 1.5); hop = el < 1.2 ? Math.abs(Math.sin(el * 7)) * 4 * (1 - el / 1.2) : 0; }
+      if (t - be.poke < .4) { blink = 1; hop -= 3; }
+      const top = 16, bot = 88, out = [], canopyRows = [];
+      for (let i = 0; i < n; i++) {
+        const y = top + (bot - top) * i / (n - 1), v = i / (n - 1);
+        if (i === n - 1) { out.push(...row(y, 24, 76)); continue; }               // ground line
+        if (v < .6) {                                                               // canopy
+          const k = (v - .27) / .34, hw0 = 44 * Math.sqrt(Math.max(.06, 1 - k * k));
+          let hw = amp ? hw0 * (.72 + .32 * voice(t, i)) : hw0;
+          const sway = be.still ? 0 : Math.sin(t * 1.3 + v * 3) * 2.2 * (1 - v);
+          const x = 52 + sway + lean * 12 * (1 - v) + (s === "act" ? Math.sin(t * 6 + i) * 1.5 : 0);
+          canopyRows.push(i);
+          out.push({ i, y:y - hop, x, hw });
+          continue;
+        }
+        const tv = (v - .6) / .3;                                                    // trunk: a few short strokes leaning left, like the logo
+        const x = 52 - tv * 16, w = 6 + (1 - tv) * 4;
+        out.push(...row(y, x - w, x + w));
+      }
+      // canopy rows: eyes, mouth and the logo's small breaks
+      const eyeRow = canopyRows[Math.min(canopyRows.length - 1, Math.round(canopyRows.length * .5) + gy)];
+      const mouthRow = canopyRows[Math.min(canopyRows.length - 1, Math.round(canopyRows.length * .5) + 1 + (n >= 10 ? 1 : 0))];
+      const final = [];
+      for (const r of out) {
+        if (r.i === undefined) { final.push(r); continue; }
+        const gaps = [];
+        if (r.i === eyeRow || (n >= 10 && r.i === eyeRow + 1 && s !== "done" && s !== "act")) {
+          const w = eye * (1 - blink); gaps.push({ c:r.x - 12 + gx, w:w > .3 ? w + sw : 0 }, { c:r.x + 12 + gx, w:w > .3 ? w + sw : 0 });
+        } else if (r.i === mouthRow && mouth > .3) gaps.push({ c:r.x + gx * .4, w:mouth + sw });
+        else if (n >= 10 && r.i % 3 === 0) gaps.push({ c:r.x + ((r.i * 37) % 50) - 25, w:sw + 3 });   // logo-like breaks
+        final.push(...row(r.y, r.x - r.hw, r.x + r.hw, gaps));
+      }
+      // three free leaves: fall while thinking, fly out while acting, one new leaf on top when done
+      for (let j = 0; j < 3; j++) {
+        if (s === "think" && j < 2) {
+          const P = 2.2, ph = ((t + j * 1.1) % P) / P, x0 = 30 + j * 38;
+          final.push({ y:34 + ph * 54, a:x0 + Math.sin(ph * TAU * 1.5) * 6 - 4, b:x0 + Math.sin(ph * TAU * 1.5) * 6 + 4, o:ph < .85 ? 1 : (1 - ph) / .15 });
+        } else if (s === "act") {
+          const P = 1.1, ph = ((t + j * .37) % P) / P, y0 = 26 + j * 12;
+          final.push({ y:y0 - ph * 6, a:70 + ph * 40, b:78 + ph * 40, o:1 - ph });
+        } else if (s === "done" && j === 0) final.push({ y:6 - hop, a:50 - 8 * grow, b:50 + 8 * grow, o:grow });
+        else final.push(hidden(52, 30));
+      }
+      return final;
+    },
+  },
+  // C · six loose strokes with no face
+  wisp: {
+    rows: () => 6, count: () => 6, sw: n => 5.5,
+    shape(be, t) {
+      const s = be.state, el = t - be.since, out = [], gx = be.gaze.x * 6, gy = be.gaze.y * 4;
+      const poke = t - be.poke < .45 ? Math.sin((t - be.poke) / .45 * Math.PI) : 0;
+      for (let i = 0; i < 6; i++) {
+        let y, c, len;
+        if (s === "listen") { y = 27 + i * 9.2; c = 50; len = 8 + 34 * voice(t, i); }
+        else if (s === "think") { const a = t * 2.4 + i * TAU / 6; y = 50 + Math.sin(a) * 24; c = 50 + Math.cos(a) * 24; len = 9; }
+        else if (s === "speak") { y = 27 + i * 9.2; c = 50; len = 16 + 22 * Math.max(0, Math.sin(t * 7 - i * .9)); }
+        else if (s === "act") { const k = Math.abs(i - 2.5); y = 27 + i * 9.2; c = 34 + (2.5 - k) * 11 + ((t * 26 + i * 2) % 12); len = 14; }
+        else if (s === "done") { const P = [[24, 46], [33, 55], [42, 64], [55, 52], [67, 40], [79, 28]][i]; const h = el < 1.2 ? Math.abs(Math.sin(el * 7)) * 4 * (1 - el / 1.2) : 0; y = P[1] - h; c = P[0]; len = 9; }
+        else { y = 22 + i * 11 + (be.still ? 0 : Math.sin(t * 1.1 + i) * 3) + gy; c = 50 + (be.still ? 0 : Math.sin(t * .8 + i * 1.7) * 10) + gx; len = 12 + 8 * (.5 + .5 * Math.sin(t * 1.3 + i * 2.3)); }
+        c += poke * (i % 2 ? 9 : -9);
+        out.push({ y, a:c - len / 2, b:c + len / 2, o:1 });
+      }
+      return out;
+    },
+  },
+};
+
+const beings = [];
+class Being {
+  constructor(host, kind, size, { small = size < 40 } = {}) {
+    this.host = host; this.size = size; this.small = small; this.seed = Math.random() * 2;
+    this.state = "idle"; this.since = 0; this.poke = -9; this.gaze = { x:0, y:0 };
+    this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    this.svg.setAttribute("class", "being"); this.svg.setAttribute("viewBox", "0 0 100 100");
+    this.svg.setAttribute("width", size); this.svg.setAttribute("height", size);
+    host.appendChild(this.svg); this.kind(kind); beings.push(this);
+  }
+  kind(k) {
+    this.k = KINDS[k]; this.rows = this.k.rows(k === "dash" ? (this.small ? 5 : 9) : k === "sprout" ? (this.small ? 6 : 11) : 6);
+    this.svg.innerHTML = ""; this.lines = []; this.cur = null;
+    const n = this.k.count(this.rows), sw = this.k.sw(this.rows);
+    for (let i = 0; i < n; i++) { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); l.setAttribute("stroke-width", sw); this.svg.appendChild(l); this.lines.push(l); }
+  }
+  set(s) { if (s !== this.state) { this.state = s; this.since = performance.now() / 1000; } }
+  frame(t, dt) {
+    const T = this.k.shape(this, t);
+    if (!this.cur || this.cur.length !== T.length) this.cur = T.map(x => ({ ...x }));
+    const f = 1 - Math.exp(-dt * 11);
+    T.forEach((g, i) => { const c = this.cur[i]; c.y += (g.y - c.y) * f; c.a += (g.a - c.a) * f; c.b += (g.b - c.b) * f; c.o += (g.o - c.o) * f;
+      const l = this.lines[i]; l.setAttribute("x1", c.a.toFixed(2)); l.setAttribute("x2", Math.max(c.a, c.b).toFixed(2)); l.setAttribute("y1", c.y.toFixed(2)); l.setAttribute("y2", c.y.toFixed(2)); l.setAttribute("opacity", clamp(c.o, 0, 1).toFixed(2)); });
+  }
+}
+let last = performance.now() / 1000;
+(function loop() { const t = performance.now() / 1000, dt = Math.min(.05, t - last); last = t; beings.forEach(b => b.frame(t, dt)); requestAnimationFrame(loop); })();
+addEventListener("pointermove", e => beings.forEach(b => {
+  const r = b.svg.getBoundingClientRect(); if (!r.width) return;
+  b.gaze.x = clamp((e.clientX - r.left - r.width / 2) / 260, -1, 1); b.gaze.y = clamp((e.clientY - r.top - r.height / 2) / 200, -1, 1);
+}));
+
+// gallery
+const gallery = [];
+document.querySelectorAll(".stage").forEach(st => {
+  const b = new Being(st, st.dataset.k, 128); gallery.push(b);
+  st.onclick = () => b.poke = performance.now() / 1000;
+});
+document.querySelectorAll(".sizes").forEach(row => {
+  for (const [px, what] of [[20, "header"], [28, "review bar"], [44, "resting"]]) {
+    const d = document.createElement("div"); row.appendChild(d); gallery.push(new Being(d, row.dataset.k, px)); d.insertAdjacentHTML("beforeend", `<span>${px}px · ${what}</span>`);
+  }
+});
+const ORDER = ["idle", "listen", "think", "speak", "act", "done"];
+let auto = true, ai = 0;
+const setAll = s => { gallery.forEach(b => b.set(s)); document.querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", auto ? x.dataset.s === "auto" || x.dataset.s === s : x.dataset.s === s)); };
+setInterval(() => { if (auto) setAll(ORDER[ai = (ai + 1) % ORDER.length]); }, 2600);
+setAll("idle");
+document.querySelectorAll("[data-s]").forEach(x => x.onclick = () => { auto = x.dataset.s === "auto"; if (!auto) setAll(x.dataset.s); else setAll(ORDER[ai]); });
+document.querySelectorAll("[data-c]").forEach(x => x.onclick = () => { document.body.classList.toggle("ink", x.dataset.c === "ink"); document.querySelectorAll("[data-c]").forEach(y => y.classList.toggle("on", y === x)); });
+
+// in context
+const W = document.getElementById("W"), coach = W.querySelector(".coach"), thread = W.querySelector(".thread"), stl = W.querySelector(".st");
+W.querySelector(".chd .ib").innerHTML = `<svg class="i"><use href="#max"/></svg>`;
+let ctxKind = "dash";
+const rest = new Being(W.querySelector(".rest"), ctxKind, 46), head = new Being(W.querySelector(".who"), ctxKind, 20), big = new Being(document.getElementById("E"), ctxKind, 92);
+document.getElementById("E").prepend(big.svg);
+document.getElementById("E").onclick = () => big.poke = performance.now() / 1000;
+W.querySelector(".rest").onclick = () => rest.poke = performance.now() / 1000;
+document.querySelectorAll("[data-ctx]").forEach(x => x.onclick = () => { ctxKind = x.dataset.ctx; [rest, head, big].forEach(b => b.kind(ctxKind)); document.querySelectorAll("[data-ctx]").forEach(y => y.classList.toggle("on", y === x)); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const COL = { blue:["#dce9fb", "#4a86d8"], purple:["#ece1fa", "#8b5cd6"], green:["#dcf3e4", "#3fa66b"] };
+const cols = W.querySelectorAll(".cal .cols > div"), Y = h => (h - 8) * 30;
+function blk(d, s, e, t, c, ghost) { const el = document.createElement("div"); el.className = "blk" + (ghost ? " ghost" : ""); el.style.cssText = `--bg:${COL[c][0]};--bd:${COL[c][1]};top:${Y(s)}px;height:${(e - s) * 30 - 2}px`; el.textContent = t; cols[d].appendChild(el); return el; }
+[[0, 9, 11, "Deep work", "blue"], [1, 9, 10.5, "Write essay", "purple"], [2, 9.5, 11.5, "Deep work", "blue"], [3, 10, 11, "Review", "blue"], [4, 13, 15, "Deep work", "blue"]].forEach(b => blk(...b));
+async function typeInto(el, text, ms) { const w = text.split(" "); for (let i = 1; i <= w.length; i++) { el.textContent = w.slice(0, i).join(" "); await wait(ms); } }
+async function story() {
+  for (;;) {
+    thread.innerHTML = ""; coach.hidden = true; W.querySelector(".rest").style.visibility = ""; rest.set("idle"); stl.textContent = "";
+    W.querySelectorAll(".blk.new").forEach(x => x.remove());
+    await wait(2600);
+    // hop from the corner into the Coach header
+    rest.poke = performance.now() / 1000; await wait(350);
+    const a = rest.svg.getBoundingClientRect(); coach.hidden = false; const b = head.svg.getBoundingClientRect();
+    coach.animate([{ opacity:0, transform:"translateY(10px) scale(.96)" }, { opacity:1, transform:"none" }], { duration:380, easing:"cubic-bezier(.32,.72,0,1)" });
+    head.svg.animate([{ transform:`translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width})`, transformOrigin:"0 0" }, { transform:"translate(0,-14px) scale(1.15)", offset:.6, transformOrigin:"0 0" }, { transform:"none", transformOrigin:"0 0" }], { duration:650, easing:"cubic-bezier(.3,.7,.3,1)" });
+    W.querySelector(".rest").style.visibility = "hidden";
+    head.set("idle"); await wait(1100);
+    head.set("listen"); stl.textContent = "· listening";
+    const u = document.createElement("div"); u.className = "msg-u"; thread.appendChild(u); await typeInto(u, "Can you fit the investor update in this week?", 150);
+    head.set("think"); stl.textContent = "· thinking"; await wait(1500);
+    head.set("speak"); stl.textContent = "";
+    const c = document.createElement("div"); c.className = "msg-c"; thread.appendChild(c); await typeInto(c, "Thursday 8:00–9:30 is free and mornings are your best focus time. Placing it.", 70);
+    head.set("act"); stl.textContent = "· changing your plan";
+    const g = blk(3, 8, 9.5, "Investor update", "purple", true); g.classList.add("new");
+    g.animate([{ opacity:0, transform:"translateY(-12px)" }, { opacity:1, transform:"none" }], { duration:500, easing:"cubic-bezier(.32,.72,0,1)" });
+    await wait(2200);
+    g.classList.remove("ghost"); head.set("done"); stl.textContent = "";
+    c.insertAdjacentHTML("beforeend", `<br><span class="act"><svg class="i"><use href="#check"/></svg>Added Thu 8:00–9:30 · Undo</span>`);
+    await wait(2600); head.set("idle"); await wait(1800);
+  }
+}
+story();
+</script>
+</body>
+</html>

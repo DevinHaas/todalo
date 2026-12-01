@@ -30,6 +30,17 @@ pub struct SeasonReview {
     enabled: bool,
 }
 
+/// Ticket 27: accountability notifications on or off, and quiet hours (HH:MM).
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Nudges {
+    status_drop: bool,
+    missed_task: bool,
+    missed_check_in: bool,
+    quiet_start: String,
+    quiet_end: String,
+}
+
 /// PUT /api/v1/rituals/settings: which rituals run and when.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,6 +52,9 @@ pub struct RitualSettings {
     season_review: SeasonReview,
     /// Ticket 14b: "Notify me when a ritual is ready".
     notify: bool,
+    /// Ticket 27: absent from older webviews; the server keeps the stored ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nudges: Option<Nudges>,
 }
 
 #[derive(Deserialize, Serialize)]

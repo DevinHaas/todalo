@@ -1,6 +1,7 @@
 // DB side of the Todoist import: load what is already imported, then insert a
 // planned import (from todoist-import.ts) in one Neon batch (one transaction).
 import { db } from "@todalo/db";
+import type { OnboardingAnswers } from "./onboarding-input";
 import { importMappings, labels, projects, sections, taskComments, taskLabels, tasks, user, userSettings } from "@todalo/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { TODOIST, type ImportContext, type ImportPlan, type MappingKind } from "./todoist-import";
@@ -63,8 +64,11 @@ export async function importPromptDue(userId: string, now = new Date()) {
   return Boolean(row && !row.seenAt && now.getTime() - row.createdAt.getTime() < PROMPT_WINDOW);
 }
 
-export async function markImportPromptSeen(userId: string) {
+
+/** Setup (or the Todoist prompt) was answered: hides it on every device, keeping the survey answers when given. */
+export async function markImportPromptSeen(userId: string, answers?: OnboardingAnswers) {
   const now = new Date();
-  await db.insert(userSettings).values({ userId, importPromptSeenAt: now })
-    .onConflictDoUpdate({ target: userSettings.userId, set: { importPromptSeenAt: now, updatedAt: now } });
+  const set = { importPromptSeenAt: now, ...(answers && { onboardingAnswers: answers }) };
+  await db.insert(userSettings).values({ userId, ...set })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { ...set, updatedAt: now } });
 }

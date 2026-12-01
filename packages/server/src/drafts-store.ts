@@ -1,7 +1,7 @@
 // Goals ticket 19: Coach Drafts in the database. The Coach only ever reaches
 // saveDraft; tasks change only through resolveDraft, when the user accepts.
 // Every read and write is scoped to the caller's userId.
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { db } from "@todalo/db";
 import { coachDocuments, coachDraftItems, coachDrafts, goalTasks, taskAttachments, tasks, userSettings } from "@todalo/db/schema";
@@ -24,11 +24,12 @@ const taskColumns = {
   reviewedAt: tasks.reviewedAt,
 };
 
-export async function getDayContext(userId: string): Promise<DayContext> {
+/** `due` narrows the tasks to those due in [from, to) (the nudges' "today"). */
+export async function getDayContext(userId: string, due?: { from: Date; to: Date }): Promise<DayContext> {
   // Ticket 28: the events Today shows (enabled calendars, accounts showing events, no echoes of our own tasks).
   // Ticket 30: and the projects and sections a chat move may use.
   const [rows, current, links, rituals, events, [settings], destinations] = await Promise.all([
-    db.select(taskColumns).from(tasks).where(eq(tasks.userId, userId)),
+    db.select(taskColumns).from(tasks).where(and(eq(tasks.userId, userId), due && gte(tasks.dueDate, due.from), due && lt(tasks.dueDate, due.to))),
     getCurrentSeason(userId), getGoalLinks(userId), getRitualSettings(userId), getCalendarEventsForUser(userId),
     db.select({ share: userSettings.coachShareEventTitles }).from(userSettings).where(eq(userSettings.userId, userId)),
     getOrganizationDestinations(userId),

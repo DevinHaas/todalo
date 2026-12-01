@@ -46,7 +46,7 @@ export function SearchView({ query, state, onSearch, onRetry, ...slots }: Collec
   const submit = (event: FormEvent) => { event.preventDefault(); onSearch(draft); };
   const tasks: TaskDto[] = state.data?.tasks ?? [];
   return <div className="collection">
-    <div className="project-header"><h1 className="page-title">Search</h1>{state.data && !slots.layout && slots.selection?.control}</div>
+    <div className="project-header"><h1 className="page-title">Search</h1></div>
     <form className="search-form" role="search" onSubmit={submit}>
       <input aria-label="Search tasks" name="q" placeholder="Search tasks" enterKeyHint="search" value={draft} onChange={(event) => setDraft(event.target.value)} />
       <button type="submit" className="button outline">Search</button>

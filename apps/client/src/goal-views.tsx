@@ -3,8 +3,9 @@ import { Link, NavLink } from "react-router";
 import {
   Apple, Baby, Bike, BookOpen, Brain, Briefcase, CalendarRange, Camera, Code, Dog, Dumbbell, Flame, Footprints, GraduationCap, Hash, Heart, House, Leaf,
   CalendarClock, Lightbulb, MessageCircle,
-  Moon, Mountain, Music, Palette, Pencil, PenTool, PiggyBank, Plane, Plus, Rocket, Sparkles, Star, Sun, Target, Trophy, Unlink, Users, Wallet, X, type LucideIcon,
+  Moon, Mountain, Music, Palette, Pencil, PenTool, PiggyBank, Plane, Plus, Rocket, Star, Sun, Target, Trophy, Unlink, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
+import { Sprout } from "./sprout";
 import { criteriaProgress, goalColorKeys, goalColorValue, goalIcons, type GoalColor, type GoalIcon as GoalIconName, type GoalDetailDto, type GoalDto, type GoalLinkKind, type GoalPatch, type MilestoneDto } from "./goals";
 import { bandLabels, type GoalBand, type GoalStatusDto, type SeasonTier } from "./seasons";
 import type { ReorderPosition } from "./bulk";
@@ -218,7 +219,7 @@ export interface GoalSeason {
 /** Ticket 17: the Coach's explanation of a goal's status, under its badge. */
 export const CoachExplanation = ({ text }: { text?: string }) => text
   ? <p data-coach-explanation="" className="flex items-start gap-1.5 text-xs-plus text-muted-foreground [overflow-wrap:anywhere]">
-    <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand" aria-hidden="true" /><span><span className="sr-only">Coach: </span>{text}</span></p>
+    <Sprout size={16} still className="mt-px" /><span><span className="sr-only">Coach: </span>{text}</span></p>
   : null;
 
 /** Ticket 21: a goal's Coach recommendation and what the screen does with it. */
@@ -299,7 +300,7 @@ export function GoalView({ state, season, onRetry, onSave, onArchive, onUnlink, 
   // The task rows and composers are legacy markup: they sit outside the UI kit's `.ui` reset scope (ui-scope.test.ts).
   return <div className="max-w-page" data-goal-id={goal.id}><div className="ui">
     <PageHeader icon={<GoalIcon color={goal.color} icon={goal.icon} size="lg" />} title={goal.title} actions={<>
-      {onPlan && !goal.archived && <Button variant="outline" size="sm" data-goal-action="plan" onClick={onPlan}><Sparkles className="text-brand" />Plan with the Coach</Button>}
+      {onPlan && !goal.archived && <Button variant="outline" size="sm" data-goal-action="plan" onClick={onPlan}><Sprout size={16} still />Plan with the Coach</Button>}
       {!goal.archived && <Button variant="outline" size="sm" data-goal-action="edit" aria-expanded={editing} onClick={() => editing ? setEditing(false) : edit()}><Pencil />Edit</Button>}
       <Button variant="ghost" size="sm" disabled={write.pending} onClick={() => onArchive(!goal.archived)}>{goal.archived ? "Restore" : "Archive"}</Button>
     </>} />

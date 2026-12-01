@@ -14,8 +14,21 @@ export async function askNotificationPermission() {
   } catch { /* no notifications on this device */ }
 }
 
-/** Shows one notification; clicking it brings todalo forward and calls `onOpen`. */
-export async function notifyReady(title: string, body: string, onOpen: () => void) {
+/** canNotify in the browser, synchronously (the live stream's URL). */
+export const browserNotifies = () => browser()?.permission === "granted";
+
+/** Ticket 27: whether this device may show notifications now (claiming one it cannot show would use up the day's cap). */
+export async function canNotify() {
+  try { return isTauri() ? await isPermissionGranted() : browserNotifies(); }
+  catch { return false; }
+}
+
+/**
+ * Shows one notification; clicking it brings todalo forward and calls `onOpen`.
+ * In the browser, a `tag` shows one notification for all open tabs.
+ * ponytail: the desktop has a single window, so the native one needs no tag.
+ */
+export async function notifyReady(title: string, body: string, onOpen: () => void, tag?: string) {
   try {
     if (isTauri()) {
       if (!await isPermissionGranted()) return;
@@ -28,14 +41,21 @@ export async function notifyReady(title: string, body: string, onOpen: () => voi
       return;
     }
     if (browser()?.permission !== "granted") return;
-    const shown = new Notification(title, { body });
+    const shown = new Notification(title, { body, tag });
     shown.onclick = () => { window.focus(); onOpen(); shown.close(); };
   } catch { /* no notifications on this device */ }
 }
 
+const notifiedKey = (userId: string, kind: string) => `todalo:ritual-notified:${userId}:${kind}`;
+
+/** Whether this device already notified the ritual for `period` (read only; false without storage). */
+export function notifiedFor(userId: string, kind: string, period: string) {
+  try { return localStorage.getItem(notifiedKey(userId, kind)) === period; } catch { return false; }
+}
+
 /** One notification per ritual per period, remembered on this device. */
 export function firstTimeFor(userId: string, kind: string, period: string) {
-  const key = `todalo:ritual-notified:${userId}:${kind}`;
+  const key = notifiedKey(userId, kind);
   try {
     if (localStorage.getItem(key) === period) return false;
     localStorage.setItem(key, period);

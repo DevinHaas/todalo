@@ -2,13 +2,13 @@ import "./instrument"; // first: Sentry must load before the modules it instrume
 import { createApi } from "./app";
 import { productionDependencies } from "./production";
 import { auth } from "@todalo/auth";
-import { getOwnedTask, getTasksForUser, getTodayTasksForUser } from "@todalo/server/today";
+import { getOwnedTask, getProjectTaskList, getTaskTitles, getTasksForUser, getTodayCollection } from "@todalo/server/today";
 import * as projects from "@todalo/server/projects";
 import * as organization from "@todalo/server/organization";
 import { TaskOrganizationError } from "@todalo/db/task-organization-validation";
 import * as bulk from "@todalo/server/bulk";
 import { createAuthRoutes } from "./auth-routes";
-import { membership } from "@todalo/server/members";
+import { membership, projectAllowed } from "@todalo/server/members";
 import { createTaskRoutes } from "./task-routes";
 import { taskOperations } from "./task-operations";
 import { createBulkRoutes } from "./bulk-routes";
@@ -28,6 +28,14 @@ import { createCoachPlanningRoutes } from "./coach-planning-routes";
 import { createCoachPatternRoutes } from "./coach-pattern-routes";
 import * as coachPatterns from "@todalo/server/coach-patterns-store";
 import { createCapacityRoutes } from "./capacity-routes";
+import { createEnergyRoutes } from "./energy-routes";
+import * as energy from "@todalo/server/energy-store";
+import { createNudgeRoutes } from "./nudge-routes";
+import * as nudges from "@todalo/server/nudges-store";
+import { createPushRoutes } from "./push-routes";
+import { createNudgeScheduler } from "./nudge-scheduler";
+import { apnsSender, pushConfig, webSender } from "@todalo/server/push";
+import * as push from "@todalo/server/push-store";
 import * as coachSuggestions from "@todalo/server/coach-suggestions-store";
 import * as rituals from "@todalo/server/rituals";
 import * as goals from "@todalo/server/goals";
@@ -49,56 +57,110 @@ import { handleCalendarWebhook, startCalendarMaintenance } from "@todalo/server/
 import { getSyncDelta } from "@todalo/server/sync";
 import { createSyncRoutes } from "./sync-routes";
 import * as live from "@todalo/server/live";
+import type { LiveTopic } from "@todalo/server/calendar-input";
 import { createImportRoutes } from "./import-routes";
+import { createMcpRoutes } from "./mcp-routes";
+import * as agentTokens from "@todalo/server/agent-tokens";
 import { todoistClient } from "./todoist";
 import * as todoistImport from "@todalo/server/todoist-import-run";
 import { db } from "@todalo/db";
 import { sql } from "drizzle-orm";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
+import { sessionCache } from "./session-cache";
+import { clientFile } from "./client-files";
 
 // The browser build of apps/client (app.todalo.app), served next to its API so
 // /api stays same-origin and live sync shares this process's bus.
 const clientDist = resolve(import.meta.dir, "../../client/dist");
 async function serveClient(request: Request) {
-  const path = new URL(request.url).pathname; // URL already dropped any ../ segments
+  const path = new URL(request.url).pathname;
   // This GET catch-all outranks auth-routes' `.mount(auth.handler)`, so API paths go back to
   // Better Auth as before (Google callback, get-session, native-oauth/authorize; else its 404).
   if (path.startsWith("/api/")) return auth.handler(request);
-  const target = resolve(clientDist, `.${path}`);
-  const file = Bun.file(target);
-  if (target.startsWith(clientDist + sep) && await file.exists()) {
-    const immutable = path.startsWith("/assets/"); // Vite hashes these names
-    return new Response(file, { headers: { "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache" } });
-  }
-  // A missing hashed asset is a stale tab after a deploy: 404, not HTML posing as JS.
-  const index = Bun.file(`${clientDist}/index.html`);
-  if (path.startsWith("/assets/") || !await index.exists()) return new Response("NOT_FOUND", { status: 404 });
-  return new Response(index, { headers: { "cache-control": "no-cache" } });
+  return await clientFile(clientDist, path, request.headers.get("accept-encoding")) ?? new Response("NOT_FOUND", { status: 404 });
 }
 
 // Opening the database link costs seconds; pay it at boot, not on the first Ramble.
 db.execute(sql`select 1`).catch(() => {});
 
+// Nudges: the scheduler sends them by push and the live stream; old builds poll
+// POST /nudges. Both claim from nudge_log, so each goes out once.
+const nudgeSource = {
+  settings: rituals.getRitualSettings,
+  runStatus: rituals.getRunStatus,
+  season: seasons.getCurrentSeason,
+  statusInputs: rituals.getStatusInputs,
+  dayContext: drafts.getDayContext,
+  sent: nudges.sentNudges,
+  claim: nudges.claimNudges,
+};
+const pushKeys = pushConfig();
+const scheduler = createNudgeScheduler({
+  store: nudgeSource,
+  earliest: nudges.earliestNudge,
+  due: nudges.dueNudges,
+  entry: nudges.nudgeEntry,
+  setZone: nudges.setNudgeZone,
+  setNext: nudges.setNextNudge,
+  subscriptions: push.subscriptions,
+  pushZone: push.latestPushZone,
+  removeSubscription: push.removeSubscription,
+  web: pushKeys.web && webSender(pushKeys.web),
+  apns: pushKeys.apns && apnsSender(pushKeys.apns),
+  hasStream: live.hasNudgeStream,
+  publishNudge: live.publishNudge,
+});
+// Every data change (an /api/v1 write, a Ramble save, a calendar edit) publishes
+// "sync": the one place a user's nudges are looked at again.
+const publish = (userId: string, topic: LiveTopic, written?: Omit<live.LiveChange, "topic">) => { live.publish(userId, { topic, ...written }); if (topic === "sync") scheduler.reschedule(userId); };
+
 const dependencies = productionDependencies();
 // Live sync: a Ramble save (socket or HTTP) tells the user's devices to pull the delta.
 const commitTodos = dependencies.commit;
-dependencies.commit = async (userId, ...rest) => { const count = await commitTodos(userId, ...rest); live.publish(userId, "sync"); return count; };
+dependencies.commit = async (userId, ...rest) => { const count = await commitTodos(userId, ...rest); publish(userId, "sync"); return count; };
 const idConflict = (error: unknown) => { if (error instanceof metadata.MetadataIdConflictError) return null; throw error; };
-const verify = async (headers: Headers) => (await auth.api.getSession({ headers, query: { disableCookieCache: true } }))?.user.id ?? null;
+// One session lookup per token per 30 s (session-cache.ts); /api/auth requests drop their token.
+const sessions = sessionCache(async (headers) => (await auth.api.getSession({ headers, query: { disableCookieCache: true } }))?.user.id ?? null);
+const verify = sessions.verify;
+// The account read runs on every focus; a member number only moves when an earlier account is
+// deleted. ponytail: per-process, 10 min; a deletion shows in later numbers within that time.
+const memberships = new Map<string, { at: number; value: ReturnType<typeof membership> }>();
+const cachedMembership = (userId: string) => {
+  const hit = memberships.get(userId);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.value;
+  if (memberships.size > 10_000) memberships.clear();
+  const value = membership(userId);
+  memberships.set(userId, { at: Date.now(), value });
+  value.catch(() => memberships.delete(userId));
+  return value;
+};
+/** A task write answers with the task (or the deleted ID): the live frame carries it (live.ts). */
+function taskWritten(method: string, path: string, value: unknown): Omit<live.LiveChange, "topic"> | undefined {
+  if (!/^\/api\/v1\/tasks(\/[^/]+(\/complete)?)?$/.test(path)) return undefined;
+  // `status(201, body)` answers arrive wrapped.
+  const body = value && typeof value === "object" && "response" in value ? (value as { response: unknown }).response : value;
+  if (!body || typeof body !== "object") return undefined;
+  if ("task" in body && body.task && typeof body.task === "object") return { tasks: [body.task] };
+  if (method === "DELETE" && "id" in body && typeof body.id === "string") return { deleted: [body.id] };
+  return undefined;
+}
 const app = createApi(dependencies)
   // Live sync: every successful /api/v1 write tells the user's devices (this one
   // included) to pull the delta. Hooks cover the routes registered after them.
   .onAfterResponse(async ({ request, set, responseValue }) => {
-    if (request.method === "GET" || !new URL(request.url).pathname.startsWith("/api/v1/")) return;
+    const path = new URL(request.url).pathname;
+    // Not the legacy nudge poll (old builds, every few minutes) nor push registration: no data changed.
+    if (request.method === "GET" || !path.startsWith("/api/v1/") || path === "/api/v1/nudges" || path === "/api/v1/push") return;
     const code = responseValue instanceof Response ? responseValue.status : Number(set.status ?? 200);
     if (code >= 400) return;
     const userId = await verify(request.headers).catch(() => null);
-    if (userId) live.publish(userId, "sync");
+    if (userId) publish(userId, "sync", taskWritten(request.method, path, responseValue));
   })
   .use(createSyncRoutes({ verify, delta: getSyncDelta }))
-  .use(createAuthRoutes(auth, membership)).use(createTaskRoutes({
+  .use(createAuthRoutes(auth, cachedMembership, sessions)).use(createTaskRoutes({
   verify,
-  today: (userId) => getTodayTasksForUser(userId),
+  // The DTO's columns only, long-completed tasks left out (today.ts getTodayCollection).
+  today: (userId) => getTodayCollection(userId),
   task: getOwnedTask,
   allowedOrigins: dependencies.allowedOrigins,
   ...taskOperations,
@@ -118,8 +180,9 @@ const app = createApi(dependencies)
   allowedOrigins: dependencies.allowedOrigins,
   list: projects.getProjectSummaries,
   get: projects.getOwnedProject,
-  tasks: getTasksForUser,
+  tasks: getProjectTaskList,
   create: projects.createProject,
+  allowed: projectAllowed,
   update: projects.updateProject,
   remove: projects.deleteProject,
   sections: organization.getSectionsForUser,
@@ -190,6 +253,17 @@ const app = createApi(dependencies)
   weekInputs: rituals.getWeekInputs,
   season: async (userId) => (await seasons.getCurrentSeason(userId))?.season ?? null,
   seasonReviewInputs: rituals.getSeasonReviewInputs,
+})).use(createNudgeRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  ...nudgeSource,
+})).use(createPushRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  vapidPublicKey: pushKeys.web?.publicKey ?? null,
+  apns: pushKeys.apns !== null,
+  save: async (userId, subscription) => { await push.saveSubscription(userId, subscription); scheduler.pushSaved(userId, subscription.timeZone); },
+  remove: push.deleteSubscription,
 })).use(createCoachRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -227,6 +301,14 @@ const app = createApi(dependencies)
   add: coachPatterns.addPatterns,
   update: coachPatterns.updatePattern,
   remove: coachPatterns.removePattern,
+  energy: energy.coachEnergy,
+})).use(createEnergyRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  task: energy.energyTask,
+  event: energy.energyEvent,
+  save: energy.saveEnergy,
+  list: energy.listEnergy,
 })).use(createDraftRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -240,6 +322,7 @@ const app = createApi(dependencies)
   settleOverflow: drafts.settleOverflow,
   recommendation: coach.getRecommendation,
   patterns: coachPatterns.getPatterns,
+  energy: energy.coachEnergy,
 })).use(createCoachChatRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -255,6 +338,7 @@ const app = createApi(dependencies)
   drafts: drafts.getOpenDrafts,
   revise: drafts.reviseDraft,
   patterns: coachPatterns.getPatterns,
+  energy: energy.coachEnergy,
   documents: coachChat.getChatDocuments,
   addDocuments: coachChat.addChatDocuments,
   deleteDocument: coachChat.deleteChatDocument,
@@ -269,6 +353,7 @@ const app = createApi(dependencies)
   milestones: milestones.getGoalMilestones,
   saveDraft: drafts.saveDraft,
   patterns: coachPatterns.getPatterns,
+  energy: energy.coachEnergy,
 })).use(createAttachmentRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -310,6 +395,7 @@ const app = createApi(dependencies)
 })).use(createSearchRoutes({
   verify,
   tasks: (userId) => getTasksForUser(userId),
+  titles: getTaskTitles,
   projects: projects.getProjectsForUser,
   sections: (userId) => organization.getSectionsForUser(userId),
 })).use(createCalendarRoutes({
@@ -325,7 +411,9 @@ const app = createApi(dependencies)
   webhook: handleCalendarWebhook,
   // The webhook and the stream share this process's bus (see live.ts).
   subscribe: live.subscribe,
-  publish: live.publish,
+  publish,
+  subscribeNudges: live.subscribeNudges,
+  nudgeStream: scheduler.streamOpened,
 })).use(createImportRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -338,10 +426,27 @@ const app = createApi(dependencies)
   apply: todoistImport.applyImportPlan,
   promptDue: todoistImport.importPromptDue,
   promptSeen: todoistImport.markImportPromptSeen,
+})).use(createMcpRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  resolveToken: agentTokens.resolveAgentToken,
+  listTokens: agentTokens.listAgentTokens,
+  createToken: agentTokens.createAgentToken,
+  revokeToken: agentTokens.revokeAgentToken,
+  tasks: (userId, projectId) => getTasksForUser(userId, projectId),
+  task: getOwnedTask,
+  destinations: organization.getOrganizationDestinations,
+  labels: async (userId) => (await metadata.getMetadataForUser(userId)).labels,
+  // /api/mcp is outside /api/v1, so the after-response hook above doesn't see it.
+  written: (userId, task) => publish(userId, "sync", { tasks: [task] }),
+  endpoint: process.env.MCP_PUBLIC_URL || undefined,
+  ...taskOperations,
 })).get("/*", ({ request }) => serveClient(request)).listen({
   port: Number(process.env.RAMBLE_PORT ?? 3001),
   hostname: process.env.RAMBLE_HOST ?? "0.0.0.0",
 });
 console.log(`Ramble API listening on port ${app.server?.port}`);
 // Google edits reach tasks by webhook (GOOGLE_WEBHOOK_BASE_URL) or, locally, by syncToken polling.
-startCalendarMaintenance((userId) => { live.publish(userId, "calendar"); live.publish(userId, "sync"); });
+startCalendarMaintenance((userId) => { publish(userId, "calendar"); publish(userId, "sync"); });
+// Arms the nudge timer from nudge_schedule (one API instance; see nudge-scheduler.ts).
+void scheduler.start();

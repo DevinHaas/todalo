@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Asterisk, ChevronDown, Cpu, MessageCircle, Route, Sparkles } from "lucide-react";
+import { Asterisk, Bot, ChevronDown, Cpu, MessageCircle, Route } from "lucide-react";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
 import { SettingSwitch } from "./settings-views";
@@ -48,7 +48,7 @@ const cardOf = (kind: CoachModelKind): CoachModelKind => kind === "chatgpt" ? "o
 const openaiModes = [{ kind: "chatgpt", label: "Sign in with ChatGPT" }, { kind: "openai", label: "API key" }] as const;
 const marks: Record<CoachModelKind, { icon: ReactNode; className: string }> = {
   chatgpt: { icon: <MessageCircle />, className: "bg-provider-chatgpt" },
-  openai: { icon: <Sparkles />, className: "bg-provider-openai" },
+  openai: { icon: <Bot />, className: "bg-provider-openai" },
   anthropic: { icon: <Asterisk />, className: "bg-provider-anthropic" },
   openrouter: { icon: <Route />, className: "bg-provider-openrouter" },
   ollama: { icon: <Cpu />, className: "bg-provider-ollama" },

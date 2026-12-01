@@ -7,6 +7,7 @@ import {
 import { parseSeasonSetup, seasonSetupInput, seasonSetupMessages, seasonSetupSchema, type SeasonSetupDto } from "@todalo/server/coach-season-setup";
 import { localParts, toDraftDto, weekPlan, type DayContext, type DraftRecord, type NewDraft } from "@todalo/server/drafts";
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
+import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
 import type { SeasonGoalRecord, SeasonRecord } from "@todalo/server/season-dto";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
@@ -27,6 +28,8 @@ export interface CoachPlanningStore {
   saveDraft(userId: string, draft: NewDraft): Promise<DraftRecord>;
   /** Ticket 24: the user's stored patterns, for every Coach prompt. */
   patterns?(userId: string): Promise<PatternRecord[]>;
+  /** Ticket 26: the user's Energy ratings, for the planning session's draft. */
+  energy?(userId: string): Promise<EnergyFact[]>;
   now?: () => Date;
 }
 
@@ -64,7 +67,7 @@ export function createCoachPlanningRoutes(store: CoachPlanningStore) {
       const zone = zoneOrUtc(new URL(request.url).searchParams.get("timeZone"));
       const at = now();
       const today = localParts(at, zone).day;
-      const [context, current, marked, patterns] = await Promise.all([store.dayContext(userId), store.season(userId), store.milestones(userId, goalId), store.patterns?.(userId) ?? []]);
+      const [context, current, marked, patterns, energy] = await Promise.all([store.dayContext(userId), store.season(userId), store.milestones(userId, goalId), store.patterns?.(userId) ?? [], store.energy?.(userId) ?? []]);
       const plan = weekPlan({ context, zone, now: at, start: today });
       const milestoneIds = new Set(marked.map(row => row.taskId));
       const projectIds = new Set(context.links.projects.filter(link => link.goalId === goalId).map(link => link.projectId));
@@ -83,7 +86,7 @@ export function createCoachPlanningRoutes(store: CoachPlanningStore) {
           const next = parsePlanningQuestion(await model.complete({ messages: withPatterns(planningMessages(PLANNING_QUESTION_PROMPT, facts, input.data), patterns), schema: planningQuestionSchema }, request.signal));
           if (next !== "done") return { question: { ...next, step: turns.length + 1, total: PLANNING_QUESTION_LIMIT }, draft: null } satisfies PlanningDto;
         }
-        const drafted = parsePlanningDraft(await model.complete({ messages: withPatterns(planningMessages(PLANNING_DRAFT_PROMPT, facts, input.data), patterns), schema: planningDraftSchema }, request.signal), plan, goalId, lastDay);
+        const drafted = parsePlanningDraft(await model.complete({ messages: withEnergy(withPatterns(planningMessages(PLANNING_DRAFT_PROMPT, facts, input.data), patterns), energyProfile(energy, at, zone)), schema: planningDraftSchema }, request.signal), plan, goalId, lastDay);
         if (!drafted.items.length && !drafted.overflow) return failed(drafted.summary || "The Coach found nothing to add. Say a little more and try again.");
         return { question: null, draft: toDraftDto(await store.saveDraft(userId, { kind: "plan", period: today, ...drafted })) } satisfies PlanningDto;
       } catch (error) {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CoachModelError, type CoachConfig, type CoachMessage } from "@todalo/server/coach";
 import type { CoachPatternsDto, PatternRecord } from "@todalo/server/coach-patterns";
+import type { EnergyFact } from "@todalo/server/energy";
 import type { StatusInputs } from "@todalo/server/goal-status";
 import { createCoachPatternRoutes } from "./coach-pattern-routes";
 
@@ -10,6 +11,7 @@ let rows: (PatternRecord & { userId: string })[];
 let calls: { messages: CoachMessage[]; schema?: string }[];
 let reply: () => string;
 let statusInputs: StatusInputs;
+let energy: EnergyFact[];
 
 // Season from Mon 2 Feb 2026; today Wed 18 Feb (week 3).
 const task = (id: string, due: string, done: boolean) =>
@@ -26,6 +28,7 @@ beforeEach(() => {
   rows = [];
   calls = [];
   statusInputs = busy();
+  energy = [];
   reply = () => learned({ statement: "Ships best in the mornings", evidence: "3 of 3 goal tasks were done before noon; afternoon time kept 0 of 60 minutes." });
 });
 
@@ -59,6 +62,7 @@ const app = createCoachPatternRoutes({
     rows = rows.filter(item => !(item.userId === userId && item.id === id));
     return rows.length < before;
   },
+  energy: async () => energy,
   now: () => clock,
 });
 
@@ -87,6 +91,18 @@ describe("coach patterns", () => {
     expect(Object.keys(facts).sort()).toEqual(["goals", "known", "seasonWeek"]);
     expect(facts.goals[0]).toMatchObject({ goal: "Become fit", tier: "primary", doneAt: [{ partOfDay: "morning", tasks: 3 }] });
     expect(JSON.stringify(facts)).not.toContain("Run 5k");
+  });
+
+  it("learns from Energy ratings too (ticket 26), which alone can be enough", async () => {
+    statusInputs = { links: { projects: [], tasks: [] }, tasks: [], ratings: [], milestones: [], reviewed: true };
+    energy = ["2026-02-03", "2026-02-05", "2026-02-10", "2026-02-12", "2026-02-17"].map(day => ({ title: "Invoices", kind: "task", project: "Admin", occurrence: new Date(`${day}T15:00:00Z`), allDay: false, rating: "draining" }));
+    reply = () => learned({ statement: "Admin is draining", evidence: "5 of 5 Admin tasks were rated draining." });
+    const result = await learn();
+    expect(result.learned).toBe(1);
+    expect(result.patterns[0]!.source).toBe("Season from 2 Feb, weeks 1–3: goal tasks done, scheduled and moved, progress ratings and energy ratings");
+    const facts = JSON.parse(calls[0]!.messages.at(-1)!.content);
+    expect(facts.energy.projects).toEqual([{ name: "Admin", lean: "draining", ratings: 5 }]);
+    expect(facts.energy.partsOfDay).toEqual([{ name: "afternoon", lean: "draining", ratings: 5 }]);
   });
 
   it("sends the patterns it keeps as known and adds none it already has", async () => {

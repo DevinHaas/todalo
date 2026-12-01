@@ -35,17 +35,20 @@ export async function getRitualSettings(userId: string): Promise<StoredRitualSet
       weeklyReview: { enabled: row.weeklyReviewEnabled, day: row.weeklyReviewDay, time: row.weeklyReviewTime },
       seasonReview: { enabled: row.seasonReviewEnabled },
       notify: row.notify,
+      nudges: { statusDrop: row.nudgeStatusDrop, missedTask: row.nudgeMissedTask, missedCheckIn: row.nudgeMissedCheckIn, quietStart: row.quietStart, quietEnd: row.quietEnd },
     },
     taskIds: { checkIn: row.checkInTaskId, eveningReview: row.eveningReviewTaskId },
   };
 }
 
-export async function saveRitualSettings(userId: string, { checkIn, eveningReview, weeklyReview, seasonReview, notify }: RitualSettingsInput): Promise<void> {
+export async function saveRitualSettings(userId: string, { checkIn, eveningReview, weeklyReview, seasonReview, notify, nudges }: RitualSettingsInput): Promise<void> {
   const values = {
     checkInEnabled: checkIn.enabled, checkInTime: checkIn.time,
     eveningReviewEnabled: eveningReview.enabled, eveningReviewTime: eveningReview.time,
     weeklyReviewEnabled: weeklyReview.enabled, weeklyReviewDay: weeklyReview.day, weeklyReviewTime: weeklyReview.time,
     seasonReviewEnabled: seasonReview.enabled, notify,
+    // Absent (an older app build): the stored nudge settings stay.
+    ...nudges && { nudgeStatusDrop: nudges.statusDrop, nudgeMissedTask: nudges.missedTask, nudgeMissedCheckIn: nudges.missedCheckIn, quietStart: nudges.quietStart, quietEnd: nudges.quietEnd },
   };
   await db.insert(ritualSettings).values({ userId, ...values }).onConflictDoUpdate({ target: ritualSettings.userId, set: values });
 }

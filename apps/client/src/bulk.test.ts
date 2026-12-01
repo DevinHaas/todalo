@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { AccountTransportError } from "./errors";
 import { browserBulkTransport, bulkMutations, bulkTransport, completion, reorderAnchor, reorderTasks, type BulkTransport } from "./bulk";
-import { SelectionToolbar, type BulkActions, type Selection } from "./bulk-views";
+import { SelectionToolbar, selectionRange, type BulkActions, type Selection } from "./bulk-views";
 import { ProjectView } from "./project-views";
 import { projectKeys } from "./projects";
 import { taskKeys, type TaskDto, type TodayDto } from "./tasks";
@@ -139,21 +139,25 @@ describe("bulk cache", () => {
 
 describe("selection views", () => {
   const render = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, node));
-  const selection = (ids: string[]): Selection => ({ active: true, ids, has: (id) => ids.includes(id), toggle() {}, start() {}, stop() {}, drop() {} });
+  const selection = (ids: string[]): Selection => ({ active: true, ids, has: (id) => ids.includes(id), toggle() {}, extend() {}, start() {}, stop() {}, drop() {} });
   const actions: BulkActions = {
     complete: async () => ({ completed: [], changed: [] }), remove: async () => {}, clearDates: async () => {}, metadata: async () => {}, move: async () => {},
     destinations: { status: "pending", error: null }, onRetryDestinations() {},
   };
-  it("shows the legacy toolbar for a selection and a hint before anything is chosen", () => {
+  it("shows the floating bar for a selection, its actions off until something is chosen", () => {
     const html = render(createElement(SelectionToolbar, { selection: selection(["a", "b"]), tasks: [task("a"), task("b")], actions }));
     expect(html).toContain('role="toolbar" aria-label="Selected task actions"');
     expect(html).toContain("2 selected");
-    for (const label of ["Complete", "Delete", "Priority", "Labels", "Deadline", "Move", "Clear date", "Clear selection"]) expect(html).toContain(`>${label}</button>`);
-    expect(render(createElement(SelectionToolbar, { selection: selection([]), tasks: [], actions }))).toContain("Select tasks to act on them together.");
+    expect(html).toContain('aria-label="Clear selection"');
+    // The ⋯ menu's items stay in the page (hidden) for the keyboard's picker shortcuts.
+    for (const label of ["Complete", "Move to…", "Labels", "Delete", "Priority", "Deadline", "Horizon", "Clear date"]) expect(html).toContain(`<span>${label}</span></button>`);
+    const empty = render(createElement(SelectionToolbar, { selection: selection([]), tasks: [], actions }));
+    expect(empty).toContain("0 selected");
+    expect(empty).toMatch(/disabled=""[^>]*data-bulk="move"/);
   });
 
   it("renders row checkboxes in Today and grip handles in a project", () => {
-    const slots = { control: createElement("button", null, "Select"), toolbar: null, row: (item: TaskDto) => ({ selected: item.id === "a", toggle() {} }) };
+    const slots = { toolbar: null, row: (item: TaskDto) => ({ selected: item.id === "a", toggle() {} }) };
     const today = render(createElement(TodayView, { state: { status: "success", data: { tasks: [task("a", { dueDate: new Date().toISOString() })], openCount: 1 }, error: null }, onRetry() {}, selection: slots }));
     expect(today).toContain('aria-label="Select a" checked=""');
     expect(today).toContain("data-selected");
@@ -165,21 +169,20 @@ describe("selection views", () => {
     expect(project).toContain('aria-roledescription="sortable"');
   });
 
-  it("gives label, filter, Inbox and search lists the Select button, toolbar and row checkboxes; other layouts replace the list", () => {
-    const slots = { control: createElement("button", null, "Select"), toolbar: createElement("div", { role: "toolbar" }, "2 selected"), row: (item: TaskDto) => ({ selected: item.id === "a", toggle() {} }) };
+  it("gives label, filter, Inbox and search lists the selection bar and row checkboxes; other layouts replace the list", () => {
+    const slots = { toolbar: createElement("div", { role: "toolbar" }, "2 selected"), row: (item: TaskDto) => ({ selected: item.id === "a", toggle() {} }) };
     const state = { status: "success" as const, data: { name: "Inbox", tasks: [task("a", { projectId: null }), task("b", { projectId: null })] }, error: null };
     for (const kind of ["label", "filter", "inbox"] as const) {
       const html = render(createElement(TaskCollectionView, { kind, state, onRetry() {}, selection: slots }));
-      expect(html).toContain(">Select</button>");
       expect(html).toContain("2 selected");
       expect(html).toContain('aria-label="Select a" checked=""');
       expect(html.includes("Manage")).toBe(kind !== "inbox");
     }
     const board = render(createElement(TaskCollectionView, { kind: "label", state, onRetry() {}, selection: slots, layout: (tasks) => createElement("p", null, `board of ${tasks.length}`) }));
     expect(board).toContain("board of 2");
-    expect(board).not.toContain(">Select</button>");
+    expect(board).not.toContain("2 selected");
     const search = render(createElement(SearchView, { query: "a", state: { status: "success", data: { query: "a", tasks: [task("a")] }, error: null }, onSearch() {}, onRetry() {}, selection: slots }));
-    expect(search).toContain(">Select</button>");
+    expect(search).toContain("2 selected");
     expect(search).toContain('aria-label="Select a" checked=""');
   });
 
@@ -191,5 +194,14 @@ describe("selection views", () => {
     expect(html).toContain('aria-label="Delete open"');
     expect(html).not.toContain('aria-label="Complete done"');
     expect(render(createElement(ProjectView, { ...props, display: { ...defaultProjectDisplay, showCompleted: true } }))).toContain('aria-label="Complete done"');
+  });
+});
+
+describe("Shift-click selection", () => {
+  it("adds the tasks between the last one picked and this one, in list order", () => {
+    const visible = ["a", "b", "c", "d"];
+    expect(selectionRange(visible, "d", "b")).toEqual(["b", "c", "d"]);
+    expect(selectionRange(visible, null, "c")).toEqual(["c"]);
+    expect(selectionRange(visible, "gone", "c")).toEqual(["c"]);
   });
 });

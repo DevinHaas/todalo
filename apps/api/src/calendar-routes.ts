@@ -3,7 +3,10 @@ import {
   accountShowEventsInput, calendarVisibilityInput,
   type CalendarAccountDto, type CalendarEventDto, type CalendarVisibilityInput, type LiveTopic,
 } from "@todalo/server/calendar-input";
+import type { NudgeDto } from "@todalo/server/nudges";
+import type { LiveChange } from "@todalo/server/live";
 import { writeUser } from "./project-routes";
+import { zoneOrUtc } from "./season-routes";
 
 /** A cached provider event row as packages/server reads it (dates as Date). */
 export interface CalendarEventRecord { id: string; title: string; start: Date; end: Date; allDay: boolean; htmlLink: string | null; color: string }
@@ -23,8 +26,12 @@ export interface CalendarStore {
   disconnect(userId: string, accountId: string, session: Headers): Promise<boolean>;
   /** Google push callback; returns the calendar owner to notify. */
   webhook(headers: Headers): Promise<{ status: 200 | 404; userId?: string }>;
-  subscribe(userId: string, listener: (topic: LiveTopic) => void): () => void;
+  subscribe(userId: string, listener: (change: LiveChange) => void): () => void;
   publish(userId: string, topic: LiveTopic): void;
+  /** Nudges, only for streams opened with ?timeZone= (released builds open it without and never see the event). */
+  subscribeNudges?(userId: string, listener: (nudge: NudgeDto) => void): () => void;
+  /** A stream opened with ?timeZone=: the user's zone for nudges (UTC when not a zone). */
+  nudgeStream?(userId: string, timeZone: string): void;
   heartbeatMs?: number;
 }
 
@@ -114,14 +121,17 @@ export function createCalendarRoutes(store: CalendarStore) {
       const userId = await store.verify(sessionHeaders(request));
       if (!userId) return status(401, UNAUTHENTICATED);
       server?.timeout(request, 0); // Bun's 10 s idle timeout would cut the stream between heartbeats.
+      const zone = new URL(request.url).searchParams.get("timeZone");
       const encoder = new TextEncoder();
       let stop = () => {};
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           const send = (text: string) => { try { controller.enqueue(encoder.encode(text)); } catch { stop(); } };
-          const unsubscribe = store.subscribe(userId, (topic) => send(frame("change", { topic })));
+          const unsubscribe = store.subscribe(userId, (change) => send(frame("change", change)));
+          const unsubscribeNudges = zone !== null && store.subscribeNudges ? store.subscribeNudges(userId, (nudge) => send(frame("nudge", nudge))) : () => {};
           const heartbeat = setInterval(() => send(": heartbeat\n\n"), heartbeatMs);
-          stop = () => { clearInterval(heartbeat); unsubscribe(); };
+          // Abort, cancel and a failed enqueue may each call it: once is enough.
+          stop = () => { stop = () => {}; clearInterval(heartbeat); unsubscribe(); unsubscribeNudges(); };
           // Elysia re-wraps streamed bodies, so a client disconnect may never reach
           // cancel(); the request's abort signal always fires (Bun) and cleans up.
           request.signal.addEventListener("abort", () => { stop(); try { controller.close(); } catch { /* already closed */ } });
@@ -129,6 +139,7 @@ export function createCalendarRoutes(store: CalendarStore) {
         },
         cancel() { stop(); },
       });
+      if (zone !== null) store.nudgeStream?.(userId, zoneOrUtc(zone));
       return new Response(stream, {
         headers: { "content-type": "text/event-stream", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
       });

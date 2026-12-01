@@ -371,3 +371,14 @@ export function detailsAsTodo(todo: RambleTodo, details: TaskDetails, projectId:
     recurrence: details.recurrence && { ...details.recurrence, until: details.recurrence.until ?? null }, labelIds: details.labelIds ?? todo.labelIds,
   };
 }
+
+const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+/** The date chip's colour, as Todoist's: overdue red, today green, tomorrow orange, this week purple. */
+export function dueTone(day: string, now = new Date()): "overdue" | "today" | "tomorrow" | "week" | "later" {
+  const today = dayKey(now);
+  const plus = (days: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  if (day < today) return "overdue";
+  if (day === today) return "today";
+  if (day === plus(1)) return "tomorrow";
+  return day <= plus(6) ? "week" : "later";
+}

@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "label": "step12-early",
+    "date": "2026-11-24T07:24:25.227Z",
+    "git": "152dd40+wip",
+    "runs": 3,
+    "cpu": 1,
+    "tasks": 400
+  },
+  "summary": {
+    "load:cold": {
+      "p50": 826.3000000119209,
+      "p95": 845,
+      "n": 3,
+      "dom": 816.7000000029802,
+      "tbt": 0,
+      "fcp": 124,
+      "lcp": 124,
+      "ttfb": 1.2000000029802322,
+      "jsKB": 478,
+      "apiCount": 10,
+      "domNodes": 3719,
+      "apiChain": "/api/v1/today 18→618, /api/v1/account 95→496"
+    },
+    "load:warm": {
+      "p50": 119.90000000596046,
+      "p95": 125.40000000596046,
+      "n": 3,
+      "dom": 116.29999999701977,
+      "tbt": 6,
+      "fcp": 0,
+      "lcp": 0,
+      "ttfb": 1.2999999970197678,
+      "jsKB": 2,
+      "apiCount": 0,
+      "domNodes": 3759
+    }
+  },
+  "renders": {},
+  "api": {},
+  "bundle": {
+    "initialJS": {
+      "kb": 1582.8203125,
+      "gzipKB": 479.4853515625
+    },
+    "initialCSS": {
+      "kb": 367.923828125,
+      "gzipKB": 53.1787109375
+    },
+    "totalJS": {
+      "kb": 2257.5146484375,
+      "gzipKB": 661.609375
+    },
+    "chunks": 8,
+    "largest": [
+      "bulk-views-D9Z-JPmE.js 935KB (280 gz)",
+      "index-7yfQtKa-.js 646KB (199 gz)",
+      "settings-dialog-C8kk4dNs.js 590KB (153 gz)",
+      "index-CcIYMc-f.css 368KB (53 gz)",
+      "dist-BY9j4ReK.js 49KB (16 gz)",
+      "dist-BoHMOFax.js 22KB (8 gz)"
+    ]
+  },
+  "samples": {
+    "load:cold": [
+      {
+        "ms": 643.9000000059605,
+        "dom": 634.7000000029802,
+        "ttfb": 4.4000000059604645,
+        "dcl": 91.20000000298023,
+        "fcp": 148,
+        "lcp": 148,
+        "jsKB": 478,
+        "cssKB": 54,
+        "apiCount": 2,
+        "domNodes": 3730,
+        "tbt": 0,
+        "apiChain": "/api/v1/today 18→618, /api/v1/account 95→496"
+      },
+      {
+        "ms": 826.3000000119209,
+        "dom": 816.7000000029802,
+        "ttfb": 1.2000000029802322,
+        "dcl": 61.20000000298023,
+        "fcp": 124,
+        "lcp": 124,
+        "jsKB": 478,
+        "cssKB": 54,
+        "apiCount": 10,
+        "domNodes": 3719,
+        "tbt": 0,
+        "apiChain": "/api/v1/today 6→797, /api/v1/account 64→265, /api/v1/settings/keyboard 291→491, /api/v1/rituals 291→493, /api/v1/goals 292→496, /api/v1/metadata 292→498, /api/v1/projects 292→496, /api/v1/calendar/events 293→698, /api/v1/settings/personalization 294→698, /api/v1/imports/todoist 295→702"
+      },
+      {
+        "ms": 845,
+        "dom": 834.3999999910593,
+        "ttfb": 1.199999988079071,
+        "dcl": 61.3999999910593,
+        "fcp": 124,
+        "lcp": 124,
+        "jsKB": 478,
+        "cssKB": 54,
+        "apiCount": 10,
+        "domNodes": 3719,
+        "tbt": 0,
+        "apiChain": "/api/v1/today 6→809, /api/v1/account 64→262, /api/v1/settings/keyboard 285→487, /api/v1/rituals 286→485, /api/v1/goals 286→489, /api/v1/metadata 286→492, /api/v1/projects 286→484, /api/v1/calendar/events 287→691, /api/v1/settings/personalization 288→691, /api/v1/imports/todoist 290→696"
+      }
+    ],
+    "load:warm": [
+      {
+        "ms": 125.40000000596046,
+        "dom": 121.59999999403954,
+        "ttfb": 1.2999999970197678,
+        "dcl": 22,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 7,
+        "apiChain": ""
+      },
+      {
+        "ms": 119.90000000596046,
+        "dom": 116.29999999701977,
+        "ttfb": 1.2000000029802322,
+        "dcl": 17.5,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 6,
+        "apiChain": ""
+      },
+      {
+        "ms": 119,
+        "dom": 115.5,
+        "ttfb": 1.4000000059604645,
+        "dcl": 17.700000002980232,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 2,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3759,
+        "tbt": 6,
+        "apiChain": ""
+      }
+    ]
+  }
+}

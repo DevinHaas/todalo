@@ -91,11 +91,25 @@ pub async fn import_disconnect(state: tauri::State<'_, NativeAuth>) -> Result<()
 }
 
 #[tauri::command]
-pub async fn import_prompt_seen(state: tauri::State<'_, NativeAuth>) -> Result<(), String> {
+pub async fn import_prompt_seen(
+    state: tauri::State<'_, NativeAuth>,
+    answers: Option<OnboardingAnswers>,
+) -> Result<(), String> {
+    // Typed, so the webview cannot add fields; the API checks lengths.
+    let body = answers.map(|answers| serde_json::json!({ "answers": answers }));
     state
-        .write(Method::POST, "/api/v1/imports/todoist/prompt", None)
+        .write(Method::POST, "/api/v1/imports/todoist/prompt", body)
         .await?;
     Ok(())
+}
+
+/// Onboarding's survey answers, sent with "prompt seen".
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnboardingAnswers {
+    source: Option<String>,
+    previous: Option<String>,
+    goals: Vec<String>,
 }
 
 /// Only Todoist's https authorize page; this is not a general URL opener.

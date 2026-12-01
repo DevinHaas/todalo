@@ -1,0 +1,374 @@
+{
+  "meta": {
+    "label": "step6-quick",
+    "date": "2026-11-24T06:29:10.013Z",
+    "git": "152dd40+wip",
+    "runs": 2,
+    "cpu": 1,
+    "tasks": 400
+  },
+  "summary": {
+    "load:cold": {
+      "p50": 1896.9000000059605,
+      "p95": 1896.9000000059605,
+      "n": 2,
+      "dom": 1873,
+      "tbt": 16,
+      "fcp": 140,
+      "lcp": 140,
+      "ttfb": 1.9000000059604645,
+      "jsKB": 530,
+      "apiCount": 19,
+      "domNodes": 3758,
+      "apiChain": "/api/v1/account 75→865, /api/v1/settings/keyboard 897→1100, /api/v1/rituals 897→1109, /api/v1/goals 897→1491, /api/v1/metadata 898→1509, /api/v1/projects 898→1510, /api/v1/coach 898→1711, /api/v1/today 898→1695, /api/v1/calendar/events 899→1705, /api/v1/settings/personalization 900→1696, /api/v1/imports/todoist 901→1713, /api/v1/settings 901→1708"
+    },
+    "load:warm": {
+      "p50": 156.80000001192093,
+      "p95": 156.80000001192093,
+      "n": 2,
+      "dom": 154.1000000089407,
+      "tbt": 22,
+      "fcp": 0,
+      "lcp": 0,
+      "ttfb": 1.2999999970197678,
+      "jsKB": 1,
+      "apiCount": 0,
+      "domNodes": 3758
+    },
+    "upcoming:cold": {
+      "p50": 1947.2000000029802,
+      "p95": 1947.2000000029802,
+      "n": 2,
+      "apiCount": 19,
+      "domNodes": 9654
+    },
+    "upcoming:warm": {
+      "p50": 263.79999999701977,
+      "p95": 263.79999999701977,
+      "n": 2,
+      "apiCount": 0,
+      "domNodes": 9654
+    },
+    "scroll:upcoming": {
+      "p50": 18.599999994039536,
+      "p95": 18.599999994039536,
+      "n": 2,
+      "janky": 1,
+      "max": 30.100000008940697
+    }
+  },
+  "renders": {},
+  "api": {
+    "/api/v1/account": {
+      "queries": 4,
+      "p50": 795.6205419999969,
+      "p95": 802.2030000000013,
+      "kb": 0.2421875,
+      "gzipKB": 0.2099609375,
+      "brotliKB": 0.1748046875,
+      "encoding": "none"
+    },
+    "/api/v1/calendar/events": {
+      "queries": 4,
+      "p50": 196.55425000000105,
+      "p95": 201.63929100000678,
+      "kb": 0.0126953125,
+      "gzipKB": 0.0322265625,
+      "brotliKB": 0.0166015625,
+      "encoding": "none"
+    },
+    "/api/v1/coach": {
+      "queries": 6,
+      "p50": 396.9583330000023,
+      "p95": 411.40929199999664,
+      "kb": 0.2060546875,
+      "gzipKB": 0.1513671875,
+      "brotliKB": 0.123046875,
+      "encoding": "none"
+    },
+    "/api/v1/coach/chat": {
+      "queries": 2,
+      "p50": 198.87825000000157,
+      "p95": 199.90866699999606,
+      "kb": 0.029296875,
+      "gzipKB": 0.044921875,
+      "brotliKB": 0.033203125,
+      "encoding": "none"
+    },
+    "/api/v1/coach/drafts?timeZone=Europe%2FZurich": {
+      "queries": 1,
+      "p50": 197.01804199999606,
+      "p95": 198.7826669999995,
+      "kb": 0.0126953125,
+      "gzipKB": 0.0322265625,
+      "brotliKB": 0.0166015625,
+      "encoding": "none"
+    },
+    "/api/v1/goal-links": {
+      "queries": 2,
+      "p50": 198.81591599999228,
+      "p95": 200.10929100000067,
+      "kb": 0.025390625,
+      "gzipKB": 0.041015625,
+      "brotliKB": 0.029296875,
+      "encoding": "none"
+    },
+    "/api/v1/goals": {
+      "queries": 2,
+      "p50": 199.169624999995,
+      "p95": 203.84604199999012,
+      "kb": 0.0263671875,
+      "gzipKB": 0.0458984375,
+      "brotliKB": 0.0302734375,
+      "encoding": "none"
+    },
+    "/api/v1/imports/todoist?timeZone=Europe%2FZurich": {
+      "queries": 1,
+      "p50": 196.12462499999674,
+      "p95": 197.05087500000081,
+      "kb": 0.03125,
+      "gzipKB": 0.05078125,
+      "brotliKB": 0.03515625,
+      "encoding": "none"
+    },
+    "/api/v1/metadata": {
+      "queries": 2,
+      "p50": 199.38066699999035,
+      "p95": 201.2777919999935,
+      "kb": 0.025390625,
+      "gzipKB": 0.041015625,
+      "brotliKB": 0.029296875,
+      "encoding": "none"
+    },
+    "/api/v1/projects": {
+      "queries": 1,
+      "p50": 196.43741600000067,
+      "p95": 197.58908299999894,
+      "kb": 0.0146484375,
+      "gzipKB": 0.0341796875,
+      "brotliKB": 0.0185546875,
+      "encoding": "none"
+    },
+    "/api/v1/rituals?timeZone=Europe%2FZurich": {
+      "queries": 3,
+      "p50": 199.4206669999985,
+      "p95": 201.36633299999812,
+      "kb": 0.4794921875,
+      "gzipKB": 0.2451171875,
+      "brotliKB": 0.2001953125,
+      "encoding": "none"
+    },
+    "/api/v1/seasons/current?timeZone=Europe%2FZurich": {
+      "queries": 1,
+      "p50": 196.7117089999956,
+      "p95": 198.156541999997,
+      "kb": 0.0146484375,
+      "gzipKB": 0.0341796875,
+      "brotliKB": 0.0185546875,
+      "encoding": "none"
+    },
+    "/api/v1/seasons/past": {
+      "queries": 1,
+      "p50": 196.162124999988,
+      "p95": 197.49266699999862,
+      "kb": 0.013671875,
+      "gzipKB": 0.033203125,
+      "brotliKB": 0.017578125,
+      "encoding": "none"
+    },
+    "/api/v1/settings": {
+      "queries": 2,
+      "p50": 195.85995800000092,
+      "p95": 196.6125000000029,
+      "kb": 0.0654296875,
+      "gzipKB": 0.0830078125,
+      "brotliKB": 0.056640625,
+      "encoding": "none"
+    },
+    "/api/v1/settings/keyboard": {
+      "queries": 1,
+      "p50": 195.9420839999948,
+      "p95": 197.57004099999904,
+      "kb": 0.0771484375,
+      "gzipKB": 0.0810546875,
+      "brotliKB": 0.0576171875,
+      "encoding": "none"
+    },
+    "/api/v1/settings/personalization": {
+      "queries": 1,
+      "p50": 198.11799999998766,
+      "p95": 198.7314999999944,
+      "kb": 0.0234375,
+      "gzipKB": 0.04296875,
+      "brotliKB": 0.02734375,
+      "encoding": "none"
+    },
+    "/api/v1/sync": {
+      "queries": 1,
+      "p50": 197.97720900000422,
+      "p95": 199.72837500000605,
+      "kb": 0.1748046875,
+      "gzipKB": 0.123046875,
+      "brotliKB": 0.0888671875,
+      "encoding": "none"
+    },
+    "/api/v1/today": {
+      "queries": 2,
+      "p50": 202.74008400000457,
+      "p95": 398.6232089999976,
+      "kb": 164.8623046875,
+      "gzipKB": 14.517578125,
+      "brotliKB": 10.845703125,
+      "encoding": "none"
+    },
+    "POST /api/v1/tasks": {
+      "queries": 5,
+      "p50": 409.01224999999977,
+      "p95": 411.9695000000065
+    },
+    "PATCH /api/v1/tasks/:id": {
+      "queries": 6,
+      "p50": 599.669167,
+      "p95": 606.9237080000021
+    },
+    "POST /api/v1/tasks/:id/complete": {
+      "queries": 5,
+      "p50": 604.1291670000064,
+      "p95": 607.2361669999955
+    },
+    "DELETE /api/v1/tasks/:id": {
+      "queries": 4,
+      "p50": 407.8327500000014,
+      "p95": 798.1291670000064
+    }
+  },
+  "bundle": {
+    "initialJS": {
+      "kb": 1740.7333984375,
+      "gzipKB": 533.421875
+    },
+    "initialCSS": {
+      "kb": 367.865234375,
+      "gzipKB": 53.1533203125
+    },
+    "totalJS": {
+      "kb": 2415.4189453125,
+      "gzipKB": 715.525390625
+    },
+    "chunks": 8,
+    "largest": [
+      "bulk-views-AdL_GQq1.js 933KB (279 gz)",
+      "index-BrxR7THQ.js 805KB (253 gz)",
+      "settings-dialog-U7x39Nw-.js 590KB (153 gz)",
+      "index-D6GBG_Ky.css 368KB (53 gz)",
+      "dist-BY9j4ReK.js 49KB (16 gz)",
+      "dist-BoHMOFax.js 22KB (8 gz)"
+    ]
+  },
+  "samples": {
+    "load:cold": [
+      {
+        "ms": 1730.4000000059605,
+        "dom": 1710.4000000059605,
+        "ttfb": 1.9000000059604645,
+        "dcl": 71.90000000596046,
+        "fcp": 140,
+        "lcp": 140,
+        "jsKB": 530,
+        "cssKB": 54,
+        "apiCount": 12,
+        "domNodes": 3718,
+        "tbt": 0,
+        "apiChain": "/api/v1/account 75→865, /api/v1/settings/keyboard 897→1100, /api/v1/rituals 897→1109, /api/v1/goals 897→1491, /api/v1/metadata 898→1509, /api/v1/projects 898→1510, /api/v1/coach 898→1711, /api/v1/today 898→1695, /api/v1/calendar/events 899→1705, /api/v1/settings/personalization 900→1696, /api/v1/imports/todoist 901→1713, /api/v1/settings 901→1708"
+      },
+      {
+        "ms": 1896.9000000059605,
+        "dom": 1873,
+        "ttfb": 1.2999999970197678,
+        "dcl": 63.70000000298023,
+        "fcp": 124,
+        "lcp": 124,
+        "jsKB": 530,
+        "cssKB": 54,
+        "apiCount": 19,
+        "domNodes": 3758,
+        "tbt": 16,
+        "apiChain": "/api/v1/account 67→851, /api/v1/settings/keyboard 873→1071, /api/v1/rituals 873→1079, /api/v1/goals 873→1074, /api/v1/metadata 874→1078, /api/v1/projects 874→1078, /api/v1/coach 874→1281, /api/v1/today 874→1855, /api/v1/calendar/events 874→1280, /api/v1/settings/personalization 875→1285, /api/v1/imports/todoist 876→1280, /api/v1/settings 877→1281, /api/v1/seasons/current 1086→1484, /api/v1/seasons/past 1087→1483, /api/v1/goal-links 1087→1485, /api/v1/coach/chat 1299→1499, /api/v1/coach/drafts 1300→1680, /api/v1/sync 1301→1685, /api/v1/calendar/events 1302→1722"
+      }
+    ],
+    "load:warm": [
+      {
+        "ms": 156.70000000298023,
+        "dom": 153.90000000596046,
+        "ttfb": 1.2999999970197678,
+        "dcl": 19.400000005960464,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 1,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3758,
+        "tbt": 22,
+        "apiChain": ""
+      },
+      {
+        "ms": 156.80000001192093,
+        "dom": 154.1000000089407,
+        "ttfb": 1.2000000029802322,
+        "dcl": 20,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 1,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3758,
+        "tbt": 22,
+        "apiChain": ""
+      }
+    ],
+    "upcoming:cold": [
+      {
+        "ms": 1945.2000000029802,
+        "domNodes": 9654,
+        "apiCount": 18
+      },
+      {
+        "ms": 1947.2000000029802,
+        "domNodes": 9654,
+        "apiCount": 19
+      }
+    ],
+    "upcoming:warm": [
+      {
+        "ms": 246,
+        "domNodes": 9654,
+        "apiCount": 0
+      },
+      {
+        "ms": 263.79999999701977,
+        "domNodes": 9654,
+        "apiCount": 0
+      }
+    ],
+    "scroll:upcoming": [
+      {
+        "ms": 18.5,
+        "p50": 16.69999998807907,
+        "p95": 18.5,
+        "max": 30.100000008940697,
+        "janky": 1,
+        "frames": 120,
+        "scroller": "upcoming-scroll"
+      },
+      {
+        "ms": 18.599999994039536,
+        "p50": 16.600000008940697,
+        "p95": 18.599999994039536,
+        "max": 21.900000005960464,
+        "janky": 1,
+        "frames": 120,
+        "scroller": "upcoming-scroll"
+      }
+    ]
+  }
+}

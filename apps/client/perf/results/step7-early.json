@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "label": "step7-early",
+    "date": "2026-11-24T06:38:37.201Z",
+    "git": "152dd40+wip",
+    "runs": 3,
+    "cpu": 1,
+    "tasks": 400
+  },
+  "summary": {
+    "load:cold": {
+      "p50": 875.2999999970198,
+      "p95": 888.5,
+      "n": 3,
+      "dom": 865.2000000029802,
+      "tbt": 0,
+      "fcp": 124,
+      "lcp": 124,
+      "ttfb": 1.1000000089406967,
+      "jsKB": 531,
+      "apiCount": 2,
+      "domNodes": 3729,
+      "apiChain": "/api/v1/today 80→679, /api/v1/account 87→682"
+    },
+    "load:warm": {
+      "p50": 121.79999999701977,
+      "p95": 163.1000000089407,
+      "n": 3,
+      "dom": 118,
+      "tbt": 7,
+      "fcp": 0,
+      "lcp": 0,
+      "ttfb": 1.1000000089406967,
+      "jsKB": 1,
+      "apiCount": 0,
+      "domNodes": 3758
+    }
+  },
+  "renders": {},
+  "api": {},
+  "bundle": {
+    "initialJS": {
+      "kb": 1741.1982421875,
+      "gzipKB": 533.640625
+    },
+    "initialCSS": {
+      "kb": 367.923828125,
+      "gzipKB": 53.1787109375
+    },
+    "totalJS": {
+      "kb": 2415.8837890625,
+      "gzipKB": 715.7421875
+    },
+    "chunks": 8,
+    "largest": [
+      "bulk-views-RPeh7F_m.js 934KB (279 gz)",
+      "index-DMm836rR.js 806KB (253 gz)",
+      "settings-dialog-DwaBzezP.js 590KB (153 gz)",
+      "index-CcIYMc-f.css 368KB (53 gz)",
+      "dist-BY9j4ReK.js 49KB (16 gz)",
+      "dist-BoHMOFax.js 22KB (8 gz)"
+    ]
+  },
+  "samples": {
+    "load:cold": [
+      {
+        "ms": 754.7999999970198,
+        "dom": 738.7999999970198,
+        "ttfb": 3.0999999940395355,
+        "dcl": 82.8999999910593,
+        "fcp": 144,
+        "lcp": 144,
+        "jsKB": 531,
+        "cssKB": 54,
+        "apiCount": 2,
+        "domNodes": 3729,
+        "tbt": 6,
+        "apiChain": "/api/v1/today 80→679, /api/v1/account 87→682"
+      },
+      {
+        "ms": 875.2999999970198,
+        "dom": 865.2000000029802,
+        "ttfb": 1.1000000089406967,
+        "dcl": 68.29999999701977,
+        "fcp": 124,
+        "lcp": 124,
+        "jsKB": 531,
+        "cssKB": 54,
+        "apiCount": 2,
+        "domNodes": 3729,
+        "tbt": 0,
+        "apiChain": "/api/v1/today 66→846, /api/v1/account 71→687"
+      },
+      {
+        "ms": 888.5,
+        "dom": 877.6999999880791,
+        "ttfb": 1,
+        "dcl": 64.8999999910593,
+        "fcp": 124,
+        "lcp": 124,
+        "jsKB": 531,
+        "cssKB": 54,
+        "apiCount": 2,
+        "domNodes": 3729,
+        "tbt": 0,
+        "apiChain": "/api/v1/today 63→855, /api/v1/account 68→663"
+      }
+    ],
+    "load:warm": [
+      {
+        "ms": 163.1000000089407,
+        "dom": 159.5,
+        "ttfb": 1.1000000089406967,
+        "dcl": 18.100000008940697,
+        "fcp": 156,
+        "lcp": 156,
+        "jsKB": 1,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3758,
+        "tbt": 38,
+        "apiChain": ""
+      },
+      {
+        "ms": 117.70000000298023,
+        "dom": 114,
+        "ttfb": 0.9000000059604645,
+        "dcl": 13.799999997019768,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 1,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3758,
+        "tbt": 7,
+        "apiChain": ""
+      },
+      {
+        "ms": 121.79999999701977,
+        "dom": 118,
+        "ttfb": 1.2999999970197678,
+        "dcl": 17.5,
+        "fcp": 0,
+        "lcp": 0,
+        "jsKB": 1,
+        "cssKB": 0,
+        "apiCount": 0,
+        "domNodes": 3758,
+        "tbt": 4,
+        "apiChain": ""
+      }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import type { SetupAnswers } from "./onboarding";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { AccountTransportError, nativeAccountError } from "./errors";
 
@@ -24,7 +25,8 @@ export interface ImportTransport {
   connect(): Promise<void>;
   run(selection: ImportSelection): Promise<ImportResult>;
   disconnect(): Promise<void>;
-  promptSeen(): Promise<void>;
+  /** Answers the post-sign-up prompt; onboarding sends its survey answers along. */
+  promptSeen(answers?: SetupAnswers): Promise<void>;
 }
 
 export const defaultInclude: ImportInclude = { sections: true, subtasks: true, labels: true, recurring: true, comments: true, completed: false, completedRange: "quarter" };
@@ -48,7 +50,7 @@ export function browserImportTransport(fetcher: typeof fetch = fetch, location: 
     async connect() { location.assign((await request<{ authorizeUrl: string }>("POST", "/connect")).authorizeUrl); },
     run: async (selection) => (await request<{ result: ImportResult }>("POST", "/run", selection)).result,
     disconnect: async () => { await request("DELETE"); },
-    promptSeen: async () => { await request("POST", "/prompt"); },
+    promptSeen: async (answers) => { await request("POST", "/prompt", answers && { answers }); },
   };
 }
 
@@ -64,7 +66,7 @@ export function importTransport(): ImportTransport {
     connect: () => command("import_connect"),
     run: async (selection) => (await command<{ result: ImportResult }>("import_run", { selection })).result,
     disconnect: () => command("import_disconnect"),
-    promptSeen: () => command("import_prompt_seen"),
+    promptSeen: (answers) => command("import_prompt_seen", { answers: answers ?? null }),
   };
 }
 

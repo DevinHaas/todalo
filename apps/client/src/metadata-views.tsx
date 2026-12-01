@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { ChevronDown, Hash, Heart, ListFilter, Pencil, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
+import { ChevronDown, Hash, Heart, ListFilter, Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Sprout } from "./sprout";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Hint, Input, InputGroup, InputGroupAddon,
@@ -8,7 +9,7 @@ import {
   SidebarSectionHeader, Switch, Textarea, cn, sidebarItemClassName,
 } from "./ui";
 import { operationId, treeOrder, type TaskDto } from "./tasks";
-import { Failure, listTree, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
+import { Failure, listTree, TaskRow, useRowBudget, type ReadState, type RowActions, type SelectionSlots } from "./views";
 import { PendingNewTasks } from "./pending-changes";
 import { CHARCOAL, namedColors, type FilterAssistDto, type FilterFields, type LabelDto, type LabelFields, type MetadataDto, type SavedFilterDto } from "./metadata";
 import { definitionToQuery, FILTER_QUERY_MAX } from "../../../packages/server/src/filter-query";
@@ -232,7 +233,7 @@ function FilterAssist({ onAssist, onQuery }: { onAssist: (description: string) =
   }
   const enter = (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); void generate(); } };
   return <section aria-label="Filter Assist" className="flex items-start gap-3 rounded-xl border border-border p-4">
-    <Sparkles className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+    <Sprout size={20} still />
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <p className="text-sm font-semibold">Filter Assist</p>
       <Hint>Describe the filter you want and we'll generate the query for you.</Hint>
@@ -289,11 +290,13 @@ export interface CollectionSlots {
 
 /** Legacy ListView body (label, filter, Inbox and search pages): selection toolbar and bucketed rows, or the chosen layout. */
 export function CollectionBody({ tasks, projectNames = {}, actions, now = new Date(), selection, layout }: CollectionSlots & { tasks: TaskDto[] }) {
+  // The first screenful at once, the rest a frame later (views.tsx useRowBudget), shared across buckets.
+  let left = useRowBudget();
   if (layout) return <>{layout(tasks)}</>;
   return <>{selection?.toolbar}<div className="sections" data-region="task-list">
-    {listBuckets(tasks, now).map(bucket => { const tree = listTree(bucket.items); return <section key={bucket.label}>
+    {listBuckets(tasks, now).map(bucket => { const tree = listTree(bucket.items); const shown = bucket.items.slice(0, Math.max(0, left)); left -= bucket.items.length; return <section key={bucket.label}>
       <h2 className="section-heading muted">{bucket.label}</h2>
-      {bucket.items.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
+      {shown.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
     </section>; })}
   </div></>;
 }
@@ -310,7 +313,7 @@ export function TaskCollectionView({ kind, state, onRetry, ...slots }: Collectio
   if (!state.data) return <div className="collection"><h1 className="page-title">{kind === "label" ? "Label not found" : "Filter not found"}</h1>
     <p className="state">This {kind} does not exist or you do not have access to it.</p>{manage}</div>;
   return <div className="collection">
-    <div className="project-header"><h1 className="page-title">{state.data.name}</h1>{!slots.layout && slots.selection?.control}</div>
+    <div className="project-header"><h1 className="page-title">{state.data.name}</h1></div>
     {state.data.description && <p className="state">{state.data.description}</p>}
     {manage}
     {state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}

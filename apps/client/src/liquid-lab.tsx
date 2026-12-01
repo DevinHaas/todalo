@@ -3,19 +3,19 @@
 // Toolcraft panel. No account or API needed.
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowUp, Check, ChevronDown, Paperclip, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Paperclip, X } from "lucide-react";
 import "@fontsource-variable/geist";
 import "./ui/styles.css";
-import { LiquidCoach, useLiquidActive } from "./liquid-coach";
+import { CoachSproutSlot, LiquidCoach, useLiquidActive } from "./liquid-coach";
+import type { SproutMood } from "./sprout";
 import { LiquidPanel, useLiquidParams } from "./liquid-panel";
 import { Button, SegmentedControl, Switch, Textarea, cn } from "./ui";
 
-function MockBar({ reply, draft }: { reply: boolean; draft: boolean }) {
+function MockBar({ reply, draft, mood }: { reply: boolean; draft: boolean; mood: SproutMood }) {
   const liquid = useLiquidActive();
   return <>
     <div className="absolute inset-x-0 bottom-full flex flex-col gap-2 pb-2 empty:hidden">
       {reply && <section aria-label="Coach reply" className="flex items-start gap-2.5 rounded-xl border border-border bg-background p-3 shadow-popover">
-        <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
         <p className="flex-1 text-sm">Moved “Write the brief” to 10:00 and added two focus blocks this afternoon.</p>
       </section>}
       {draft && <PendingPill />}
@@ -23,6 +23,7 @@ function MockBar({ reply, draft }: { reply: boolean; draft: boolean }) {
     <form data-liquid-target="" aria-label="Talk to the Coach" onSubmit={(event) => event.preventDefault()}
       className={cn("flex flex-col gap-1.5 rounded-xl border p-1.5", liquid ? "border-transparent bg-transparent" : "border-border bg-background shadow-popover")}>
       <div className="flex items-end gap-1">
+        <CoachSproutSlot mood={mood} />
         <Button type="button" variant="ghost" size="icon" className="size-control!" aria-label="Attach a document"><Paperclip /></Button>
         <Textarea rows={1} aria-label="Message the Coach" placeholder="Ask the Coach or ask for a change…" data-coach-bar-input=""
           className="max-h-40 min-h-control flex-1 resize-none border-0 bg-transparent py-1.5 text-sm leading-5 shadow-none focus-visible:ring-0" />
@@ -51,6 +52,7 @@ function Lab() {
   const [view, setView] = useState("calendar");
   const [draft, setDraft] = useState(false);
   const [reply, setReply] = useState(false);
+  const [mood, setMood] = useState<SproutMood>("idle");
   const [panel, setPanel] = useState(true);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const focusField = () => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("[data-coach-bar-input]")?.focus({ preventScroll: true }));
@@ -61,6 +63,10 @@ function Lab() {
       <div className="mt-auto flex flex-col gap-2 rounded-lg border border-border bg-background p-2 text-xs">
         <span className="font-medium">Lab</span>
         <SegmentedControl name="View" value={view} onValueChange={setView} options={[{ label: "Calendar + Plan", value: "calendar" }, { label: "List", value: "list" }]} />
+        <label className="flex flex-col gap-1">The Coach's face
+          <select aria-label="Mood" value={mood} onChange={(event) => setMood(event.target.value as SproutMood)} className="rounded-md border border-border bg-background px-1.5 py-1" data-lab-mood="">
+            {(["idle", "listen", "think", "speak", "act", "done"] as const).map(item => <option key={item} value={item}>{item}</option>)}
+          </select></label>
         <label className="flex items-center gap-2"><Switch checked={draft} onCheckedChange={setDraft} />Draft pending</label>
         <label className="flex items-center gap-2"><Switch checked={reply} onCheckedChange={setReply} />Reply shown</label>
         <label className="flex items-center gap-2"><Switch checked={dark} onCheckedChange={(on) => { document.documentElement.classList.toggle("dark", on); setDark(on); }} />Dark</label>
@@ -78,9 +84,9 @@ function Lab() {
           </div>
           : <ul className="mx-auto flex w-full max-w-(--spacing-page) flex-col">{Array.from({ length: 24 }, (_, index) =>
             <li key={index} className="flex items-center gap-3 border-b border-border-subtle py-2.5 text-sm"><span className="size-4 rounded-full border border-muted-foreground" />Task number {index + 1}</li>)}</ul>}
-        <LiquidCoach open={open} params={params} docked={draft ? <PendingPill /> : undefined}
+        <LiquidCoach open={open} params={params} mood={mood} docked={draft ? <PendingPill /> : undefined}
           onOpenChange={(next) => { setOpen(next); if (next) focusField(); }}>
-          <MockBar reply={reply} draft={draft} />
+          <MockBar reply={reply} draft={draft} mood={mood} />
         </LiquidCoach>
       </div>
     </main>

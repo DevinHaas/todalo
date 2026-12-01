@@ -123,6 +123,15 @@ describe("task links", () => {
     expect(events).toEqual(["popstate"]);
   });
 
+  it("opens the widgets' screens and turns their actions into events", () => {
+    const { target, pushed, events } = fakeWindow();
+    for (const route of ["/inbox", "/projects/p-1", "/ramble", "/settings", "/projects/a/b"]) openRoute(route, target);
+    openRoute("/capture", target);
+    openRoute("/browse", target);
+    expect(pushed).toEqual(["/inbox", "/projects/p-1", "/ramble"]);
+    expect(events).toEqual(["popstate", "popstate", "popstate", "todalo:capture", "todalo:browse"]);
+  });
+
   it("follows every link Rust hands over until the command fails", async () => {
     const routes = ["/tasks/a", "/tasks/b"];
     const opened: string[] = [];

@@ -26,6 +26,8 @@ export type FooterShaderParams = {
   radius: number;
   /** Todalo red where the cursor touches the ink, 0 = none */
   accent: number;
+  /** 1 swaps page and ink (dark themes); optional so the page's JSON stays valid */
+  invert?: number;
 };
 
 export const footerShaderDefaults: FooterShaderParams = {
@@ -44,7 +46,7 @@ export const footerShaderDefaults: FooterShaderParams = {
 const HEADER = `#version 300 es
 precision highp float;
 uniform vec2 uRes;
-uniform float uTime, uDpr, uScale, uEdge, uSoft, uGrain, uPull, uRadius, uAccent;
+uniform float uTime, uDpr, uScale, uEdge, uSoft, uGrain, uPull, uRadius, uAccent, uInvert;
 uniform vec3 uMouse; // xy: device px from the bottom-left, z: presence 0..1
 out vec4 outColor;
 const vec3 LIGHT = vec3(0.961, 0.957, 0.945); // #f5f4f1, the page
@@ -66,6 +68,7 @@ float depthT(float y) { return 1. - y / uRes.y; }
 float pinEnds(float m, float t) { return mix(0., mix(m, 1., smoothstep(.86, 1., t)), smoothstep(0., .14, t)); }
 vec3 finish(float m, float glow, float t) {
   vec3 c = mix(LIGHT, INK, m);
+  c = mix(c, vec3(1.) - c, uInvert);
   c = mix(c, BRAND, uAccent * glow * m * .55);
   float g = (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain * .09;
   return c + g * smoothstep(0., .14, t) * (1. - smoothstep(.86, 1., t));
@@ -136,7 +139,7 @@ const VERTEX = `#version 300 es
 in vec2 p;
 void main() { gl_Position = vec4(p, 0., 1.); }`;
 
-const UNIFORMS = ["uRes", "uTime", "uDpr", "uScale", "uEdge", "uSoft", "uGrain", "uPull", "uRadius", "uAccent", "uMouse"] as const;
+const UNIFORMS = ["uRes", "uTime", "uDpr", "uScale", "uEdge", "uSoft", "uGrain", "uPull", "uRadius", "uAccent", "uInvert", "uMouse"] as const;
 
 /**
  * Draws the dissolve into `canvas` (sized by CSS) until the returned cleanup runs.
@@ -225,6 +228,7 @@ export function mountFooterShader(canvas: HTMLCanvasElement, read: () => FooterS
     gl.uniform1f(at.uPull, params.pull);
     gl.uniform1f(at.uRadius, params.radius);
     gl.uniform1f(at.uAccent, params.accent);
+    gl.uniform1f(at.uInvert, params.invert ?? 0);
     gl.uniform3f(at.uMouse, mouse.x, mouse.y, mouse.on);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.style.opacity = "1";

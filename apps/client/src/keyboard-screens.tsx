@@ -24,6 +24,7 @@ import { inlineError, toasts } from "./toasts";
 import { connectCoachErrors, reportCoachError } from "./coach-errors";
 import { useTaskWrites } from "./task-writes";
 import { isTimed, unscheduledDetails } from "./schedule";
+import { rateTaskEnergy, type EnergyValue } from "./energy";
 import { theme } from "./theme";
 import { TOGGLE_CUSTOM_CSS_EVENT } from "./custom-css";
 import { CardsSkeleton } from "./skeletons";
@@ -288,6 +289,11 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
     const all = async () => (await latest.current.cache.fetchQuery(reads.today(userId))).tasks;
     // Toasted write failures (toasts.ts) are not repeated in the notice.
     const write = (action: () => Promise<unknown>) => { setNotice(null); action().catch((reason: unknown) => setNotice(inlineError(reason))); };
+    const rateKey = (rating: EnergyValue) => {
+      const row = activeRow();
+      if (!row) return false;
+      write(async () => { const { task } = await focusedTask(row); if (task) await rateTaskEnergy(latest.current.cache, userId, task, rating); });
+    };
     /** Legacy metadata keys: the selection, else the focused task; false (key passes on) with neither. */
     const rowWrite = (change: (tasks: TaskDto[]) => Promise<unknown>) => {
       const ids = targetIds();
@@ -485,6 +491,9 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
         write(async () => { const { task } = await focusedTask(row); if (task && isTimed(task)) await latest.current.update.mutateAsync({ id: task.id, details: unscheduledDetails(task) }); });
       },
       "schedule.task": () => press(activeRow()?.closest("[data-plan]") ? activeRow() : null, '[data-plan-action="schedule"]'),
+      // Goals ticket 26: the focused task's current occurrence; passes on without one.
+      "task.energizing": () => rateKey("energizing"),
+      "task.draining": () => rateKey("draining"),
       // Goals ticket 11: a ritual that is off says so and offers its settings, instead of doing nothing.
       "ritual.check-in": () => withRituals(state => state.settings.checkIn.enabled ? openRitual("checkIn") : ritualOff("Check-in")),
       "ritual.evening-review": () => withRituals(state => state.settings.eveningReview.enabled ? openRitual("eveningReview") : ritualOff("Evening review")),

@@ -4,13 +4,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import {
-  browserCalendarTransport, browserLiveTransport, calendarKeys, calendarMutations, eventDayKey, parseAccounts, parseEvents, startLiveUpdates,
+  browserCalendarTransport, browserLiveTransport, calendarKeys, calendarMutations, eventDayKey, nativeLiveTransport, parseAccounts, parseEvents, reopenLive, startLiveUpdates,
   type CalendarAccountDto, type CalendarEventDto, type CalendarTransport, type LiveListener,
 } from "./calendar";
 import { CalendarSettings, type CalendarActions } from "./calendar-views";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
 import { AccountTransportError } from "./errors";
+
+// The native live stream's channel and invoke, driven by hand.
+const native = vi.hoisted(() => ({ invoke: vi.fn(async () => undefined), channel: null as null | { onmessage(message: unknown): void } }));
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...await original<typeof import("@tauri-apps/api/core")>(),
+  invoke: native.invoke,
+  Channel: class { onmessage = (_: unknown) => {}; constructor() { native.channel = this; } },
+}));
 
 const originalZone = process.env.TZ;
 afterEach(() => { process.env.TZ = originalZone; vi.useRealTimers(); });
@@ -77,6 +85,8 @@ describe("calendar settings writes", () => {
     expect(cache.getQueryState(calendarKeys.events("u"))!.isInvalidated).toBe(true);
   });
 });
+
+const nudge = { key: "missedCheckIn:2026-11-22", kind: "missedCheckIn", title: "Check-in missed", body: "Plan today?", goalId: null, taskId: null } as const;
 
 /** A controllable stream: tests drive ready/change/closed by hand. */
 function fakeLive() {
@@ -161,19 +171,43 @@ describe("live updates", () => {
     expect(live.opened).toHaveLength(2);
   });
 
-  it("reads ready and change frames from a browser EventSource and reports a closed stream", () => {
+  it("hands the live stream's nudges on", () => {
+    const live = fakeLive();
+    const onNudge = vi.fn();
+    const stop = startLiveUpdates({ transport: live.transport, cache: new QueryClient(), userId: "u", onUnauthenticated: vi.fn(), onNudge, page: fakePage() as never });
+    live.opened[0].listener.nudge!(nudge);
+    expect(onNudge.mock.calls).toEqual([[nudge]]);
+    // Notifications allowed: the stream reopens (now asking for nudges); a stopped one stays closed.
+    reopenLive();
+    expect(live.opened.map(entry => entry.closed)).toEqual([true, false]);
+    stop();
+    reopenLive();
+    expect(live.opened).toHaveLength(2);
+  });
+
+  it("reads ready, change and nudge frames from a browser EventSource and reports a closed stream", () => {
+    process.env.TZ = "America/New_York";
     const handlers: Record<string, (event: { data?: string }) => void> = {};
     const source = { readyState: 1, onerror: null as null | (() => void), addEventListener: (name: string, handler: (event: { data?: string }) => void) => { handlers[name] = handler; }, close: vi.fn() };
     vi.stubGlobal("EventSource", { CLOSED: 2 });
     const urls: string[] = [];
-    const listener = { ready: vi.fn(), change: vi.fn(), closed: vi.fn() };
-    const close = browserLiveTransport((url) => { urls.push(url); return source as never; }).open(listener);
-    expect(urls).toEqual(["/api/v1/stream"]);
+    const listener = { ready: vi.fn(), change: vi.fn(), closed: vi.fn(), nudge: vi.fn() };
+    const transport = browserLiveTransport((url) => { urls.push(url); return source as never; });
+    // Only a browser that may show notifications asks for nudges (with its time zone).
+    transport.open(listener)();
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const close = transport.open(listener);
+    expect(urls).toEqual(["/api/v1/stream", "/api/v1/stream?timeZone=America%2FNew_York"]);
     handlers.ready({ data: "{}" });
     handlers.change({ data: '{"topic":"calendar"}' });
     handlers.change({ data: "not json" });
+    handlers.nudge({ data: JSON.stringify(nudge) });
+    handlers.nudge({ data: "not json" });
+    handlers.nudge({ data: JSON.stringify({ ...nudge, title: 3 }) });
+    handlers.nudge({ data: "null" });
     expect(listener.ready).toHaveBeenCalledTimes(1);
-    expect(listener.change.mock.calls).toEqual([["calendar"]]);
+    expect(listener.change.mock.calls).toEqual([["calendar", undefined]]);
+    expect(listener.nudge.mock.calls).toEqual([[nudge]]);
     source.readyState = 0; source.onerror!();
     expect(listener.closed).not.toHaveBeenCalled();
     source.readyState = 2; source.onerror!();
@@ -181,6 +215,24 @@ describe("live updates", () => {
     close();
     expect(source.close).toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  it("sends the native stream the time zone only with notifications allowed, and reads its nudge messages, ignoring malformed ones", async () => {
+    process.env.TZ = "Europe/Zurich";
+    const listener = { ready: vi.fn(), change: vi.fn(), closed: vi.fn(), nudge: vi.fn() };
+    const transport = nativeLiveTransport();
+    transport.open(listener);
+    await vi.waitFor(() => expect(native.invoke).toHaveBeenLastCalledWith("live_stream", { onEvent: native.channel }));
+    // canNotify's browser branch stands in for the OS permission (isTauri is false here).
+    vi.stubGlobal("Notification", { permission: "granted" });
+    transport.open(listener);
+    await vi.waitFor(() => expect(native.invoke).toHaveBeenLastCalledWith("live_stream", { onEvent: native.channel, timeZone: "Europe/Zurich" }));
+    vi.unstubAllGlobals();
+    native.channel!.onmessage({ type: "nudge", nudge });
+    native.channel!.onmessage({ type: "nudge", nudge: { ...nudge, key: null } });
+    native.channel!.onmessage({ type: "nudge" });
+    expect(listener.nudge.mock.calls).toEqual([[nudge]]);
+    expect(listener.closed).not.toHaveBeenCalled();
   });
 });
 

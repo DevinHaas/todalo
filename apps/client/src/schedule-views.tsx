@@ -2,8 +2,10 @@
 // UpcomingListView, CalendarView, WeekScheduleView, TodayScheduleView and
 // ScheduleGrid. Pure views (no runtime imports): screens pass rows, composers
 // and handlers. Provider events (ticket 20) render first in each day, as legacy.
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HelpCircle, LayoutGrid, List, X } from "lucide-react";
+import { blockedByPlan } from "./paywall";
+import { createPortal } from "react-dom";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, X } from "lucide-react";
 import { isDueToday, isOverdue, type TaskDto } from "./tasks";
 import {
   DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate,
@@ -11,9 +13,15 @@ import {
   type DisplaySettings, type ScheduleItem, type ViewDateAction,
 } from "./schedule";
 import { eventsByDay, type CalendarEventDto } from "./calendar";
+import { ComposerChoices } from "./composer";
+import { filterProjectTasks, sortProjectTasks } from "./projects";
+import { defaultProjectDisplay } from "../../../packages/server/src/project-dto";
 import { useLocation } from "react-router";
 import { EventBlock, EventChip, EventRow } from "./calendar-views";
-import { Button, cn } from "./ui";
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "./ui";
+import { Calendar, Popover } from "./popover";
+import { startTaskSelection } from "./bulk-views";
+import { useRowBudget } from "./views";
 
 type Display = DisplaySettings & { set(change: Partial<DisplaySettings>): void };
 const DisplayContext = createContext<Display>({ ...defaultDisplay, set() {} });
@@ -25,10 +33,13 @@ const savedDisplays = (): Record<string, Partial<DisplaySettings>> => {
  * Per page (path): Today can stay a list while Upcoming is a calendar. Kept in
  * localStorage, so each page's layout also survives reloads and app restarts.
  */
+/** The calendar layout is Pro (plans.ts): on Free, choosing it opens the paywall instead. */
+const calendarAllowed = (change: Partial<DisplaySettings>) => change.layout !== "calendar" || !blockedByPlan("calendar");
+
 export function DisplayProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [pages, setPages] = useState(savedDisplays);
-  const set = (change: Partial<DisplaySettings>) => setPages(current => {
+  const set = (change: Partial<DisplaySettings>) => calendarAllowed(change) && setPages(current => {
     const next = { ...current, [pathname]: { ...current[pathname], ...change } };
     try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(next)); } catch { /* private mode: in memory only */ }
     return next;
@@ -36,9 +47,18 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   return <DisplayContext.Provider value={{ ...defaultDisplay, ...pages[pathname], set }}>{children}</DisplayContext.Provider>;
 }
 export const useDisplay = () => useContext(DisplayContext);
+/** Display's Sort and Filter on a page's tasks; the views keep this order (and filter Completed tasks themselves). */
+export function useShownTasks(tasks: TaskDto[] | undefined): TaskDto[] | undefined {
+  const { sorting, deadline, priority, label: chosen } = useDisplay();
+  const labels = useContext(ComposerChoices).labels;
+  // A deleted label filters nothing rather than hiding every task.
+  const label = labels && !labels.some(item => item.id === chosen) ? "all" : chosen;
+  return useMemo(() => tasks && sortProjectTasks(filterProjectTasks(tasks, { ...defaultProjectDisplay, deadline, priority, label, showCompleted: true }), sorting),
+    [tasks, sorting, deadline, priority, label]);
+}
 /** A page with its own Display (a project's, saved on the project) hands the shared calendar its settings. */
 export function DisplayOverride({ value, children }: { value: Display; children: ReactNode }) {
-  return <DisplayContext.Provider value={value}>{children}</DisplayContext.Provider>;
+  return <DisplayContext.Provider value={{ ...value, set: (change) => { if (calendarAllowed(change)) value.set(change); } }}>{children}</DisplayContext.Provider>;
 }
 
 const layoutNames = { list: "List", board: "Board", calendar: "Calendar" } as const;
@@ -52,17 +72,42 @@ export function LayoutSwitcher() {
   </>;
 }
 
-const stubRows = [["Sort", [["Grouping", "None"], ["Sorting", "Smart"]]], ["Filter", [["Assignee", "Me and unassigned"], ["Deadline", "All"], ["Priority", "All"], ["Label", "All"]]]] as const;
-/** Legacy Display dialog. Sort/Filter rows were single-option stubs in legacy too. */
+type Choice = readonly (readonly [string, string])[];
+const sortChoices: Choice = [["manual", "Smart"], ["date", "Date"], ["deadline", "Deadline"], ["added", "Date added"], ["priority", "Priority"], ["name", "Name"]];
+const deadlineChoices: Choice = [["all", "All"], ["week", "This week"], ["overdue", "Overdue"], ["any", "Has deadline"], ["none", "No deadline"]];
+const priorityChoices: Choice = [["all", "All"], ["1", "Priority 1"], ["2", "Priority 2"], ["3", "Priority 3"], ["4", "Priority 4"]];
+const layoutIcons = { list: List, board: Columns3, calendar: CalendarDays } as const;
+/** The phone's layout control (styles.css hides it wider): one button showing the layout it switches to. */
+export function LayoutToggle() {
+  const display = useDisplay();
+  const next = nextLayout(display.layout);
+  const Icon = layoutIcons[next];
+  return <button type="button" className="icon-button layout-toggle" aria-label={`${layoutNames[next]} layout`} title={`${layoutNames[next]} layout`}
+    onClick={() => display.set({ layout: next })}><Icon /></button>;
+}
+
 export function DisplayMenu() {
   const display = useDisplay();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const labels = useContext(ComposerChoices).labels ?? [];
+  // The app's own Select (as a project's Display popover), not the native picker.
+  const pick = (key: "sorting" | "deadline" | "priority" | "label", title: string, choices: Choice) => {
+    const items = choices.map(([value, label]) => ({ value, label }));
+    return <div className="display-row"><span>{title}</span>
+      <Select items={items} value={display[key]} onValueChange={(value) => { if (value) display.set({ [key]: value } as Partial<DisplaySettings>); }}>
+        <SelectTrigger size="sm" aria-label={title} className="ui w-40"><SelectValue /></SelectTrigger>
+        <SelectContent>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+      </Select></div>;
+  };
   return <>
-    <button type="button" className="display-button" aria-haspopup="dialog" onClick={() => setOpen(true)}><List /><span>Display</span></button>
-    {open && <div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
+    <button type="button" className="display-button" aria-haspopup="dialog" aria-label="Display" onClick={() => setOpen(true)}><List /><Ellipsis className="phone-icon" /><span>Display</span></button>
+    {/* In the body: the phone's toolbar group is glass (backdrop-filter), which would trap a fixed dialog inside it. */}
+    {open && createPortal(<div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="display-title" className="dialog display-dialog" data-region="dialog">
         <div className="display-heading"><h2 id="display-title" className="dialog-title">Layout</h2><HelpCircle aria-hidden="true" /><button type="button" className="icon-button" aria-label="Close" autoFocus onClick={close}><X /></button></div>
+        {/* Todoist keeps Select in this menu, not on the page. */}
+        {display.layout === "list" && <button type="button" className="display-select-tasks" data-selection-start onClick={() => { close(); startTaskSelection(); }}><ListChecks />Select tasks</button>}
         <div className="segmented" role="group" aria-label="Layout">
           <button type="button" aria-pressed={display.layout === "list"} onClick={() => display.set({ layout: "list" })}><List />List</button>
           <button type="button" aria-pressed={display.layout === "board"} onClick={() => display.set({ layout: "board" })}><LayoutGrid />Board</button>
@@ -72,12 +117,17 @@ export function DisplayMenu() {
           {(["week", "month"] as const).map(range => <button key={range} type="button" aria-pressed={display.calendarRange === range} onClick={() => display.set({ calendarRange: range })}>{range === "week" ? "Week" : "Month"}</button>)}
         </div>}
         <label className="display-switch"><span>Completed tasks</span><input type="checkbox" role="switch" checked={display.showCompleted} onChange={(event) => display.set({ showCompleted: event.target.checked })} /></label>
-        {stubRows.map(([heading, rows]) => <div key={heading} className="display-stubs">
-          <div className="display-section">{heading}<ChevronDown aria-hidden="true" /></div>
-          {rows.map(([label, value]) => <div key={label} className="display-row"><span>{label}</span><span className="display-select" aria-disabled="true">{value}<ChevronDown aria-hidden="true" /></span></div>)}
-        </div>)}
+        <div className="display-stubs">
+          <div className="display-section">Sort</div>
+          {pick("sorting", "Sorting", sortChoices)}
+        </div>
+        <div className="display-stubs">
+          <div className="display-section">Filter</div>
+          {pick("deadline", "Deadline", deadlineChoices)}{pick("priority", "Priority", priorityChoices)}
+          {pick("label", "Label", [["all", "All"], ...labels.map(item => [item.id, item.name] as const)])}
+        </div>
       </div>
-    </div>}
+    </div>, document.body)}
   </>;
 }
 
@@ -123,7 +173,11 @@ export interface PlannerSlots {
 export interface DraftBlock { itemId: string; /** Ticket 30: complete and delete mark the task's own block. */ op: "add" | "move" | "remove" | "complete" | "delete"; taskId: string | null; title: string; start: Date; end: Date | null; color: string | null }
 
 /** Legacy UpcomingListView: week strip, scroll-spy and one section per day for a year. */
-export function UpcomingList({ tasks, events = [], slots, composer, now = new Date() }: { tasks: TaskDto[]; events?: CalendarEventDto[]; slots: ScheduleSlots; composer: (day: Date) => ReactNode; now?: Date }) {
+export function UpcomingList({ tasks, events = [], slots, composer, now = new Date(), onReschedule }: {
+  tasks: TaskDto[]; events?: CalendarEventDto[]; slots: ScheduleSlots; composer: (day: Date) => ReactNode; now?: Date;
+  /** Overdue › Reschedule: every overdue task to today. */
+  onReschedule?: (ids: string[]) => void;
+}) {
   const { showCompleted } = useDisplay();
   const [overdueOpen, setOverdueOpen] = useState(true);
   const [activeDay, setActiveDay] = useState(() => dayKey(now));
@@ -132,6 +186,29 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
   const { overdue, days, later } = upcomingSections(tasks, range, showCompleted, now);
   const eventDays = eventsByDay(events);
   const active = parseDayKey(activeDay);
+  // The phone's week strip marks days with something on them.
+  const busy = new Set([...days.filter(day => day.tasks.length).map(day => day.key), ...eventDays.keys()]);
+  const today = dayKey(now);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  // A year of day sections at once was ~370 composers and 11k nodes: six weeks render, and four
+  // more each time the end of the list nears (a day navigated to renders at once). Without
+  // IntersectionObserver (tests) every day renders.
+  const [shownUntil, setShownUntil] = useState(() => typeof IntersectionObserver === "undefined" ? "9999-12-31" : dayKey(addDays(now, 42)));
+  const showUntil = (day: Date) => setShownUntil(key => key < dayKey(day) ? dayKey(day) : key);
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = more.current, container = list.current;
+    if (!target || !container) return;
+    // Observed again after each step: a sentinel still in range adds the next weeks too.
+    const observer = new IntersectionObserver(([entry]) => { if (entry?.isIntersecting) setShownUntil(key => dayKey(addDays(parseDayKey(key), 28))); }, { root: container, rootMargin: "0px 0px 800px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [shownUntil]);
+  const shownDays = days.filter(day => day.key <= shownUntil);
+  // The first screenful of rows at once, the rest a frame later (views.tsx useRowBudget).
+  let left = useRowBudget();
+  const take = <T,>(items: T[]) => { const shown = items.slice(0, Math.max(0, left)); left -= items.length; return shown; };
+  const allShown = shownDays.length === days.length;
 
   const scrollTo = (key: string, container = list.current) => {
     const section = container?.querySelector<HTMLElement>(`section[id="${key}"]`);
@@ -139,6 +216,7 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
   };
   function goToDay(day: Date) {
     setRange(current => extendWindow(current, day));
+    showUntil(addDays(day, 7));
     setActiveDay(dayKey(day));
     requestAnimationFrame(() => scrollTo(dayKey(day)));
   }
@@ -164,31 +242,56 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
   }, []);
 
   return <div className="upcoming" data-region="task-list">
-    <div className="week-nav">
-      <button type="button" className="button ghost small" data-view-nav="previous-week" onClick={() => navigate("previous-week")}>Previous week</button>
-      <button type="button" className="button outline small" data-view-nav="today" onClick={() => navigate("today")}>Today</button>
-      <button type="button" className="button ghost small" data-view-nav="next-week" onClick={() => navigate("next-week")}>Next week</button>
+    {/* Desktop, as Todoist: the month (a calendar to jump to any day) and a compact ‹ Today › control. */}
+    <div className="upcoming-nav">
+      <Popover label="Jump to a date" className="upcoming-month" triggerClassName="upcoming-month-button"
+        trigger={<><strong>{labels.monthName(active)}</strong> {active.getFullYear()}<ChevronDown aria-hidden="true" /></>}>
+        {close => <Calendar selected={active} now={now} onSelect={(day) => { close(); goToDay(day); }} />}
+      </Popover>
+      <div className="week-stepper" role="group" aria-label="Week">
+        {/* Nothing before this week: the past is in Overdue. */}
+        <button type="button" aria-label="Previous week" data-view-nav="previous-week" disabled={dayKey(weekOf(active)[0]!) <= today} onClick={() => navigate("previous-week")}><ChevronLeft /></button>
+        <button type="button" data-view-nav="today" onClick={() => navigate("today")}>Today</button>
+        <button type="button" aria-label="Next week" data-view-nav="next-week" onClick={() => navigate("next-week")}><ChevronRight /></button>
+      </div>
     </div>
-    <nav className="week-strip" aria-label="Week">
-      {weekOf(active).map(day => <a key={dayKey(day)} href={`#${dayKey(day)}`} aria-current={dayKey(day) === activeDay ? "date" : undefined}
+    {/* The phone's month line (styles.css): back to today. */}
+    <button type="button" className="week-month" onClick={() => navigate("today")}>
+      {active.toLocaleDateString(undefined, { month: "short", year: "numeric" })}<ChevronRight aria-hidden="true" />
+    </button>
+    {/* On the phone a sideways swipe turns the week. */}
+    <nav className="week-strip" aria-label="Week"
+      onPointerDown={(event) => { swipe.current = { x: event.clientX, y: event.clientY }; }}
+      onPointerUp={(event) => {
+        const start = swipe.current; swipe.current = null;
+        if (!start || event.pointerType === "mouse") return;
+        const dx = event.clientX - start.x;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(event.clientY - start.y) * 1.5) navigate(dx < 0 ? "next-week" : "previous-week");
+      }}>
+      {weekOf(active).map(day => { const key = dayKey(day); return <a key={key} href={`#${key}`} aria-current={key === activeDay ? "date" : undefined}
+        data-today={key === today || undefined} data-past={key < today || undefined} data-busy={busy.has(key) || undefined}
         onClick={(event) => { event.preventDefault(); goToDay(day); }}>
-        <span>{labels.weekday(day)}</span><span>{day.getDate()}</span>
-      </a>)}
+        <span className="weekday">{labels.weekday(day)}</span><span className="weekday-initial" aria-hidden="true">{labels.weekday(day).charAt(0)}</span><span className="date">{day.getDate()}</span>
+      </a>; })}
     </nav>
     <div ref={list} className="upcoming-scroll" tabIndex={-1}>
       {overdue.length > 0 && <section>
-        <button type="button" className="section-toggle" aria-expanded={overdueOpen} onClick={() => setOverdueOpen(open => !open)}>
-          <ChevronDown className={overdueOpen ? "" : "closed"} />Overdue<span className="muted-count">{overdue.length}</span>
-        </button>
-        {overdueOpen && overdue.map(slots.row)}
+        <div className="upcoming-overdue-head">
+          <button type="button" className="section-toggle" aria-expanded={overdueOpen} onClick={() => setOverdueOpen(open => !open)}>
+            <ChevronDown className={overdueOpen ? "" : "closed"} />Overdue<span className="muted-count">{overdue.length}</span>
+          </button>
+          {onReschedule && <button type="button" className="text-action reschedule" data-plan-action="reschedule" onClick={() => onReschedule(overdue.map(task => task.id))}>Reschedule</button>}
+        </div>
+        {overdueOpen && take(overdue).map(slots.row)}
       </section>}
-      {days.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key}>
+      {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key}>
         <h2 className="section-heading muted">{labels.day(day, now)}</h2>
         {eventDays.get(key)?.map(event => <EventRow key={event.id} event={event} />)}
-        {dayTasks.map(slots.row)}
+        {take(dayTasks).map(slots.row)}
         {composer(day)}
       </section>)}
-      {later.length > 0 && <section><h2 className="section-heading muted">Later</h2>{later.map(slots.row)}</section>}
+      {!allShown && <div ref={more} className="h-px" aria-hidden="true" />}
+      {allShown && later.length > 0 && <section><h2 className="section-heading muted">Later</h2>{later.map(slots.row)}</section>}
     </div>
   </div>;
 }
@@ -221,6 +324,9 @@ const gridTemplate = (days: Date[]) => `3rem repeat(${days.length}, minmax(0, 1f
 
 /** Legacy ScheduleGrid: 48px hours, timed blocks, click-to-add slots, now line. */
 function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[]; byDay: Map<string, TaskDto[]>; eventDays: Map<string, CalendarEventDto[]>; slots: ScheduleSlots; header: ReactNode }) {
+  // The phone puts the toolbar (Plan) beside the page title when the page has a place for it (Today).
+  const [titleSlot, setTitleSlot] = useState<Element | null>(null);
+  useEffect(() => { if (window.matchMedia("(max-width: 767px)").matches) setTitleSlot(document.querySelector("[data-title-actions]")); }, []);
   const scroll = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const template = gridTemplate(days);
@@ -307,7 +413,7 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
   const shown = ghost ?? (incoming ? { ...dropRange(parseDayKey(incoming.day), incoming.y, durationOf(incoming.task)), title: incoming.task.title, color: planner.taskColor(incoming.task) } : null);
 
   return <>
-    {planner?.toolbar && <div className="ui flex items-start justify-end gap-2 pb-2">{planner.toolbar}</div>}
+    {planner?.toolbar && (titleSlot ? createPortal(planner.toolbar, titleSlot) : <div className="ui flex items-start justify-end gap-2 pb-2">{planner.toolbar}</div>)}
     <div ref={scroll} className="schedule scrollbar-subtle" data-region="schedule">
     <div ref={head} className="schedule-head">{header}</div>
     <div className="schedule-body" style={{ height: 24 * HOUR_HEIGHT }}>

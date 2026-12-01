@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Energy review v2: just talk</title>
+<style>
+  /* Tokens copied from apps/client/src/ui/theme.css (light). */
+  :root {
+    --brand:#dc4c3e; --fg:#202020; --muted:#f5f4f2; --mfg:#666666; --subtle:#808080;
+    --border:#e6e6e6; --border-subtle:#f0f0f0; --border-strong:#999999;
+    --r-lg:5px; --r-xl:10px; --r-2xl:12px;
+    --shadow-popover:0 1px 8px rgb(0 0 0 / .08), 0 0 1px rgb(0 0 0 / .3);
+    --ease:cubic-bezier(.32,.72,0,1);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; color:var(--foreground, var(--fg)); }
+  svg.i { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header.top { display:flex; align-items:center; gap:12px; padding:14px 20px 6px; }
+  header.top h1 { font-size:15px; margin:0; font-weight:600; }
+  header.top p { margin:0; color:var(--muted-foreground, var(--mfg)); }
+  header.top .ctl { margin-left:auto; display:flex; gap:8px; }
+  .btn { font:inherit; font-size:13px; border:0; border-radius:var(--r-lg); padding:6px 12px; background:var(--brand); color:#fff; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .btn.outline { background:#fff; color:var(--fg); box-shadow:inset 0 0 0 1px var(--border); }
+  .btn.outline.on { box-shadow:inset 0 0 0 1px var(--border-strong); background:var(--muted); }
+  .row { display:flex; gap:22px; padding:10px 20px 24px; overflow-x:auto; }
+  .col { flex:none; }
+  .col h2 { font-size:13px; margin:0 0 2px; }
+  .col .sub { color:var(--muted-foreground, var(--mfg)); font-size:12px; margin:0 0 10px; width:340px; min-height:48px; }
+  .phone { width:340px; height:700px; background:#fff; color:var(--fg); border-radius:44px; box-shadow:0 0 0 9px #1d1d1f, 0 20px 50px rgba(0,0,0,.18); position:relative; overflow:hidden; }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; }
+  .bar { height:52px; padding:22px 18px 0; display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:15px; flex:none; }
+  .bar small { font-weight:400; color:var(--mfg); font-size:12px; }
+
+  /* ribbon: neutral, rated state = small dot under the day */
+  .ribbon { flex:none; display:grid; grid-template-columns:repeat(7,1fr); gap:5px; padding:20px 12px 16px; border-bottom:1px solid var(--border-subtle); }
+  .rday { position:relative; height:80px; border-radius:var(--r-lg); background:var(--muted); }
+  .rday.on { background:#fff; box-shadow:0 0 0 1px var(--border-strong); }
+  .rday label { position:absolute; top:-3px; left:0; right:0; text-align:center; font-size:10px; color:var(--subtle); transform:translateY(-100%); }
+  .rday.on label { color:var(--fg); font-weight:600; }
+  .rday .st { position:absolute; left:50%; bottom:-9px; width:5px; height:5px; margin-left:-2.5px; border-radius:50%; }
+  .rday .st.all { background:var(--fg); }
+  .rday .st.some { box-shadow:inset 0 0 0 1px var(--subtle); }
+  .sl { position:absolute; left:5px; right:5px; border-radius:2px; background:var(--bd); opacity:.55; transition:opacity .3s; }
+  .ribbon.dim .sl { opacity:.12; }
+  .ribbon.dim .sl.hl { opacity:.9; }
+
+  .dayhead { flex:none; display:flex; align-items:baseline; justify-content:space-between; padding:14px 16px 8px; }
+  .dayhead b { font-size:15px; }
+  .dayhead small { color:var(--mfg); font-size:12px; font-variant-numeric:tabular-nums; }
+
+  /* day timeline: blocks as in the app */
+  .day { position:relative; flex:none; }
+  .hour { position:absolute; left:0; right:0; border-top:1px solid var(--border-subtle); }
+  .hour span { position:absolute; left:10px; top:-7px; font-size:10px; color:var(--subtle); background:#fff; padding-right:4px; }
+  .blk { position:absolute; left:46px; right:12px; border-radius:var(--r-md, 4px); background:var(--bg); border-left:3px solid var(--bd); padding:2px 24px 2px 6px; font-size:11px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  .blk b { font-weight:600; }
+  .blk span { color:var(--mfg); margin-left:5px; }
+  .blk .e { position:absolute; right:6px; top:3px; color:var(--fg); opacity:0; transform:scale(.6); transition:opacity .3s, transform .35s var(--ease); }
+  .blk .e svg { width:12px; height:12px; }
+  .blk.rated .e { opacity:.6; transform:none; }
+  .blk.match::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1.5px var(--fg); animation:fade 900ms ease-out forwards; }
+  @keyframes fade { to { opacity:0; } }
+  .blk.ask { box-shadow:0 0 0 1px var(--fg); }
+  .blk.pick { box-shadow:0 0 0 1px var(--fg); }
+
+  /* dock */
+  .dock { margin-top:auto; flex:none; padding:10px 14px 26px; border-top:1px solid var(--border-subtle); }
+  .coach { display:flex; gap:8px; align-items:flex-start; }
+  .coach .mark { color:var(--brand); padding-top:1px; }
+  .coach .txt { font-size:13px; }
+  .coach .hint { color:var(--mfg); font-size:12px; margin-top:2px; }
+  .said { font-size:13px; color:var(--fg); min-height:54px; }
+  .said .ph { transition:text-decoration-color .4s; text-decoration:underline dotted transparent; text-underline-offset:3px; }
+  .said .ph.m { text-decoration-color:var(--subtle); }
+  .said .live { color:var(--subtle); }
+  .microw { display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:12px; }
+  .mic { width:52px; height:52px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; border:0; }
+  .mic svg { width:22px; height:22px; }
+  .mic.live { animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 8px rgb(220 76 62 / .14); } }
+  .microw small { color:var(--subtle); font-size:11px; }
+  .wave { display:inline-flex; gap:2px; align-items:center; height:14px; vertical-align:middle; margin-right:6px; }
+  .wave i { width:2px; background:var(--subtle); border-radius:1px; animation:wv .9s infinite ease-in-out; }
+  .wave i:nth-child(2) { animation-delay:.12s } .wave i:nth-child(3) { animation-delay:.24s } .wave i:nth-child(4) { animation-delay:.36s }
+  @keyframes wv { 0%,100% { height:3px } 50% { height:12px } }
+  .acts { display:flex; gap:8px; margin-top:10px; }
+  .acts .grow { margin-left:auto; }
+
+  /* popover (like the app's context menu) */
+  .pop { position:absolute; z-index:10; width:230px; background:#fff; border-radius:var(--r-xl); box-shadow:var(--shadow-popover); padding:4px; font-size:13px; opacity:0; transform:scale(.96); transform-origin:top center; transition:opacity .18s, transform .22s var(--ease); pointer-events:none; }
+  .pop.show { opacity:1; transform:none; pointer-events:auto; }
+  .pop .it { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:var(--r-lg); }
+  .pop .it.on { background:var(--muted); }
+  .pop .it .ck { margin-left:auto; opacity:0; } .pop .it.on .ck { opacity:1; }
+  .pop .sep { height:1px; background:var(--border-subtle); margin:4px 0; }
+  .pop .quote { padding:4px 8px 6px; color:var(--mfg); font-size:12px; }
+  .finger { position:absolute; width:34px; height:34px; border-radius:50%; background:rgba(0,0,0,.14); border:2px solid #fff; pointer-events:none; z-index:12; transform:translate(-50%,-50%); opacity:0; }
+
+  /* patterns, monochrome */
+  .sect { flex:none; padding:12px 16px 0; }
+  .sect h3 { margin:0 0 6px; font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:space-between; }
+  .sect h3 small { font-weight:400; color:var(--mfg); }
+  .div { display:grid; grid-template-columns:84px 1fr 1fr; align-items:center; height:24px; border-radius:var(--r-lg); padding:0 4px; cursor:pointer; }
+  .div.hl { background:var(--muted); }
+  .div .nm { font-size:12px; color:var(--fg); }
+  .div .l, .div .r { height:8px; position:relative; }
+  .div .l { border-right:1px solid var(--border); }
+  .div i { position:absolute; top:0; bottom:0; width:0; border-radius:2px; transition:width .8s var(--ease); }
+  .div .l i { right:1px; background:#cfcfcf; }
+  .div .r i { left:1px; background:var(--fg); }
+  .div b { position:absolute; top:-2px; font-size:10px; color:var(--subtle); font-weight:400; font-variant-numeric:tabular-nums; }
+  .legend { display:flex; justify-content:space-between; color:var(--subtle); font-size:10.5px; padding:2px 4px 0 88px; }
+  .legend span { display:inline-flex; align-items:center; gap:3px; }
+  .legend svg { width:11px; height:11px; }
+  .card { flex:none; margin:14px 12px 0; padding:12px; border-radius:var(--r-xl); box-shadow:inset 0 0 0 1px var(--border); font-size:13px; }
+  .card q { color:var(--mfg); }
+  .notes { padding:0 20px 30px; color:var(--muted-foreground, var(--mfg)); max-width:1100px; }
+  .notes li { margin:3px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+  <symbol id="battery-low" viewBox="0 0 24 24"><path d="M22 14v-4"/><path d="M6 14v-4"/><rect x="2" y="6" width="16" height="12" rx="2"/></symbol>
+  <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+</svg>
+<header class="top">
+  <div>
+    <h1>Energy review v2: just talk</h1>
+    <p>Tokens, Lucide icons (Zap, BatteryLow, Sparkles, Mic) and goal colours from the app; no new colours. Energy shows as an icon, not a tint.</p>
+  </div>
+  <div class="ctl"><button class="btn" id="play">Play</button><button class="btn outline" id="slow">Speed 1×</button></div>
+</header>
+<div class="row">
+  <div class="col"><h2>1 · Just talk</h2><p class="sub">The evening review opens on a mic and one question. You talk normally; the Coach picks out what gave or took energy and marks those blocks.</p><div class="phone" id="P1"></div></div>
+  <div class="col"><h2>2 · Check or fix</h2><p class="sub">Tap any block: the same Energy menu as right-click on macOS, plus the words it was rated from. Change it, clear it, done.</p><div class="phone" id="P2"></div></div>
+  <div class="col"><h2>3 · Weekly pattern</h2><p class="sub">Monochrome bars by label and time of day. The Coach's note quotes you. Tap a row to find those blocks in the week.</p><div class="phone" id="P3"></div></div>
+</div>
+<ul class="notes">
+  <li><b>Rated</b> = a small Zap or BatteryLow icon in the block's corner (the icons the app already uses for Energizing / Draining). No glow, no fill change; the goal colour is untouched.</li>
+  <li>The only colour beyond goal colours is brand red, and only on the Coach mark and the mic, as elsewhere in the app.</li>
+  <li>A dot under a day in the week strip means rated: filled = all, ring = some.</li>
+</ul>
+
+<script>
+const H0 = 7, H1 = 18, DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const COL = { green:["#dcf3e4","#3fa66b"], blue:["#dce9fb","#4a86d8"], purple:["#ece1fa","#8b5cd6"], amber:["#fbefd6","#d99a1e"] };
+const TUE = [
+  { id:"iv", s:7, e:7.75, t:"Intervals", c:"green", tag:"#running" },
+  { id:"we", s:9, e:10.5, t:"Write essay", c:"purple", tag:"#writing" },
+  { id:"dr", s:11, e:12, t:"Design review", c:"blue", tag:"#meetings" },
+  { id:"in", s:13, e:13.5, t:"Invoices", c:"amber", tag:"#admin" },
+  { id:"em", s:13.5, e:14, t:"Email triage", c:"amber", tag:"#admin" },
+  { id:"pr", s:14.5, e:16.5, t:"Prototype checklist", c:"blue", tag:"#deep-work" },
+  { id:"oo", s:16.75, e:17.25, t:"1:1 with Sam", c:"blue", tag:"#meetings" },
+];
+const WEEK = [
+  [0,7,7.75,"green","#running"],[0,9,11,"blue","#deep-work"],[0,15,16,"blue","#meetings"],[0,16,16.5,"amber","#admin"],
+  [2,7,7.75,"green","#running"],[2,9,11,"blue","#deep-work"],[2,15.5,16.5,"blue","#meetings"],[2,13,13.5,"amber","#admin"],
+  [3,8.5,10,"purple","#writing"],[3,10.5,12,"purple","#writing"],[3,13,14.5,"blue","#deep-work"],[3,15,15.5,"blue","#meetings"],
+  [4,7,7.75,"green","#running"],[4,9,10.5,"blue","#deep-work"],[4,13,15,"blue","#deep-work"],[4,16,17,"blue","#meetings"],
+  [5,8,8.83,"green","#running"],[5,10,12,"amber","#admin"],[6,9,10.5,"green","#running"],[6,11,11.75,"purple","#writing"],
+];
+const SPEECH = [
+  { text:"Honestly pretty good day.", ids:[] },
+  { text:"Writing this morning felt great,", ids:["we"], r:"up" },
+  { text:"the design review totally drained me.", ids:["dr"], r:"down" },
+  { text:"Run was fine.", ids:["iv"], r:"up" },
+  { text:"The admin stuff after lunch was a slog,", ids:["in","em"], r:"down" },
+  { text:"but the prototype work was actually fun.", ids:["pr"], r:"up" },
+];
+const QUOTE = { we:"Writing this morning felt great", dr:"the design review totally drained me", iv:"Run was fine", in:"The admin stuff after lunch was a slog", em:"The admin stuff after lunch was a slog", pr:"the prototype work was actually fun" };
+let speed = +new URLSearchParams(location.search).get("speed") || 1;
+const wait = ms => new Promise(r => setTimeout(r, ms / speed));
+const fmt = h => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+const icon = (id, cls = "i") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+const ICON = { up:"zap", down:"battery-low" }, LABEL = { up:"Energizing", down:"Draining" };
+
+function shell(root, title, sub) { root.innerHTML = `<div class="screen"><div class="bar">${title}<small>${sub}</small></div></div>`; return root.querySelector(".screen"); }
+function ribbon(host, focus, status) {
+  const r = document.createElement("div"); r.className = "ribbon";
+  r.innerHTML = DAYS.map((n, d) => `<div class="rday${d === focus ? " on" : ""}"><label>${n} ${9 + d}</label>${status?.[d] ? `<i class="st ${status[d]}"></i>` : ""}</div>`).join("");
+  const y = t => 5 + (t - H0) / (H1 - H0) * 70;
+  const add = (d, s, e, c, tag) => { const el = document.createElement("div"); el.className = "sl"; el.dataset.tag = tag; el.style.setProperty("--bd", COL[c][1]); Object.assign(el.style, { top:y(s) + "px", height:Math.max(3, (e - s) / (H1 - H0) * 70) + "px" }); r.children[d].appendChild(el); };
+  WEEK.forEach(w => add(...w)); TUE.forEach(b => add(1, b.s, b.e, b.c, b.tag));
+  host.appendChild(r); return r;
+}
+function dayhead(host) { const h = document.createElement("div"); h.className = "dayhead"; h.innerHTML = `<b>Tuesday 10</b><small class="count"></small>`; host.appendChild(h); return h; }
+function dayCanvas(host, h) {
+  const PX = (h - 10) / (H1 - H0), y = t => 6 + (t - H0) * PX;
+  const day = document.createElement("div"); day.className = "day"; day.style.height = h + "px";
+  let html = ""; for (let t = H0; t <= H1; t++) if (t % 2 === 1) html += `<div class="hour" style="top:${y(t)}px"><span>${t}:00</span></div>`;
+  day.innerHTML = html;
+  TUE.forEach(b => {
+    const el = document.createElement("div"); el.className = "blk"; el.dataset.id = b.id;
+    el.style.setProperty("--bg", COL[b.c][0]); el.style.setProperty("--bd", COL[b.c][1]);
+    Object.assign(el.style, { top:y(b.s) + "px", height:Math.max(16, (b.e - b.s) * PX - 2) + "px" });
+    el.innerHTML = `<b>${b.t}</b><span>${fmt(b.s)}</span><span class="e"></span>`;
+    day.appendChild(el);
+  });
+  host.appendChild(day); return day;
+}
+function count(scope) { const n = scope.querySelectorAll(".blk.rated").length; scope.querySelector(".count").textContent = `${n} of ${TUE.length} rated`; }
+function rate(scope, id, r, flash = true) {
+  const el = scope.querySelector(`.blk[data-id="${id}"]`); if (!el) return;
+  el.classList.remove("ask"); el.dataset.r = r || "";
+  el.classList.toggle("rated", !!r);
+  if (r) { el.querySelector(".e").innerHTML = icon(ICON[r]); el.querySelector(".e").title = LABEL[r]; }
+  if (flash) { el.classList.remove("match"); void el.offsetWidth; el.classList.add("match"); }
+  count(scope);
+}
+
+/* ---------- 1: just talk ---------- */
+async function playTalk() {
+  const s = shell(document.getElementById("P1"), "Evening review", "Tue 10");
+  ribbon(s, 1); dayhead(s); const day = dayCanvas(s, 300);
+  const dock = document.createElement("div"); dock.className = "dock"; s.appendChild(dock); count(s);
+  const prompt = () => {
+    dock.innerHTML = `<div class="coach"><span class="mark">${icon("sparkles")}</span><div><div class="txt">How did today go?</div><div class="hint">Just talk. I'll pick out what gave you energy and what took it.</div></div></div>
+      <div class="microw"><button class="mic">${icon("mic")}</button><small>Hold to talk</small></div>`;
+  };
+  prompt();
+  await wait(1600);
+  dock.querySelector(".mic").classList.add("live");
+  dock.querySelector("small").innerHTML = `<span class="wave"><i></i><i></i><i></i><i></i></span>Listening…`;
+  dock.querySelector(".coach").outerHTML = `<div class="said"></div>`;
+  const said = dock.querySelector(".said");
+  for (const p of SPEECH) {
+    const span = document.createElement("span"); span.className = "ph"; said.append(span, " ");
+    const words = p.text.split(" ");
+    for (let i = 1; i <= words.length; i++) { span.textContent = words.slice(0, i).join(" "); await wait(130); }
+    if (p.ids.length) { span.classList.add("m"); for (const id of p.ids) { rate(s, id, p.r); await wait(120); } }
+    await wait(200);
+  }
+  await wait(500);
+  day.querySelector('.blk[data-id="oo"]').classList.add("ask");
+  dock.innerHTML = `<div class="coach"><span class="mark">${icon("sparkles")}</span><div><div class="txt">Got 6 of 7. How was the 1:1 with Sam?</div></div></div>
+    <div class="acts"><button class="btn outline" data-r="up">${icon("zap")}Energizing</button><button class="btn outline" data-r="down">${icon("battery-low")}Draining</button></div>`;
+  const answer = r => {
+    rate(s, "oo", r);
+    dock.innerHTML = `<div class="coach"><span class="mark">${icon("sparkles")}</span><div><div class="txt">All 7 rated. Meetings took energy twice today.</div><div class="hint">Tap a block to change it.</div></div></div><div class="acts"><button class="btn grow">Done</button></div>`;
+  };
+  dock.querySelectorAll("[data-r]").forEach(b => b.onclick = () => answer(b.dataset.r));
+  await wait(1800);
+  if (day.querySelector(".blk.ask")) { const b = dock.querySelector('[data-r="down"]'); b.classList.add("on"); await wait(300); answer("down"); }
+}
+
+/* ---------- 2: check or fix ---------- */
+async function playFix() {
+  const s = shell(document.getElementById("P2"), "Evening review", "Tue 10");
+  ribbon(s, 1); dayhead(s); const day = dayCanvas(s, 300);
+  const dock = document.createElement("div"); dock.className = "dock"; s.appendChild(dock);
+  const R = { iv:"up", we:"up", dr:"down", in:"down", em:"down", pr:"up", oo:"down" };
+  Object.entries(R).forEach(([id, r]) => rate(s, id, r, false));
+  dock.innerHTML = `<div class="coach"><span class="mark">${icon("sparkles")}</span><div><div class="txt">All 7 rated from what you said.</div><div class="hint">Tap a block to check or change it.</div></div></div><div class="acts"><button class="btn grow">Done</button></div>`;
+  const pop = document.createElement("div"); pop.className = "pop"; s.appendChild(pop);
+  const f = document.createElement("div"); f.className = "finger"; s.appendChild(f);
+  function open(id) {
+    const el = day.querySelector(`.blk[data-id="${id}"]`), cur = el.dataset.r;
+    day.querySelectorAll(".pick").forEach(x => x.classList.remove("pick")); el.classList.add("pick");
+    pop.innerHTML = `<div class="quote">“${QUOTE[id] ?? "From the follow-up question"}”</div><div class="sep"></div>
+      <div class="it ${cur === "up" ? "on" : ""}" data-r="up">${icon("zap")}Energizing<span class="ck">${icon("check")}</span></div>
+      <div class="it ${cur === "down" ? "on" : ""}" data-r="down">${icon("battery-low")}Draining<span class="ck">${icon("check")}</span></div>
+      <div class="sep"></div><div class="it" data-r="">${icon("undo")}Clear rating</div>`;
+    const top = el.offsetTop + day.offsetTop + el.offsetHeight + 6;
+    Object.assign(pop.style, { left:"80px", top:top + "px" });
+    pop.classList.add("show");
+    pop.querySelectorAll(".it").forEach(it => it.onclick = e => { e.stopPropagation(); rate(s, id, it.dataset.r || null); pop.classList.remove("show"); el.classList.remove("pick"); if (!it.dataset.r) el.querySelector(".e").innerHTML = ""; });
+  }
+  day.querySelectorAll(".blk").forEach(el => el.onclick = e => { e.stopPropagation(); open(el.dataset.id); });
+  s.addEventListener("click", () => { pop.classList.remove("show"); day.querySelectorAll(".pick").forEach(x => x.classList.remove("pick")); });
+  await wait(2200);
+  const el = day.querySelector('.blk[data-id="pr"]'), x = 190, y = el.offsetTop + day.offsetTop + 12;
+  Object.assign(f.style, { left:x + "px", top:y + "px" });
+  await f.animate([{ opacity:0, transform:"translate(-50%,-50%) scale(1.4)" }, { opacity:1, transform:"translate(-50%,-50%) scale(1)" }], { duration:260 / speed, fill:"forwards" }).finished;
+  open("pr"); f.animate([{ opacity:1 }, { opacity:0 }], { duration:200 / speed, fill:"forwards" });
+  await wait(1800);
+  const it = pop.querySelector('[data-r="down"]'), pr = it.getBoundingClientRect(), sr = s.getBoundingClientRect();
+  Object.assign(f.style, { left:pr.left - sr.left + 60 + "px", top:pr.top - sr.top + 14 + "px" });
+  await f.animate([{ opacity:0, transform:"translate(-50%,-50%) scale(1.4)" }, { opacity:1, transform:"translate(-50%,-50%) scale(1)" }], { duration:260 / speed, fill:"forwards" }).finished;
+  it.classList.add("on"); pop.querySelector('[data-r="up"]').classList.remove("on");
+  await wait(350); it.click(); f.animate([{ opacity:1 }, { opacity:0 }], { duration:200 / speed, fill:"forwards" });
+  dock.querySelector(".txt").textContent = "Changed Prototype checklist to Draining.";
+}
+
+/* ---------- 3: weekly pattern ---------- */
+const BY_TAG = [["#running", 0, 6], ["#writing", 0, 4], ["#deep-work", 1, 4], ["#meetings", 5, 1], ["#admin", 4, 0]];
+const BY_TIME = [["Morning", 2, 13], ["Afternoon", 8, 2]];
+async function playPattern() {
+  const s = shell(document.getElementById("P3"), "Weekly review", "Nov 9 – 15");
+  const rb = ribbon(s, -1, ["all","all","some","all","some","all","all"]);
+  const legend = `<div class="legend"><span>${icon("battery-low")}Draining</span><span>Energizing${icon("zap")}</span></div>`;
+  const mk = (title, rows, note) => {
+    const sec = document.createElement("div"); sec.className = "sect";
+    sec.innerHTML = `<h3>${title}<small>${note}</small></h3>` + rows.map(([n, dn, up]) => `<div class="div" data-tag="${n}"><span class="nm">${n}</span><span class="l"><i data-w="${dn}"></i><b style="left:0">${dn || ""}</b></span><span class="r"><i data-w="${up}"></i><b style="right:0">${up || ""}</b></span></div>`).join("") + legend;
+    s.appendChild(sec);
+  };
+  mk("By label", BY_TAG, "25 ratings"); mk("By time of day", BY_TIME, "");
+  const card = document.createElement("div"); card.className = "card"; s.appendChild(card);
+  await wait(500);
+  s.querySelectorAll(".div i").forEach((i, k) => setTimeout(() => i.style.width = (i.dataset.w / 16 * 100) + "%", k * 70 / speed));
+  await wait(1300);
+  card.innerHTML = `<div class="coach"><span class="mark">${icon("sparkles")}</span><div class="txt"></div></div>`;
+  const txt = card.querySelector(".txt"), text = `Meetings took energy 5 of 6 times, mostly after 15:00. On Tuesday you said the design review <q>totally drained me</q>. Mornings gave you energy 13 of 15 times.`;
+  const words = text.split(" "); for (let i = 1; i <= words.length; i++) { txt.innerHTML = words.slice(0, i).join(" "); await wait(40); }
+  card.insertAdjacentHTML("beforeend", `<div class="acts"><button class="btn">Keep afternoons meeting-light</button><button class="btn outline">Not now</button></div>`);
+  const hl = tag => { s.querySelectorAll(".div").forEach(r => r.classList.toggle("hl", r.dataset.tag === tag)); rb.classList.toggle("dim", !!tag); rb.querySelectorAll(".sl").forEach(x => x.classList.toggle("hl", x.dataset.tag === tag)); };
+  s.querySelectorAll(".div").forEach(r => r.onclick = () => hl(r.classList.contains("hl") ? null : r.dataset.tag));
+  await wait(900); hl("#meetings");
+}
+
+let running = false;
+async function play() { if (running) return; running = true; await Promise.all([playTalk(), playFix(), playPattern()]); running = false; }
+document.getElementById("play").onclick = play;
+document.getElementById("slow").onclick = e => { speed = speed === 1 ? .5 : speed === .5 ? 2 : 1; e.target.textContent = `Speed ${speed}×`; };
+play();
+</script>
+</body>
+</html>

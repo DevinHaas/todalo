@@ -20,7 +20,7 @@ const brandReds = [...brandOf(tokenBlock(theme, "@theme static")), ...brandOf(to
 /** Where the red stays on purpose: the brand tokens themselves, semantic reds that share a value, the default's swatch and pickers. */
 const allowed: Record<string, RegExp> = {
   "ui/theme.css": /^\s*--color-(brand[\w-]*|destructive|priority-1):/,
-  "personalization-screens.tsx": /Todalo red|type="color"/,
+  "appearance-controls.tsx": /Todalo red|type="color"/,
   "liquid-panel.tsx": /saved\.blobColor/,
   "ui-gallery.tsx": /useState\(/,
 };

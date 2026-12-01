@@ -9,13 +9,14 @@ import type { TaskDetails, TaskDto } from "./tasks";
 import { isOverdue, treeOrder } from "./tasks";
 import { effectiveHorizon } from "../../../packages/server/src/task-dto";
 import { OVERFLOW_HOURS } from "../../../packages/server/src/drafts";
+import type { ProjectDisplay } from "../../../packages/server/src/project-dto";
 
 export type Layout = "list" | "board" | "calendar";
 export type CalendarRange = "week" | "month";
 export type ViewDateAction = "today" | "next-week" | "previous-week";
 /** Legacy DisplaySettingsProvider defaults; kept in memory for the session, as legacy did. */
-export interface DisplaySettings { layout: Layout; showCompleted: boolean; calendarRange: CalendarRange }
-export const defaultDisplay: DisplaySettings = { layout: "list", showCompleted: false, calendarRange: "month" };
+export interface DisplaySettings extends Pick<ProjectDisplay, "sorting" | "deadline" | "priority" | "label"> { layout: Layout; showCompleted: boolean; calendarRange: CalendarRange }
+export const defaultDisplay: DisplaySettings = { layout: "list", showCompleted: false, calendarRange: "month", sorting: "manual", deadline: "all", priority: "all", label: "all" };
 
 export const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 /** date-fns addDays: same local wall time `n` calendar days later (not n × 24h). */
@@ -46,11 +47,13 @@ export function nextLayout(layout: Layout, direction = 1): Layout {
   return cycle[(cycle.indexOf(layout) + direction + cycle.length) % cycle.length];
 }
 
-// Per call, not a cached Intl.DateTimeFormat: that pins the zone it was built in,
-// while these must follow the zone the getDate()/getHours() reads use.
-const fmt = (options: Intl.DateTimeFormatOptions) => ({ format: (date: Date) => date.toLocaleString("en-US", options) });
-const monthShort = fmt({ month: "short" }), monthLong = fmt({ month: "long" });
-const weekdayLong = fmt({ weekday: "long" }), weekdayShort = fmt({ weekday: "short" });
+// The en-US names by getMonth()/getDay(): the same zone as the getDate()/getHours() reads (a cached
+// Intl.DateTimeFormat would pin the zone it was built in), without building a formatter per call.
+const names = (list: string) => list.split(" ");
+const months = names("January February March April May June July August September October November December");
+const weekdays = names("Sunday Monday Tuesday Wednesday Thursday Friday Saturday");
+const monthShort = { format: (date: Date) => months[date.getMonth()].slice(0, 3) }, monthLong = { format: (date: Date) => months[date.getMonth()] };
+const weekdayLong = { format: (date: Date) => weekdays[date.getDay()] }, weekdayShort = { format: (date: Date) => weekdays[date.getDay()].slice(0, 3) };
 /** date-fns tokens the legacy views render (en-US). */
 export const labels = {
   /** "d MMM · Today · EEEE", "· Tomorrow ·" for the next day. */
@@ -62,6 +65,8 @@ export const labels = {
     return `${base} · ${weekday}`;
   },
   weekday: (date: Date) => weekdayShort.format(date),
+  /** "MMMM" */
+  monthName: (date: Date) => monthLong.format(date),
   /** "MMMM yyyy" */
   month: (date: Date) => `${monthLong.format(date)} ${date.getFullYear()}`,
   /** "MMM d" */

@@ -4,10 +4,17 @@
 // the bar and the × are real elements the liquid chases each frame, and their
 // content fades in only once the liquid has arrived. With reduced motion (or no
 // WebGL) they are plain CSS shapes that fade and scale.
+//
+// The Coach's face (sprout.tsx) lives in the drop: a white bonsai on the red. Opening,
+// it rides the liquid's leading edge into the bar, turning red as the liquid turns
+// the bar's colour, and settles in the composer's slot ([data-coach-sprout-slot]).
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
 import { LiquidSim, cssColor, liquidDefaults, liquidRenderer, type Box, type LiquidColors, type LiquidParams } from "./liquid";
 import { cn } from "./ui";
+import { CoachRail, SlideIcons, slideStyle, startCapture, useCoachSlide, usePhone } from "./mobile-nav";
+import type { SproutMood } from "./sprout";
+import { Sprout, onBrand } from "./sprout";
 
 /** True while the liquid draws the bar's surface: the bar drops its own background, border and shadow. */
 const LiquidActive = createContext(false);
@@ -59,8 +66,44 @@ const clipTo = (element: HTMLElement, sim: LiquidSim, to: Box) => {
   element.style.opacity = String(Math.max(0, Math.min(1, (body.mix - 0.4) / 0.5)));
 };
 
-export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docked, children }: {
+/** The face's seat in the composer. Without the liquid it draws the face itself; with it, the rider sits here. */
+export function CoachSproutSlot({ mood }: { mood: SproutMood }) {
+  const active = useLiquidActive();
+  return <span data-coach-sprout-slot="" className="flex size-control shrink-0 items-center justify-center">{!active && <Sprout size={22} mood={mood} />}</span>;
+}
+
+/** The face in the drop is 32px; in the composer's slot, 22px. */
+const RIDER = 32, SEATED = 22;
+
+/**
+ * The face rides the liquid: in the drop while it rests, on the leading edge of the
+ * liquid that flows out, then in the composer's slot. It turns from white to red as
+ * the liquid turns the bar's colour. On the phone the closed drop is the + button,
+ * so the face only shows while the Coach is out.
+ */
+const ride = (element: HTMLElement, sim: LiquidSim, to: Box, slot: Element | null, phone: boolean) => {
+  const { body, home } = sim;
+  let x = home.x, y = home.y, mix = 0;
+  if (body) {
+    const seat = slot ? boxOf(slot, false) : null;
+    mix = Math.max(0, Math.min(1, body.mix));
+    // The seat's place in the bar: its offset from the bar's left edge and from its middle.
+    const dx = seat ? seat.x - (to.x - to.w) : RIDER * 0.75, dy = seat ? seat.y - to.y : 0;
+    x = body.x - body.w * (1 + body.j) + dx;
+    y = body.y + dy * mix;
+  }
+  const scale = 1 + (SEATED / RIDER - 1) * mix;
+  element.style.transform = `translate(${x - RIDER / 2}px, ${y - RIDER / 2}px) scale(${scale})`;
+  element.style.opacity = phone && !body ? "0" : "1";
+  const red = mix > 0.55;
+  element.style.setProperty("--sprout-tree", red ? "var(--color-brand)" : "#fff");
+  element.style.setProperty("--sprout-eye", red ? "var(--color-foreground)" : "#202020");
+};
+
+export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, mood = "idle", docked, children }: {
   open: boolean;
+  /** What the Coach is doing: its face shows it. */
+  mood?: SproutMood;
   onOpenChange(open: boolean): void;
   params?: LiquidParams;
   /** Shown beside the blob while closed (the pending changes, so they are never hidden). */
@@ -75,8 +118,14 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docke
   const canvas = useRef<HTMLCanvasElement>(null);
   const blob = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const live = useRef({ open, params });
-  live.current = { open, params };
+  const rider = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
+  const live = useRef({ open, params, phone });
+  live.current = { open, params, phone };
+  // The phone: the blob is the + button. A tap adds a task; sliding it left along its rail
+  // turns the + into the Coach and the liquid buds out from where the finger let it go.
+  // Open, it is the × (a tap closes). The liquid follows the button's box, so it rides along.
+  const slide = useCoachSlide({ onTap: () => open ? onOpenChange(false) : startCapture(), onCommit: () => onOpenChange(true), enabled: !open });
 
   useEffect(() => {
     if (!active || !canvas.current || !host.current) return;
@@ -89,14 +138,20 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docke
     const sim = new LiquidSim(live.current.params, targets());
     if (import.meta.env.DEV) Object.assign(window, { liquid: sim });
     let colors = themeColors(live.current.params.blobColor), colorKey = "";
+    // The tokens are read when the theme can have changed (mode and design repaint <html>'s class
+    // and style; custom CSS is a <style> in <head>), not per frame: reading computed style right
+    // after a DOM change forces a style recalc of the whole page.
+    let tokens = themeTokens();
+    const retheme = new MutationObserver(() => { tokens = themeTokens(); });
+    retheme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+    retheme.observe(document.head, { childList: true, subtree: true, characterData: true });
     let last = performance.now(), time = 0, frame = 0, lap = 0;
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 1 / 20);
       last = now;
       const { params, open } = live.current;
-      // The theme (dark mode, the accent, the design) or the blob colour changed: read the tokens again.
-      // ponytail: three custom properties read per frame; cheap while styles are clean.
-      const tokens = themeTokens(), key = params.blobColor + tokens.join("|");
+      // The theme (dark mode, the accent, the design) or the blob colour changed: new colours.
+      const key = params.blobColor + tokens.join("|");
       if (key !== colorKey) { colors = themeColors(params.blobColor, tokens); colorKey = key; }
       sim.params = params;
       const boxes = targets();
@@ -112,6 +167,7 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docke
       root.style.setProperty("--liquid-bar", arrival.toFixed(3));
       const element = target();
       if (element) clipTo(element, sim, boxes.bar);
+      if (rider.current) ride(rider.current, sim, boxes.bar, bar.current?.querySelector("[data-coach-sprout-slot]") ?? null, live.current.phone);
       root.dataset.liquidPhase = sim.phase;
       root.dataset.liquidPinches = String(sim.pinches);
       frame = requestAnimationFrame(tick);
@@ -119,6 +175,7 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docke
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
+      retheme.disconnect();
       const element = target();
       if (element) { element.style.clipPath = ""; element.style.opacity = ""; }
     };
@@ -131,34 +188,44 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, docke
     wasOpen.current = open;
   }, [open]);
 
-  const size = params.size * 2;
+  const size = phone ? 52 : params.size * 2;
   // The bar keeps clear of the button (farther than the goo reaches, or the two would melt
   // together): centred while the column has room on both sides, else just left of the button.
   const room = size + 16 + params.goo + 16;
   const width = `min(var(--spacing-page), 100% - ${room}px)`;
+  // The phone: from the tab bar's left edge to just short of the × (a gap as wide as the goo's reach, so the two never melt).
+  const barStyle = phone ? { width: `calc(100% - ${size + params.goo}px)`, marginLeft: 0 }
+    : { width: `calc(${width})`, marginLeft: `max(0px, min((100% - ${width}) / 2, 100% - ${width} - ${room}px))` };
   return <LiquidActive.Provider value={active}>
     <div ref={host} data-coach-bar="" data-liquid={active ? "on" : "off"} data-open={open || undefined} style={active ? undefined : { "--liquid-bar": open ? 1 : 0 } as CSSProperties}
-      className="ui pointer-events-none sticky bottom-0 z-[25] mt-auto! -mb-6! flex pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+      className="ui pointer-events-none sticky bottom-0 z-[25] mt-auto! -mb-6! flex pt-3 pb-(--dock-bottom)"
       onKeyDown={(event) => { if (event.key === "Escape" && open && !event.defaultPrevented) { event.preventDefault(); onOpenChange(false); } }} data-region="coach-bar">
       {/* Behind the content, above the page: the liquid. */}
       {active && <canvas ref={canvas} aria-hidden="true" className="pointer-events-none fixed inset-0 size-full" />}
-      <div ref={bar} inert={!open} data-liquid-bar="" style={{ width: `calc(${width})`, marginLeft: `max(0px, min((100% - ${width}) / 2, 100% - ${width} - ${room}px))` }}
+      <div ref={bar} inert={!open} data-liquid-bar="" style={barStyle}
         className={cn("relative flex flex-col", open && "pointer-events-auto",
           !active && "origin-bottom-right transition-[opacity,scale] duration-200 ease-out", !active && !open && "scale-90")}>
         {/* The composer moves with the liquid (clipTo); what floats above it (reply, review) fades in once it has arrived. */}
         <div className={cn("flex flex-col", active && "[&>:not([data-liquid-target])]:opacity-(--liquid-bar)")} style={active ? undefined : { opacity: "var(--liquid-bar)" }}>{children}</div>
       </div>
       {/* The button stays in the corner: the Coach while closed, the × while open. */}
-      <div className="absolute right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] flex items-center gap-3">
+      <div className="absolute right-4 bottom-(--dock-bottom) flex items-center gap-3">
         {docked && <div inert={open} className={cn("transition-opacity duration-200", open ? "opacity-0" : "pointer-events-auto opacity-100")} data-liquid-docked="">{docked}</div>}
-        <button ref={blob} type="button" aria-expanded={open} aria-label={open ? "Close the Coach" : "Open the Coach"} title={open ? "Close (Esc)" : "Coach"}
-          onClick={() => onOpenChange(!open)} data-liquid-blob=""
-          className={cn("pointer-events-auto relative flex shrink-0 items-center justify-center rounded-full text-white outline-offset-4", !active && "bg-brand shadow-popover")}
-          style={{ width: size, height: size }}>
-          <Sparkles aria-hidden="true" className={cn("absolute size-5 transition-[opacity,rotate,scale] duration-300 ease-out", open && "scale-50 rotate-90 opacity-0")} />
+        {phone && !open && <CoachRail size={size} progress={slide.progress} phase={slide.phase} teach={slide.teach} />}
+        <button ref={blob} type="button" aria-expanded={open} aria-label={open ? "Close the Coach" : phone ? "Add task" : "Open the Coach"} title={open ? "Close (Esc)" : "Coach"}
+          aria-description={phone && !open ? "Slide left for the Coach" : undefined}
+          {...phone ? slide.handlers : { onClick: () => onOpenChange(!open) }} data-liquid-blob="" data-phase={phone ? slide.phase : undefined} data-teach={phone && slide.teach || undefined}
+          className={cn("pointer-events-auto relative flex shrink-0 items-center justify-center rounded-full text-white outline-offset-4", !active && "bg-brand shadow-popover",
+            // The liquid follows the button's box, so the squeeze and the slide reshape and carry the blob too.
+            phone && "coach-slide-button touch-none select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]")}
+          style={{ width: size, height: size, ...phone ? slideStyle(slide.offset, slide.phase) : {} }}>
+          {phone ? <SlideIcons progress={slide.progress} open={open} />
+            : !active && <Sprout size={RIDER} mood={mood} style={onBrand} className={cn("absolute transition-[opacity,scale] duration-300 ease-out", open && "scale-50 opacity-0")} />}
           <X aria-hidden="true" className={cn("absolute size-5 transition-[opacity,rotate,scale] duration-300 ease-out", !open && "scale-50 -rotate-90 opacity-0")} />
         </button>
       </div>
+      {/* The face, carried by the liquid (ride, each frame). */}
+      {active && <div ref={rider} aria-hidden="true" className="pointer-events-none fixed top-0 left-0" style={{ width: RIDER, height: RIDER }}><Sprout size={RIDER} mood={mood} /></div>}
     </div>
   </LiquidActive.Provider>;
 }

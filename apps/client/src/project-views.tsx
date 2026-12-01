@@ -1,3 +1,4 @@
+import { openPaywall, projectLimitReached } from "./paywall";
 import { useContext, useEffect, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { DndContext, DragOverlay, closestCorners, pointerWithin, useDroppable, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
@@ -5,6 +6,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import {
   Archive, ArchiveRestore, CalendarDays, ChevronDown, Ellipsis, GitBranch, Hash, Heart, LayoutGrid, Link2, List as ListIcon, MessageSquare,
   Pencil, Plus, Search, SlidersHorizontal, Table2, Trash2,
+  ListChecks,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -15,7 +17,7 @@ import {
 } from "./ui";
 import { dateInputValue, shortDateLabel, treeOrder, type NewTask, type TaskDto } from "./tasks";
 import { Composer, Failure, listTree, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
-import { SortableRow, SortableTasks, dragAnnouncements, useDragSensors } from "./bulk-views";
+import { SortableRow, SortableTasks, dragAnnouncements, startTaskSelection, useDragSensors } from "./bulk-views";
 import { reorderAnchor, type ReorderPosition } from "./bulk";
 import {
   displayChanges, filterProjectTasks, groupProjectTasks, sortProjectTasks,
@@ -73,6 +75,8 @@ function DeleteProjectDialog({ project, pending, onDelete, onClose }: { project:
 export function ProjectsView({ state, onRetry, actions, write }: { state: ReadState<ProjectSummaryDto[]>; onRetry: () => void; actions?: ProjectsActions; write: Write }) {
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
+  // Free's project cap (plans.ts): past it, Add project opens the paywall (once limits are enforced).
+  const addProject = () => { if (projectLimitReached(state.data?.filter(project => !project.archived).length ?? 0)) openPaywall("projects"); else setEditing("new"); };
   const [editing, setEditing] = useState<ProjectDto | "new" | null>(null);
   const [deleting, setDeleting] = useState<ProjectDto | null>(null);
   let body: ReactNode;
@@ -116,7 +120,7 @@ export function ProjectsView({ state, onRetry, actions, write }: { state: ReadSt
         </TableBody>
       </Table>
       {shown.length === 0 && <Hint className="py-4 text-sm">{needle ? "No projects match your search." : archived ? "No archived projects." : "Create a project to organize your tasks."}</Hint>}
-      {actions && !archived && <Button variant="ghost" className="mt-1 justify-start text-muted-foreground" onClick={() => setEditing("new")}><Plus className="text-brand" />Add project</Button>}
+      {actions && !archived && <Button variant="ghost" className="mt-1 justify-start text-muted-foreground" onClick={addProject}><Plus className="text-brand" />Add project</Button>}
     </>;
   }
   return <div className="ui max-w-page">
@@ -127,7 +131,7 @@ export function ProjectsView({ state, onRetry, actions, write }: { state: ReadSt
       <Label className="flex min-h-control cursor-pointer items-center gap-2 font-normal"><Switch checked={archived} onCheckedChange={setArchived} />Archived projects only</Label>
       {actions && <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="secondary" className="ml-auto" />}><Plus />Add<ChevronDown /></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40"><DropdownMenuItem onClick={() => setEditing("new")}><Hash />Add project</DropdownMenuItem></DropdownMenuContent>
+        <DropdownMenuContent align="end" className="min-w-40"><DropdownMenuItem onClick={addProject}><Hash />Add project</DropdownMenuItem></DropdownMenuContent>
       </DropdownMenu>}
     </div>
     {body}
@@ -533,13 +537,13 @@ export function ProjectView({ state, onRetry, write, project: projectActions, se
   return <div data-project-id={project.id}>
     <div className="ui mb-2 flex min-h-control items-center gap-2">
       <Breadcrumb className="min-w-0 flex-1"><BreadcrumbList><BreadcrumbItem><BreadcrumbLink render={<Link to="/projects" />}>My Projects</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /></BreadcrumbList></Breadcrumb>
-      {layout === "list" && selection?.control}
       {goals}
       <DisplayPopover display={display} labels={labels} onChange={change} />
       {projectActions && <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More project actions" data-project-action="menu" />}><Ellipsis /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
           <DropdownMenuItem onClick={() => setEditing(true)}><Pencil />Edit</DropdownMenuItem>
+          {layout === "list" && <DropdownMenuItem onClick={startTaskSelection} data-selection-start><ListChecks />Select tasks</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => void run(() => projectActions.update({ favorite: !project.favorite }))}><Heart />{project.favorite ? "Remove from favorites" : "Add to favorites"}</DropdownMenuItem>
           <DropdownMenuSeparator />
           {sections && <DropdownMenuItem onClick={() => setAdding(LAST)}><Plus />Add section<DropdownMenuShortcut>S</DropdownMenuShortcut></DropdownMenuItem>}

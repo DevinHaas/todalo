@@ -20,6 +20,7 @@ import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { PendingAttachments, usePendingChanges } from "./pending-changes";
 import { GoalPicker, GoalSuggestion, MilestoneToggle, type GoalSlots, type MilestoneSlots } from "./goal-views";
 import { moveCriterion, type CriterionDto } from "./goals";
+import { EnergyToggle, type EnergySlots } from "./energy-screens";
 import { Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, cn } from "./ui";
 import { LinesSkeleton } from "./skeletons";
 
@@ -59,7 +60,7 @@ export interface CommentSlots {
  * are kept. Keyboard commands press its controls (`.task-editor .sheet-form`,
  * `data-field`, `data-navigate`, `data-insert`, the submit button).
  */
-export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, onHorizon, onOpen, onAddSubtask, comments, goals, milestone }: {
+export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, onHorizon, onOpen, onAddSubtask, comments, goals, milestone, energy }: {
   task: TaskDto; labels?: { id: string; name: string }[];
   /** The resolved https task link (ticket 18); "Copy link" shows once known. */
   shareUrl?: string;
@@ -83,6 +84,8 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   goals?: GoalSlots;
   /** Goals ticket 06: saves at once; absent while Goals is hidden. Without a linked goal the switch explains why it is off. */
   milestone?: MilestoneSlots;
+  /** Goals ticket 26: rates the task's current occurrence at once; absent until it has started or is done. */
+  energy?: EnergySlots;
 }) {
   const tree = useContext(TaskTree);
   // Ticket 29: what a Coach draft would add under this task (sub-tasks in Subtasks, attachments below it).
@@ -260,6 +263,9 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             </Property>}
             {milestone && <Property label="Milestone">
               <MilestoneToggle slots={milestone} />
+            </Property>}
+            {energy && <Property label="Energy">
+              <EnergyToggle slots={energy} />
             </Property>}
           </aside>
         </fieldset>

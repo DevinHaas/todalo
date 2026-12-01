@@ -1,8 +1,8 @@
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { CalendarX2, CircleCheck, Ellipsis, Flag, FolderInput, Goal, GripVertical, Tag, Telescope, Trash2, X } from "lucide-react";
 import { dateInputValue, horizonNames, localInstant, type TaskDto } from "./tasks";
 import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
 import type { BulkCompletionDto, BulkMetadataChange, Destination, ReorderPosition } from "./bulk";
@@ -14,11 +14,10 @@ import { AccountTransportError } from "./errors";
 import { inlineError, toasted } from "./toasts";
 import { LinesSkeleton } from "./skeletons";
 
-// Pure views for ticket 15 (no runtime imports). The legacy client selected
-// tasks with X and acted on the selection from a toolbar (Complete, Delete,
-// Priority, Labels, Deadline; Move and Clear date by shortcut). Touch has no X,
-// so a Select button shows a checkbox per row; the toolbar adds Move and Clear
-// date. Shortcuts (X, the toolbar focus key) press these same controls (keyboard-screens.tsx).
+// Pure views for ticket 15 (no runtime imports). Selecting starts with Shift/⌘-click, X, or the
+// menus' "Select tasks"; the selection is acted on from a bar floating at the list's foot, as in
+// Todoist (Complete, Move to…, Labels, Delete; Priority, Deadline, Horizon and Clear date under ⋯).
+// Shortcuts (X, the toolbar focus key) press these same controls (keyboard-screens.tsx).
 
 /** The selection of a task collection; IDs no longer shown drop out (legacy setVisible). */
 export interface Selection {
@@ -27,6 +26,8 @@ export interface Selection {
   ids: string[];
   has(id: string): boolean;
   toggle(id: string): void;
+  /** Adds everything from the last toggled or extended task to this one (Shift-click). */
+  extend(id: string): void;
   start(): void;
   /** Leaves selection mode and clears it. */
   stop(): void;
@@ -34,25 +35,31 @@ export interface Selection {
   drop(ids: string[]): void;
 }
 
+/** Starts selecting on the page's list: the ⋯ / Display menus' "Select tasks" (there is no Select button). */
+export const SELECT_TASKS = "todalo:select-tasks";
+export const startTaskSelection = () => void window.dispatchEvent(new Event(SELECT_TASKS));
+
+/** The ids from `anchor` to `id` in list order, both included (a Shift-click range); just `id` without an anchor in the list. */
+export function selectionRange(visible: readonly string[], anchor: string | null, id: string): string[] {
+  const from = anchor ? visible.indexOf(anchor) : -1, to = visible.indexOf(id);
+  if (from < 0 || to < 0) return [id];
+  return visible.slice(Math.min(from, to), Math.max(from, to) + 1);
+}
+
 export function useSelection(visible: string[]): Selection {
   const [active, setActive] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | null>(null);
   const ids = visible.filter(id => chosen.has(id));
   return {
     active: active || ids.length > 0, ids,
     has: (id) => ids.includes(id),
-    toggle: (id) => setChosen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; }),
+    toggle: (id) => { anchor.current = id; setChosen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; }); },
+    extend: (id) => { const range = selectionRange(visible, anchor.current, id); anchor.current = id; setChosen(current => new Set([...current, ...range])); },
     start: () => setActive(true),
-    stop: () => { setActive(false); setChosen(new Set()); },
+    stop: () => { setActive(false); setChosen(new Set()); anchor.current = null; },
     drop: (removed) => setChosen(current => new Set([...current].filter(id => !removed.includes(id)))),
   };
-}
-
-/** The page header's Select / Done button. */
-export function SelectionControl({ selection }: { selection: Selection }) {
-  return selection.active
-    ? <button type="button" className="button outline" data-selection-stop onClick={selection.stop}>Done</button>
-    : <button type="button" className="button outline" data-selection-start onClick={selection.start}>Select</button>;
 }
 
 /** Bulk writes for a selection (bulkMutations behind the screen). */
@@ -82,11 +89,20 @@ const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
  * that skipped tasks changed elsewhere says so.
  */
 export function SelectionToolbar({ selection, tasks, actions }: { selection: Selection; tasks: TaskDto[]; actions: BulkActions }) {
-  const selected = selection.ids.map(id => tasks.find(task => task.id === id)).filter((task): task is TaskDto => Boolean(task));
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  const selected = selection.ids.map(id => byId.get(id)).filter((task): task is TaskDto => Boolean(task));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ field: Field | "move"; tasks: TaskDto[] } | null>(null);
+  const [menu, setMenu] = useState(false);
+  const menuPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (event: PointerEvent) => { if (!menuPanel.current?.parentElement?.contains(event.target as Node)) setMenu(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [menu]);
   async function run(action: () => Promise<unknown>, after?: (tasks: TaskDto[]) => void, targets = selected) {
     setPending(true); setError(null); setNotice(null);
     try { await action(); after?.(targets); setDialog(null); return true; }
@@ -99,19 +115,29 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
     if (!await run(async () => { result = await actions.complete(selected); }, leave)) return;
     if (result?.changed.length) setNotice(`${plural(result.changed.length)} changed on another device and ${result.changed.length === 1 ? "was" : "were"} not completed.`);
   }
-  if (!selected.length && !error && !notice) return selection.active ? <p className="selection-hint" role="status">Select tasks to act on them together.</p> : null;
+  if (!selection.active && !error && !notice) return null;
+  const none = pending || !selected.length;
+  const more = (name: Field | "clear", label: string, icon: ReactNode, onClick: () => void) =>
+    <button type="button" role="menuitem" className="popover-item" disabled={none} data-bulk={name === "clear" ? undefined : name} onClick={() => { setMenu(false); onClick(); }}>{icon}<span>{label}</span></button>;
   return <>
-    {selected.length > 0 && <div role="toolbar" aria-label="Selected task actions" className="selection-toolbar">
-      <span className="selection-count">{selected.length} selected</span>
-      <button type="button" className="button small" disabled={pending} onClick={() => void complete()}>Complete</button>
-      <button type="button" className="button small outline" disabled={pending} onClick={() => void run(() => actions.remove(selected), leave)}>Delete</button>
-      <button type="button" className="button small outline" disabled={pending} data-bulk="priority" onClick={() => setDialog({ field: "priority", tasks: selected })}>Priority</button>
-      <button type="button" className="button small outline" disabled={pending} data-bulk="labels" onClick={() => setDialog({ field: "labels", tasks: selected })}>Labels</button>
-      <button type="button" className="button small outline" disabled={pending} data-bulk="deadline" onClick={() => setDialog({ field: "deadline", tasks: selected })}>Deadline</button>
-      <button type="button" className="button small outline" disabled={pending} data-bulk="horizon" onClick={() => setDialog({ field: "horizon", tasks: selected })}>Horizon</button>
-      <button type="button" className="button small outline" disabled={pending} data-bulk="move" onClick={() => { setError(null); setDialog({ field: "move", tasks: selected }); }}>Move</button>
-      <button type="button" className="button small outline" disabled={pending} onClick={() => void run(() => actions.clearDates(selected))}>Clear date</button>
-      <button type="button" className="button small ghost" onClick={selection.stop}>Clear selection</button>
+    {/* As Todoist: a bar floating over the list's foot. The ⋯ menu stays in the page (hidden) so the
+        keyboard's picker shortcuts (keyboard-screens.tsx bulkButton) can press its items. */}
+    {selection.active && <div role="toolbar" aria-label="Selected task actions" className="selection-bar">
+      <button type="button" className="selection-clear" aria-label="Clear selection" data-selection-stop onClick={selection.stop}><X /><span>{selected.length} selected</span></button>
+      <span className="selection-divider" aria-hidden="true" />
+      <button type="button" disabled={none} onClick={() => void complete()}><CircleCheck /><span>Complete</span></button>
+      <button type="button" disabled={none} data-bulk="move" onClick={() => { setError(null); setDialog({ field: "move", tasks: selected }); }}><FolderInput /><span>Move to…</span></button>
+      <button type="button" disabled={none} data-bulk="labels" onClick={() => setDialog({ field: "labels", tasks: selected })}><Tag /><span>Labels</span></button>
+      <button type="button" className="danger" disabled={none} onClick={() => void run(() => actions.remove(selected), leave)}><Trash2 /><span>Delete</span></button>
+      <span className="selection-more">
+        <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(open => !open)}><Ellipsis /></button>
+        <div ref={menuPanel} role="menu" aria-label="More actions" className="popover" hidden={!menu}>
+          {more("priority", "Priority", <Flag />, () => setDialog({ field: "priority", tasks: selected }))}
+          {more("deadline", "Deadline", <Goal />, () => setDialog({ field: "deadline", tasks: selected }))}
+          {more("horizon", "Horizon", <Telescope />, () => setDialog({ field: "horizon", tasks: selected }))}
+          {more("clear", "Clear date", <CalendarX2 />, () => void run(() => actions.clearDates(selected)))}
+        </div>
+      </span>
     </div>}
     {error && !dialog && <p role="alert" className="form-error">{error}</p>}
     {notice && <p role="status" className="selection-hint">{notice}</p>}
