@@ -321,7 +321,7 @@ export function TodayScreen({ account }: { account: Account }) {
   const writes = useTaskWrites(account.user.id);
   const display = useDisplay();
   const events = useCalendarEvents(account.user.id);
-  // The phone shows the rituals as a timeline card, so their task rows leave the list there.
+  // The phone shows rituals only on the Today card when ready, so their task rows leave the list there.
   const phone = usePhone();
   const ritualIds = useRitualTaskIds(account.user.id);
   const base = useMemo(() => {

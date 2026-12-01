@@ -8,13 +8,13 @@ import { askCoach } from "./coach-bar";
 import { STALE_DAYS, TIDY_PROMPT, staleTasks } from "../../../packages/server/src/task-dto";
 import { seasonMutations, type NextSeason } from "./seasons";
 import { EndSeasonStep, seasonRange } from "./season-views";
-import { addDays, dueRituals, readyRituals, ritualTimeline, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsDto, type RitualsDto } from "./rituals";
-import { eveningReviewCopy, RatingHistory, RitualPanel, RitualSettingsForm, RitualTimeline, DueRitualsNav, seasonReviewCopy, WeekSummary, weeklyReviewCopy } from "./ritual-views";
+import { addDays, dueRituals, readyOnToday, readyRituals, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsDto, type RitualsDto } from "./rituals";
+import { eveningReviewCopy, RatingHistory, RitualPanel, RitualSettingsForm, ReadyRituals, DueRitualsNav, seasonReviewCopy, WeekSummary, weeklyReviewCopy } from "./ritual-views";
 import { createRambleRecorder, type RambleView } from "./ramble";
 import { platform } from "./ramble-screen";
 import { showCalendarDay, useDisplay } from "./schedule-views";
 import { parseDayKey } from "./schedule";
-import { askNotificationPermission, canNotify, firstTimeFor, notifiedFor, notifyReady } from "./ritual-notify";
+import { askNotificationPermission, canNotify, dismissedFor, dismissFor, firstTimeFor, notifiedFor, notifyReady } from "./ritual-notify";
 import type { NudgeDto } from "../../../packages/server/src/nudges";
 import { NUDGE, registerPush } from "./push";
 import { reopenLive } from "./calendar";
@@ -106,12 +106,24 @@ export function RitualsSidebar({ userId }: { userId: string }) {
   return query.data ? <DueRitualsNav due={dueRituals(query.data, now)} onStart={openRitual} /> : null;
 }
 
-/** The phone's Today card: today's rituals as a timeline (hidden from md up); re-checked each minute. */
+/**
+ * The phone's Today card: only rituals ready now (hidden from md up); re-checked each minute.
+ * × hides one on this device until its next period; it stays in the sidebar and its notification.
+ */
 export function TodayRituals({ userId }: { userId: string }) {
   const query = useQuery(ritualReads.state(userId));
   const [now, setNow] = useState(() => new Date());
+  // This session's dismissals too, so × works where storage is unavailable.
+  const [hidden, setHidden] = useState<readonly string[]>([]);
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(timer); }, []);
-  return query.data ? <RitualTimeline items={ritualTimeline(query.data, now)} onStart={openRitual} /> : null;
+  const rituals = query.data;
+  if (!rituals) return null;
+  const dismissed = (kind: RitualKind, period: string) => hidden.includes(`${kind}:${period}`) || dismissedFor(userId, kind, period);
+  return <ReadyRituals due={readyOnToday(rituals, now, dismissed)} onStart={openRitual} onDismiss={kind => {
+    const period = rituals[kind].period ?? "";
+    dismissFor(userId, kind, period);
+    setHidden(list => [...list, `${kind}:${period}`]);
+  }} />;
 }
 
 /**

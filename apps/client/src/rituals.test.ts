@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueRituals, ritualTimeline, type RitualsDto } from "./rituals";
+import { dueRituals, readyOnToday, type RitualsDto } from "./rituals";
 
 const state = (extra: Partial<RitualsDto> = {}): RitualsDto => ({
   settings: {
@@ -43,25 +43,20 @@ describe("the sidebar's due rituals", () => {
   });
 });
 
-describe("the phone's ritual timeline", () => {
-  it("orders today's rituals by time: done, ready now, still to come", () => {
+describe("the phone's Today card", () => {
+  const none = () => false;
+  it("shows only rituals ready now, nothing still to come", () => {
     const done = state({ checkIn: { period: "2026-11-08", status: "completed", taskId: "t1" } });
-    // Monday 9 Nov is the Weekly review's day.
-    expect(ritualTimeline(done, at(9, "12:00"))).toEqual([
-      { kind: "checkIn", time: "08:00", state: "done" },
-      { kind: "weeklyReview", time: "18:00", state: "later" },
-      { kind: "eveningReview", time: "20:00", state: "later" },
-    ]);
-    expect(ritualTimeline(done, at(9, "20:30")).map(item => item.state)).toEqual(["done", "now", "now"]);
+    // Monday 9 Nov is the Weekly review's day (18:00); the Evening review is at 20:00.
+    expect(readyOnToday(done, at(9, "12:00"), none)).toEqual([]);
+    expect(readyOnToday(done, at(9, "20:30"), none)).toEqual(["eveningReview", "weeklyReview"]);
   });
 
-  it("keeps a missed Weekly review (no time) and the ending season's review first", () => {
-    const ending = state({ seasonReview: { period: "2026-10-05", status: null, due: true }, eveningReview: { period: "2026-11-10", status: "skipped", taskId: null } });
-    expect(ritualTimeline(ending, at(10, "21:00"))).toEqual([
-      { kind: "weeklyReview", time: null, state: "now" },
-      { kind: "seasonReview", time: null, state: "now" },
-      { kind: "checkIn", time: "08:00", state: "now" },
-      { kind: "eveningReview", time: "20:00", state: "skipped" },
-    ]);
+  it("hides a dismissed ritual for its period only", () => {
+    const fresh = state({});
+    const dismissed = (kind: string, period: string) => kind === "checkIn" && period === fresh.checkIn.period;
+    expect(readyOnToday(fresh, at(9, "08:30"), dismissed)).toEqual([]);
+    // Tuesday's Check-in is a new period; Monday's Weekly review is still in its grace days.
+    expect(readyOnToday(state({ checkIn: { period: "2026-11-10", status: null, taskId: null } }), at(10, "08:30"), dismissed)).toEqual(["checkIn", "weeklyReview"]);
   });
 });

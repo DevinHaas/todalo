@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { CalendarCheck, CalendarRange, Check, ChevronRight, CircleCheck, Moon, Sunrise, X } from "lucide-react";
+import { CalendarCheck, CalendarRange, CircleCheck, Moon, Sunrise, X } from "lucide-react";
 import { Sprout } from "./sprout-face";
-import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsDto, type RitualsDto, type RunStatus, type TimelineItem, type WeekGoalSummary } from "./rituals";
+import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsDto, type RitualsDto, type RunStatus, type WeekGoalSummary } from "./rituals";
 import { GoalIcon } from "./goal-views";
 import {
   Badge, Button, Field, FieldContent, FieldDescription, FieldLabel, Hint, Input, Label, Progress, RadioGroup, RadioGroupItem, RightSidebar, Select,
@@ -92,45 +92,29 @@ export function DueRitualsNav({ due, onStart }: { due: readonly RitualKind[]; on
   </section>;
 }
 
-const stateLabels = { done: "Done", skipped: "Skipped", now: "Ready", later: "" } as const;
-
 /**
- * The phone's Today card: today's rituals as a timeline. Done is a filled node, ready now
- * pulses in the accent, the rest wait in grey; tapping one starts it. Wider screens keep
- * the sidebar's cue (DueRitualsNav), so this card hides from md up.
+ * The phone's Today card: only the rituals ready now, one row each. Tapping a row starts it;
+ * × hides it until its next period (the caller remembers that). Nothing still to come shows.
+ * Wider screens keep the sidebar's cue (DueRitualsNav), so this card hides from md up.
  */
-export function RitualTimeline({ items, onStart }: { items: readonly TimelineItem[]; onStart: (kind: RitualKind) => void }) {
-  if (!items.length) return null;
-  const done = items.filter(item => item.state === "done" || item.state === "skipped").length;
-  return <section className="ui mt-3 mb-1 rounded-2xl border border-border bg-card/60 px-1.5 pt-2.5 pb-1.5 md:hidden" aria-label="Today's rituals" data-region="ritual-timeline">
-    <div className="flex items-baseline justify-between px-2.5 pb-1">
-      <h2 className="text-sm font-semibold">Rituals</h2>
-      <span className="text-xs text-muted-foreground">{done} of {items.length} done</span>
-    </div>
-    <ol className="relative">
-      {items.map((item, index) => {
-        const Icon = ritualIcons[item.kind];
-        const last = index === items.length - 1;
-        return <li key={item.kind} className="relative">
-          {/* The thread between nodes: solid up to what is done, faint after. */}
-          {!last && <span aria-hidden="true" className={cn("absolute top-[2.375rem] bottom-[-0.375rem] left-[1.5625rem] w-0.5 rounded-full", item.state === "done" ? "bg-brand/60" : "bg-border")} />}
-          <button type="button" onClick={() => onStart(item.kind)} data-ritual-start={item.kind} data-state={item.state}
-            className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-[background-color,scale] duration-150 [-webkit-tap-highlight-color:transparent] active:scale-[.98] active:bg-accent">
-            <span className={cn("relative flex size-7 shrink-0 items-center justify-center rounded-full",
-              item.state === "done" && "bg-brand text-white",
-              item.state === "now" && "bg-brand-tint text-brand-tint-foreground ring-2 ring-brand",
-              item.state === "later" && "border border-border bg-background text-muted-foreground",
-              item.state === "skipped" && "border border-dashed border-muted-foreground/50 text-muted-foreground")}>
-              {item.state === "now" && <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-brand/30 motion-reduce:hidden" />}
-              {item.state === "done" ? <Check className="size-4" strokeWidth={3} /> : <Icon className="size-3.5" />}
-            </span>
-            <span className={cn("flex-1 truncate text-[0.9375rem]", item.state === "skipped" && "text-muted-foreground line-through", item.state === "now" && "font-semibold")}>{ritualNames[item.kind]}</span>
-            <span className={cn("text-xs tabular-nums", item.state === "now" ? "font-semibold text-brand" : "text-muted-foreground")}>{stateLabels[item.state] || item.time}</span>
-            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground/60" />
-          </button>
-        </li>;
-      })}
-    </ol>
+export function ReadyRituals({ due, onStart, onDismiss }: { due: readonly RitualKind[]; onStart: (kind: RitualKind) => void; onDismiss: (kind: RitualKind) => void }) {
+  if (!due.length) return null;
+  return <section className="ui mt-3 mb-1 flex flex-col rounded-2xl border border-border bg-card/60 py-1 pr-1.5 pl-1.5 md:hidden" aria-label="Ready rituals" data-region="ready-rituals">
+    {due.map(kind => {
+      const Icon = ritualIcons[kind];
+      return <div key={kind} className="flex items-center gap-1">
+        <button type="button" onClick={() => onStart(kind)} data-ritual-start={kind}
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-1.5 text-left transition-[background-color,scale] duration-150 [-webkit-tap-highlight-color:transparent] active:scale-[.98] active:bg-accent">
+          <span className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand-tint-foreground ring-2 ring-brand">
+            <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-brand/30 motion-reduce:hidden" />
+            <Icon className="size-3.5" />
+          </span>
+          <span className="flex-1 truncate text-[0.9375rem] font-semibold">{ritualNames[kind]}</span>
+          <span className="text-xs font-semibold text-brand">Ready</span>
+        </button>
+        <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Dismiss ${ritualNames[kind]}`} data-ritual-dismiss={kind} onClick={() => onDismiss(kind)}><X /></Button>
+      </div>;
+    })}
   </section>;
 }
 

@@ -62,3 +62,15 @@ export function firstTimeFor(userId: string, kind: string, period: string) {
   } catch { /* storage unavailable: may repeat after a reload */ }
   return true;
 }
+
+const dismissedKey = (userId: string, kind: string) => `todalo:ritual-dismissed:${userId}:${kind}`;
+
+/** Whether the ritual was dismissed from the phone's Today card for `period` on this device. */
+export function dismissedFor(userId: string, kind: string, period: string) {
+  try { return localStorage.getItem(dismissedKey(userId, kind)) === period; } catch { return false; }
+}
+
+/** Hides the ritual from the phone's Today card until its next period, on this device. */
+export function dismissFor(userId: string, kind: string, period: string) {
+  try { localStorage.setItem(dismissedKey(userId, kind), period); } catch { /* storage unavailable: the card's own state hides it */ }
+}
