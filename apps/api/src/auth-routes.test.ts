@@ -29,6 +29,35 @@ async function signIn(request: ReturnType<typeof fixture>["request"]) {
 afterEach(() => vi.useRealTimers());
 
 describe("shared account authentication", () => {
+  it("resets a forgotten password with the emailed token, signing every device out", async () => {
+    let sent: { email: string; token: string } | null = null;
+    const auth = createSessionAuth({
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+      baseURL: "http://localhost:3000",
+      secret: "ticket-two-test-secret-at-least-32-characters",
+      trustedOrigins: ["http://localhost:5173"],
+      logger: { disabled: true },
+      sendResetPassword: async (user, token) => { sent = { email: user.email, token }; },
+    });
+    const app = createAuthRoutes(auth);
+    const request = (path: string, body: unknown, headers: Record<string, string> = {}) => app.handle(new Request(`http://localhost:3000${path}`, {
+      method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:5173", ...headers }, body: JSON.stringify(body),
+    }));
+    const oldToken = (await signIn((path, init) => app.handle(new Request(`http://localhost:3000${path}`, init)))).headers.get("set-auth-token")!;
+
+    expect((await request("/api/auth/request-password-reset", { email: "nobody@example.test" })).ok).toBe(true);
+    expect(sent).toBeNull();
+    expect((await request("/api/auth/request-password-reset", { email: "native@example.test" })).ok).toBe(true);
+    expect(sent!.email).toBe("native@example.test");
+
+    expect((await request("/api/auth/reset-password", { token: sent!.token, newPassword: "a-new-password-456" })).ok).toBe(true);
+    const reused = await request("/api/auth/reset-password", { token: sent!.token, newPassword: "another-password-789" });
+    expect(((await reused.json()) as { code?: string }).code).toBe("INVALID_TOKEN");
+    expect((await app.handle(new Request("http://localhost:3000/api/v1/account", { headers: { authorization: `Bearer ${oldToken}` } }))).status).toBe(401);
+    expect((await request("/api/auth/sign-in/email", { email: "native@example.test", password: "test-password-123" })).ok).toBe(false);
+    expect((await request("/api/auth/sign-in/email", { email: "native@example.test", password: "a-new-password-456" })).ok).toBe(true);
+  });
+
   it("saves a small uploaded profile photo and refuses anything else", async () => {
     const { request } = fixture();
     const token = (await signIn(request)).headers.get("set-auth-token")!;

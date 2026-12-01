@@ -21,6 +21,7 @@ input, textarea, select { width: 100%; min-height: 2.75rem; border: 1px solid va
 .account-panel .error { color: var(--destructive); }
 .switch-mode { text-align: center; }
 .account-panel .text-button { background: transparent; color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; padding: 0 .25rem; }
+.account-panel .forgot { justify-self: end; min-height: 0; margin-top: -.5rem; color: var(--muted-foreground); }
 dl { margin: 0; font-size: .875rem; line-height: 1.5; }
 dt { color: var(--muted-foreground); margin-top: .75rem; }
 dd { margin: .25rem 0 0; overflow-wrap: anywhere; }

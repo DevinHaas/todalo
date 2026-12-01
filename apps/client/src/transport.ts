@@ -46,6 +46,34 @@ export function browserTransport(fetcher: typeof fetch = fetch): AccountTranspor
   };
 }
 
+/** Sign-in › Forgot password: emails a reset link. Same answer whether or not the email has an account. */
+export async function requestPasswordReset(email: string, fetcher: typeof fetch = fetch): Promise<void> {
+  if (isTauri()) {
+    try { return await invoke<void>("request_password_reset", { email }); }
+    catch (error) { throw nativeAccountError(error); }
+  }
+  let response: Response;
+  try {
+    response = await fetcher("/api/auth/request-password-reset", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }),
+    });
+  } catch { throw new AccountTransportError("CONNECTION_FAILED"); }
+  if (!response.ok) throw new AccountTransportError("RESET_REQUEST_FAILED");
+}
+
+/** The emailed link's screen (always the browser client): sets the new password; every session is signed out. */
+export async function resetPassword(token: string, newPassword: string, fetcher: typeof fetch = fetch): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetcher("/api/auth/reset-password", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, newPassword }),
+    });
+  } catch { throw new AccountTransportError("CONNECTION_FAILED"); }
+  if (response.ok) return;
+  const code = ((await response.json().catch(() => null)) as { code?: unknown } | null)?.code;
+  throw new AccountTransportError(code === "INVALID_TOKEN" ? "RESET_LINK_INVALID" : "RESET_FAILED");
+}
+
 // Better Auth's delete-user refusals → safe copy (the native side maps the same codes in auth.rs).
 const deleteErrors: Record<string, AccountErrorCode> = {
   INVALID_PASSWORD: "DELETE_PASSWORD_INVALID",

@@ -187,6 +187,25 @@ impl NativeAuth {
         Ok(account)
     }
 
+    /// Sign-in › Forgot password: asks the server to email a reset link. Fixed path, no
+    /// session; the answer is the same whether or not the email has an account.
+    pub async fn request_password_reset(&self, email: String) -> Result<(), &'static str> {
+        if email.trim().is_empty() || email.len() > 320 {
+            return Err("Check your account details and try again.");
+        }
+        let response = self
+            .client
+            .post(self.url("/api/auth/request-password-reset")?)
+            .json(&serde_json::json!({ "email": email }))
+            .send()
+            .await
+            .map_err(|_| "Cannot reach todalo. Check your connection and try again.")?;
+        if !response.status().is_success() {
+            return Err("The reset email could not be sent. Try again.");
+        }
+        Ok(())
+    }
+
     /// Settings › Account › Delete account. Better Auth's delete-user deletes the user and,
     /// by cascade, all their data; then the saved credential goes too. Fixed path.
     pub async fn delete_account(

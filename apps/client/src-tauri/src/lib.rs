@@ -64,6 +64,17 @@ async fn sign_up(
 }
 
 #[tauri::command]
+async fn request_password_reset(
+    state: tauri::State<'_, NativeAuth>,
+    email: String,
+) -> Result<(), String> {
+    state
+        .request_password_reset(email)
+        .await
+        .map_err(str::to_owned)
+}
+
+#[tauri::command]
 async fn sign_out(state: tauri::State<'_, NativeAuth>) -> Result<(), String> {
     let _gate = state.gate.lock().await;
     state.sign_out().await.map_err(str::to_owned)
@@ -162,6 +173,7 @@ pub fn run() {
             account,
             sign_in,
             sign_up,
+            request_password_reset,
             sign_out,
             delete_account,
             set_profile_photo,

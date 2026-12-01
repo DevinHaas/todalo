@@ -14,6 +14,8 @@ import { SearchScreen } from "./search-screens";
 import { Onboarding } from "./onboarding-screen";
 import { Paywall } from "./paywall";
 import { isSettingsPath, legacySettingsPath, settingsBackground } from "./settings-nav";
+import { requestPasswordReset, resetPassword } from "./transport";
+import { AccountTransportError } from "./errors";
 
 // Rarely opened and heavy (Settings' badge card brings three.js): their own chunks, loaded on first open.
 const SettingsDialog = lazy(() => import("./settings-dialog").then(module => ({ default: module.SettingsDialog })));
@@ -21,7 +23,9 @@ const UiGallery = lazy(() => import("./ui-gallery").then(module => ({ default: m
 
 export default function App() {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
+  const [mode, setMode] = useState<"signIn" | "signUp" | "forgot">("signIn");
+  const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,9 +51,18 @@ export default function App() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setPending(true);
-    await session.authenticate(mode, { name, email, password });
+    if (mode === "forgot") {
+      setResetError(null);
+      try { await requestPasswordReset(email); setResetSent(true); }
+      catch (error) { setResetError(error instanceof AccountTransportError ? error.message : "The reset email could not be sent. Try again."); }
+    } else await session.authenticate(mode, { name, email, password });
     setPending(false);
   }
+  function switchMode(next: typeof mode) { session.clearError(); setResetSent(false); setResetError(null); setMode(next); }
+
+  // The emailed reset link opens here (browser client), signed in or not.
+  const resetToken = window.location.pathname === "/reset-password" ? new URLSearchParams(window.location.search).get("token") : null;
+  if (resetToken) return <ResetPassword token={resetToken} />;
 
   // Signed-out screens leave the URL untouched, so a requested route opens after sign-in.
   if (state.status === "signed-in" && state.account) {
@@ -66,18 +79,51 @@ export default function App() {
     {state.status === "error" ? <>
       <h1>Account unavailable</h1><p role="alert">{state.error}</p>
       <button onClick={() => void session.refresh()}>Try again</button>
+    </> : mode === "forgot" ? <>
+      <header><h1>Reset your password</h1><p>{resetSent ? `If ${email} has a todalo account, a reset link is on its way. It works for one hour.` : "Enter your email and we'll send you a link to choose a new password."}</p></header>
+      {!resetSent && <form onSubmit={submit}>
+        <label>Email<input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
+        {resetError && <p className="error" role="alert">{resetError}</p>}
+        <button type="submit" disabled={pending}>{pending ? "Please wait…" : "Send reset link"}</button>
+      </form>}
+      <p className="switch-mode"><button className="text-button" disabled={pending} onClick={() => switchMode("signIn")}>Back to sign in</button></p>
     </> : <>
       <header><h1>{mode === "signIn" ? "Sign in" : "Create an account"}</h1><p>{mode === "signIn" ? "Welcome back to todalo." : "Start organizing your tasks with todalo."}</p></header>
       <form onSubmit={submit}>
         {mode === "signUp" && <label>Name<input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required disabled={pending}/></label>}
         <label>Email<input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
         <label>Password<input name="password" type="password" autoComplete={mode === "signIn" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required disabled={pending}/></label>
+        {mode === "signIn" && <button type="button" className="text-button forgot" disabled={pending} onClick={() => switchMode("forgot")}>Forgot password?</button>}
         {state.error && <p className="error" role="alert">{state.error}</p>}
         <button type="submit" disabled={pending}>{pending ? "Please wait…" : mode === "signIn" ? "Sign in" : "Sign up"}</button>
       </form>
       <GoogleButton intent="sign-in" disabled={pending} />
-      <p className="switch-mode">{mode === "signIn" ? "Don't have an account? " : "Already have an account? "}<button className="text-button" disabled={pending} onClick={() => { session.clearError(); setMode(mode === "signIn" ? "signUp" : "signIn"); }}>{mode === "signIn" ? "Sign up" : "Sign in"}</button></p>
+      <p className="switch-mode">{mode === "signIn" ? "Don't have an account? " : "Already have an account? "}<button className="text-button" disabled={pending} onClick={() => switchMode(mode === "signIn" ? "signUp" : "signIn")}>{mode === "signIn" ? "Sign up" : "Sign in"}</button></p>
     </>}
+  </section></main>;
+}
+
+/** The emailed link's screen: choose a new password, then sign in again (every device was signed out). */
+function ResetPassword({ token }: { token: string }) {
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    try { await resetPassword(token, password); setDone(true); }
+    catch (error) { setError(error instanceof AccountTransportError ? error.message : "Your password could not be changed. Try again."); }
+    setPending(false);
+  }
+  return <main className="centered"><section className="account-panel" aria-busy={pending}>
+    <header><h1>{done ? "Password changed" : "Choose a new password"}</h1><p>{done ? "Sign in with your new password on each of your devices." : "At least 8 characters."}</p></header>
+    {done ? <button onClick={() => window.location.replace("/")}>Sign in</button> : <form onSubmit={submit}>
+      <label>New password<input name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required disabled={pending}/></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="submit" disabled={pending}>{pending ? "Please wait…" : "Change password"}</button>
+    </form>}
   </section></main>;
 }
 
