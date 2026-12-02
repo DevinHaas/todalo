@@ -10,6 +10,7 @@ const realImmediate = setImmediate;
 const settle = () => new Promise(resolve => realImmediate(resolve));
 const at = (time: string, day = "2026-02-22") => new Date(`${day}T${time}:00Z`);
 let checkIn: { enabled: boolean; time: string };
+let notify: boolean;
 let schedule: Map<string, { timeZone: string; nextAt: Date | null }>;
 let log: { userId: string; key: string }[];
 let reads: string[];
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, "error").mockImplementation(() => {});
   checkIn = { enabled: true, time: "09:00" };
+  notify = false;
   schedule = new Map();
   log = []; reads = []; sent = []; streamed = []; removed = []; closed = 0;
   pushZones = new Map();
@@ -33,11 +35,12 @@ beforeEach(() => {
 afterEach(() => { scheduler?.stop(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const store: NudgeSource = {
-  settings: async (userId) => { reads.push(userId); return { settings: { ...defaultRitualSettings, checkIn }, taskIds: { checkIn: null, eveningReview: null } }; },
+  settings: async (userId) => { reads.push(userId); return { settings: { ...defaultRitualSettings, checkIn, notify }, workReminder: { enabled: false, time: "14:00" }, taskIds: { checkIn: null, eveningReview: null } }; },
   runStatus: async () => null,
   season: async () => null,
   statusInputs: async () => { throw new Error("no season"); },
   dayContext: async () => { throw new Error("no season"); },
+  completedSince: async () => false,
   sent: async (userId, _day, keys) => ({ today: log.filter(row => row.userId === userId).length, sent: new Set(log.filter(row => row.userId === userId && keys.includes(row.key)).map(row => row.key)) }),
   claim: async (userId, _day, nudges) => nudges.flatMap(nudge => {
     if (log.some(row => row.userId === userId && row.key === nudge.key)) return [];
@@ -102,6 +105,26 @@ describe("nudge scheduler", () => {
     expect(sent).toEqual([]);
     await until(at("15:00"));
     expect(sent).toEqual([{ endpoint: "w-dave", tag: "checkin:2026-02-22" }]);
+  });
+
+  it("pushes a ritual at its time to devices only: an open app notifies its own", async () => {
+    vi.setSystemTime(at("08:00"));
+    notify = true;
+    schedule.set("alice", { timeZone: "UTC", nextAt: at("09:00") });
+    schedule.set("bob", { timeZone: "UTC", nextAt: at("09:00") });
+    await start();
+    await until(at("09:00"));
+    // The Check-in held today is recorded under yesterday (checkInPeriod).
+    expect(sent).toEqual(["w-ok", "w-gone", "a-ok"].map(endpoint => ({ endpoint, tag: "ready:checkIn:2026-02-21" })));
+    expect(streamed).toEqual([]);
+    expect(log.map(row => row.userId)).toEqual(["alice"]);
+    // Next: the missed Check-in at 11:00 for both; bob has no device, so no ritual push tomorrow either.
+    expect(schedule.get("alice")!.nextAt).toEqual(at("11:00"));
+    expect(schedule.get("bob")!.nextAt).toEqual(at("11:00"));
+    await until(at("11:00"));
+    vi.setSystemTime(at("11:01"));
+    expect(schedule.get("alice")!.nextAt).toEqual(at("09:00", "2026-02-23"));
+    expect(schedule.get("bob")!.nextAt).toEqual(at("11:00", "2026-02-23"));
   });
 
   it("reschedule looks once per user per window and sends what a change made due", async () => {
@@ -183,5 +206,7 @@ describe("nudge scheduler", () => {
     expect(nudgeMessage(nudge("missedTask", "fit", "a/b c")).url).toBe("/tasks/a%2Fb%20c");
     expect(nudgeMessage(nudge("statusDrop", "g?1", null)).url).toBe("/goals/g%3F1");
     expect(nudgeMessage(nudge("missedCheckIn", null, null))).toEqual({ title: "t", body: "b", url: "/today?ritual=checkIn", tag: "k" });
+    expect(nudgeMessage({ ...nudge("ritualReady", null, null), ritual: "eveningReview" }).url).toBe("/today?ritual=eveningReview");
+    expect(nudgeMessage(nudge("idleDay", null, null)).url).toBe("/today");
   });
 });

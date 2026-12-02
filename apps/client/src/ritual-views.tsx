@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CalendarCheck, CalendarRange, CircleCheck, Moon, Sunrise, X } from "lucide-react";
 import { Sprout } from "./sprout-face";
-import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsDto, type RitualsDto, type RunStatus, type WeekGoalSummary } from "./rituals";
+import { progressRatings, ratingLabels, type PlanningAnswer, type ProgressRating, type RatingDto, type RatingHistoryItem, type RitualKind, type RitualSettingsEdit, type RitualsDto, type RunStatus, type WeekGoalSummary } from "./rituals";
 import { GoalIcon } from "./goal-views";
 import {
   Badge, Button, Field, FieldContent, FieldDescription, FieldLabel, Hint, Input, Label, Progress, RadioGroup, RadioGroupItem, RightSidebar, Select,
@@ -17,11 +17,11 @@ export const dayLabel = (day: string) => longDay.format(Date.parse(`${day}T00:00
 
 /** Settings › Rituals: each ritual is opt-in, with its time. Every change saves at once. */
 export function RitualSettingsForm({ settings, disabled, onChange, rituals, onOpen }: {
-  settings: RitualSettingsDto; disabled?: boolean; onChange: (settings: RitualSettingsDto) => void;
+  settings: RitualSettingsEdit; disabled?: boolean; onChange: (settings: RitualSettingsEdit) => void;
   /** Open a ritual now (the sidebar only shows due ones), with this period's Done/Skipped. */
   rituals?: RitualsDto; onOpen?: (kind: RitualKind) => void;
 }) {
-  const { checkIn, eveningReview, weeklyReview, seasonReview, nudges } = settings;
+  const { checkIn, eveningReview, weeklyReview, seasonReview, nudges, workReminder } = settings;
   const open = (kind: RitualKind) => {
     if (!onOpen || !rituals || (kind === "seasonReview" && !rituals.seasonReview.period)) return undefined;
     const status = rituals[kind].status;
@@ -56,7 +56,7 @@ export function RitualSettingsForm({ settings, disabled, onChange, rituals, onOp
         at {time("Weekly review time", weeklyReview.time, value => onChange({ ...settings, weeklyReview: { ...weeklyReview, time: value } }))}</>, "weeklyReview")}
     {row("ritual-season-review", "Season review", "When a season ends: look back, choose which goals continue and set next season's targets.", seasonReview.enabled,
       enabled => onChange({ ...settings, seasonReview: { enabled } }), undefined, "seasonReview")}
-    {row("ritual-notify", "Notify me when a ritual is ready", "At a ritual's time, unless it is done or skipped: one notification per ritual and day (or week). Works while todalo is open.", settings.notify,
+    {row("ritual-notify", "Notify me when a ritual is ready", "At a ritual's time, unless it is done or skipped: one notification per ritual and day (or week). Once notifications are allowed, they arrive even when todalo is closed.", settings.notify,
       notify => onChange({ ...settings, notify }))}
     <Hint className="pt-3">Rituals are optional: skip or close one any time, and the rest of the app works the same without them. A ritual shows in the sidebar only while it is due.</Hint>
     {/* Ticket 27: accountability notifications. */}
@@ -67,6 +67,9 @@ export function RitualSettingsForm({ settings, disabled, onChange, rituals, onOp
       missedTask => onChange({ ...settings, nudges: { ...nudges, missedTask } }))}
     {row("nudge-missed-check-in", "When I miss the Check-in", "Two hours after the Check-in's time, if it is neither done nor skipped.", nudges.missedCheckIn,
       missedCheckIn => onChange({ ...settings, nudges: { ...nudges, missedCheckIn } }))}
+    {workReminder && row("nudge-work-reminder", "When nothing is done yet", "Once a day, if you haven't completed a task by then.", workReminder.enabled,
+      enabled => onChange({ ...settings, workReminder: { ...workReminder, enabled } }),
+      <>Every day at {time("Work reminder time", workReminder.time, value => onChange({ ...settings, workReminder: { ...workReminder, time: value } }))}</>)}
     <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle py-3 text-sm">
       Quiet hours from {time("Quiet hours start", nudges.quietStart, quietStart => onChange({ ...settings, nudges: { ...nudges, quietStart } }))}
       to {time("Quiet hours end", nudges.quietEnd, quietEnd => onChange({ ...settings, nudges: { ...nudges, quietEnd } }))}

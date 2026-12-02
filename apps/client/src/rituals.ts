@@ -3,12 +3,14 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { change, optimisticWrite } from "./optimistic";
 import { localZone } from "./seasons";
 import { taskKeys } from "./tasks";
-import type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto } from "../../../packages/server/src/ritual-dto";
+import type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto, WorkReminderDto } from "../../../packages/server/src/ritual-dto";
 import { AccountTransportError, nativeAccountError } from "./errors";
 
-export type { NotifyKind } from "../../../packages/server/src/ritual-dto";
+export type { NotifyKind, WorkReminderDto } from "../../../packages/server/src/ritual-dto";
+/** What Settings › Rituals edits: the settings and, beside them in RitualsDto, the work reminder (one PUT; absent: unchanged). */
+export type RitualSettingsEdit = RitualSettingsDto & { workReminder?: WorkReminderDto };
 export type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto };
-export { addDays, goalGuess, moods, progressRatings, ratingLabels, readyRituals } from "../../../packages/server/src/ritual-dto";
+export { addDays, goalGuess, moods, progressRatings, ratingLabels, readyBodies, readyRituals, readyTitles } from "../../../packages/server/src/ritual-dto";
 import { readyRituals } from "../../../packages/server/src/ritual-dto";
 
 const hhmm = (now: Date) => `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -39,7 +41,7 @@ export interface RitualRun { kind: RitualKind; period: string; status: RunStatus
 export interface RitualTransport {
   /** The settings and today's rituals in the given timezone. */
   get(timeZone: string): Promise<RitualsDto>;
-  save(timeZone: string, settings: RitualSettingsDto): Promise<RitualsDto>;
+  save(timeZone: string, settings: RitualSettingsEdit): Promise<RitualsDto>;
   /** null when a rated goal is refused (missing, foreign or archived). */
   record(timeZone: string, run: RitualRun): Promise<{ run: RitualRunDto; rituals: RitualsDto } | null>;
   /** Ticket 13: each current-season goal's week for the Weekly review. */
@@ -124,8 +126,8 @@ export function ritualMutations(transport: RitualTransport, cache: QueryClient, 
   const refresh = [{ queryKey: key }, { queryKey: taskKeys.today(userId) }, { queryKey: ["user", userId, "seasons", "current"] }];
   const done = <T,>(value: T | null) => { if (!value) throw new AccountTransportError("SAVE_FAILED"); return value; };
   return {
-    save: (settings: RitualSettingsDto) => optimisticWrite(cache, [change<RitualsDto | undefined>(key, data => data && { ...data, settings })],
-      () => transport.save(localZone(), settings), refresh, rituals => [change(key, () => rituals)]),
+    save: ({ workReminder, ...settings }: RitualSettingsEdit) => optimisticWrite(cache, [change<RitualsDto | undefined>(key, data => data && { ...data, settings, workReminder: workReminder ?? data.workReminder })],
+      () => transport.save(localZone(), { ...settings, workReminder }), refresh, rituals => [change(key, () => rituals)]),
     record: (run: RitualRun) => optimisticWrite(cache,
       [change<RitualsDto | undefined>(key, data => !data ? data
         : run.kind === "checkIn" && run.period === data.checkIn.period ? { ...data, checkIn: { ...data.checkIn, status: run.status } }

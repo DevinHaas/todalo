@@ -78,6 +78,7 @@ export function createRitualRoutes(store: RitualStore) {
       seasonReview: season
         ? { period: season.startDate, status: await store.runStatus(userId, "seasonReview", season.startDate), due: seasonProgress(season.startDate, season.lengthDays, today).daysLeft === 0 }
         : { period: null, status: null, due: false },
+      workReminder: stored.workReminder,
     };
   }
 

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { DayContext, DraftTask } from "@todalo/server/drafts";
 import type { StatusInputs } from "@todalo/server/goal-status";
 import type { NudgeDto, NudgesDto } from "@todalo/server/nudges";
-import { defaultRitualSettings, type RitualSettingsDto, type RunStatus } from "@todalo/server/ritual-dto";
+import { defaultRitualSettings, type RitualSettingsDto, type RunStatus, type WorkReminderDto } from "@todalo/server/ritual-dto";
 import { createNudgeRoutes } from "./nudge-routes";
 
 // Season from Mon 2 Feb 2026 (84 days); now Sun 22 Feb 13:00 UTC, its third week nearly over.
 let clock: Date;
 let settings: RitualSettingsDto;
+let workReminder: WorkReminderDto;
+let completed: boolean;
 let checkIn: RunStatus | null;
 let inputs: StatusInputs;
 let tasks: DraftTask[];
@@ -30,6 +32,8 @@ beforeEach(() => {
   clock = new Date("2026-02-22T13:00:00Z");
   settings = structuredClone({ ...defaultRitualSettings, checkIn: { enabled: true, time: "09:00" } });
   checkIn = null;
+  workReminder = { enabled: false, time: "14:00" };
+  completed = false;
   inputs = { links: { projects: [], tasks: [] }, tasks: [], ratings: [], milestones: [], reviewed: true };
   tasks = [];
   log = [];
@@ -47,7 +51,7 @@ const context = (): DayContext => ({
 const app = createNudgeRoutes({
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
   allowedOrigins: new Set(["http://localhost:5173"]),
-  settings: async () => ({ settings, taskIds: { checkIn: null, eveningReview: null } }),
+  settings: async () => ({ settings, workReminder, taskIds: { checkIn: null, eveningReview: null } }),
   runStatus: async () => checkIn,
   season: async (userId) => userId === "alice" ? {
     season: { id: "s1", startDate: "2026-02-02", lengthDays: 84, endedAt: null },
@@ -58,6 +62,7 @@ const app = createNudgeRoutes({
   } : null,
   statusInputs: async () => { reads.push("status"); return inputs; },
   dayContext: async () => { reads.push("tasks"); return context(); },
+  completedSince: async () => completed,
   sent: async (userId, day, keys) => ({ today: log.filter(row => row.userId === userId && row.day === day).length, sent: new Set(log.filter(row => row.userId === userId && keys.includes(row.key)).map(row => row.key)) }),
   claim: async (userId, day, nudges) => nudges.flatMap(nudge => {
     if (taken.has(nudge.key) || log.some(row => row.userId === userId && row.key === nudge.key)) return [];
@@ -162,6 +167,18 @@ describe("accountability notifications", () => {
     tasks = [task("run", "2026-02-22T08:00:00Z"), task("stretched", "2026-02-22T09:00:00Z")];
     taken = new Set(["task:run:2026-02-22T08:00:00.000Z"]);
     expect(keys(await nudges())).toEqual(["task:stretched:2026-02-22T09:00:00.000Z"]);
+  });
+
+  it("reminds once a day at the work reminder's time when nothing was completed", async () => {
+    settings.checkIn.enabled = false;
+    workReminder = { enabled: true, time: "13:30" };
+    expect(await nudges()).toEqual([]);
+    clock = new Date("2026-02-22T13:30:00Z");
+    expect(await nudges()).toEqual([{ key: "idle:2026-02-22", kind: "idleDay", goalId: null, taskId: null, title: "Nothing ticked off yet today", body: "Pick one task and start it now. Small progress still counts." }]);
+    expect(await nudges()).toEqual([]);
+    clock = new Date("2026-02-23T13:30:00Z");
+    completed = true;
+    expect(await nudges()).toEqual([]);
   });
 
   it("without a season, only the Check-in can nudge", async () => {

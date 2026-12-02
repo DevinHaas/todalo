@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { defaultRitualSettings, type DayItem, type EveningReviewDto, type RitualKind, type RitualRunDto, type RitualSettingsDto, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto } from "@todalo/server/ritual-dto";
+import { defaultRitualSettings, defaultWorkReminder, type DayItem, type EveningReviewDto, type RitualKind, type RitualRunDto, type RitualSettingsDto, type RitualsDto, type RunStatus, type SeasonReviewDto, type WeeklyReviewDto } from "@todalo/server/ritual-dto";
 import type { WeekTask } from "@todalo/server/weekly-review";
 import type { DailyRitual, StoredRitualSettings } from "@todalo/server/rituals";
 import { createRitualRoutes } from "./ritual-routes";
@@ -33,14 +33,17 @@ beforeEach(() => {
 });
 
 // In-memory mirror of packages/server/src/rituals.ts.
-const settingsOf = (userId: string): StoredRitualSettings => settings.get(userId) ?? { settings: defaultRitualSettings, taskIds: { checkIn: null, eveningReview: null } };
+const settingsOf = (userId: string): StoredRitualSettings => settings.get(userId) ?? { settings: defaultRitualSettings, workReminder: defaultWorkReminder, taskIds: { checkIn: null, eveningReview: null } };
 const app = createRitualRoutes({
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
   allowedOrigins: new Set(["http://localhost:5173"]),
   now: () => clock,
   settings: async (userId) => settingsOf(userId),
   // Like the real store: settings without nudges (an older app) keep the stored ones.
-  save: async (userId, input) => { settings.set(userId, { settings: { ...input, nudges: input.nudges ?? settingsOf(userId).settings.nudges }, taskIds: settingsOf(userId).taskIds }); },
+  save: async (userId, { workReminder, ...input }) => {
+    const stored = settingsOf(userId);
+    settings.set(userId, { settings: { ...input, nudges: input.nudges ?? stored.settings.nudges }, workReminder: workReminder ?? stored.workReminder, taskIds: stored.taskIds });
+  },
   runStatus: async (userId, kind: RitualKind, period): Promise<RunStatus | null> => runs.find(run => run.userId === userId && run.kind === kind && run.period === period)?.status ?? null,
   record: async (userId, input) => {
     if (input.ratings.some(rating => !goals.some(goal => goal.id === rating.goalId && goal.userId === userId && !goal.archived))) return null;
@@ -127,7 +130,7 @@ describe("ritual API", () => {
   it("starts with every ritual off and nothing on the schedule", async () => {
     const response = await call("GET", `/rituals${q}`, { user: "alice" });
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ settings: defaultRitualSettings, checkIn: { period: "2026-03-09", status: null, taskId: null }, eveningReview: { period: "2026-03-10", status: null, taskId: null }, weeklyReview: { period: "2026-03-02", status: null }, seasonReview: { period: "2026-01-05", status: null, due: false } });
+    expect(await response.json()).toEqual({ settings: defaultRitualSettings, checkIn: { period: "2026-03-09", status: null, taskId: null }, eveningReview: { period: "2026-03-10", status: null, taskId: null }, weeklyReview: { period: "2026-03-02", status: null }, seasonReview: { period: "2026-01-05", status: null, due: false }, workReminder: defaultWorkReminder });
     expect(((await (await call("GET", `/rituals${q}`, { user: "bob" })).json()) as RitualsDto).seasonReview).toEqual({ period: null, status: null, due: false });
     expect(taskStarts.size).toBe(0);
   });
@@ -151,6 +154,17 @@ describe("ritual API", () => {
     for (const bad of [{ ...nudges, quietStart: "24:00" }, { ...nudges, missedTask: "yes" }, { ...nudges, extra: 1 }]) {
       expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: { ...chosen, nudges: bad } })).status).toBe(400);
     }
+  });
+
+  it("saves the work reminder beside the settings; a save without it keeps the stored one", async () => {
+    const workReminder = { enabled: false, time: "15:30" };
+    const saved = await (await call("PUT", `/rituals/settings${q}`, { user: "alice", body: { ...defaultRitualSettings, workReminder } })).json() as RitualsDto;
+    expect(saved.workReminder).toEqual(workReminder);
+    // Shipped Mac builds reject unknown settings keys: it never sits inside `settings`.
+    expect(saved.settings).toEqual(defaultRitualSettings);
+    expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: defaultRitualSettings })).status).toBe(200);
+    expect((await read()).workReminder).toEqual(workReminder);
+    expect((await call("PUT", `/rituals/settings${q}`, { user: "alice", body: { ...defaultRitualSettings, workReminder: { enabled: true, time: "2pm" } } })).status).toBe(400);
   });
 
   it("puts the Check-in on today's schedule at its time in the user's zone, and removes it when turned off", async () => {

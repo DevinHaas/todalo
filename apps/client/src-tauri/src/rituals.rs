@@ -41,6 +41,14 @@ pub struct Nudges {
     quiet_end: String,
 }
 
+/// The daily work reminder: at `time` (HH:MM) if no task was completed today.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkReminder {
+    enabled: bool,
+    time: String,
+}
+
 /// PUT /api/v1/rituals/settings: which rituals run and when.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -55,6 +63,9 @@ pub struct RitualSettings {
     /// Ticket 27: absent from older webviews; the server keeps the stored ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nudges: Option<Nudges>,
+    /// Absent: the server keeps the stored one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    work_reminder: Option<WorkReminder>,
 }
 
 #[derive(Deserialize, Serialize)]

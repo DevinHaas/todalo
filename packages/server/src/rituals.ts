@@ -9,7 +9,7 @@ import type { StatusInputs } from "./goal-status";
 import { createTask, deleteTask, updateTask } from "./tasks";
 import { getGoalLinks } from "./goals";
 import { getCurrentSeason } from "./seasons";
-import { addDays, defaultRitualSettings, type ProgressRating, type RatingHistoryItem, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsDto, type RitualSettingsInput, type RunStatus, type DayItem, type Reflection } from "./ritual-dto";
+import { addDays, defaultRitualSettings, defaultWorkReminder, type ProgressRating, type RatingHistoryItem, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsDto, type RitualSettingsInput, type RunStatus, type DayItem, type Reflection, type WorkReminderDto } from "./ritual-dto";
 import type { WeekLinks, WeekTask } from "./weekly-review";
 
 const kinds = { checkIn: "check_in", eveningReview: "evening_review", weeklyReview: "weekly_review", seasonReview: "season_review" } as const;
@@ -23,11 +23,11 @@ const dailyItems = {
 } as const;
 const ratingKinds = [kinds.checkIn, kinds.eveningReview];
 
-export interface StoredRitualSettings { settings: RitualSettingsDto; taskIds: Record<DailyRitual, string | null> }
+export interface StoredRitualSettings { settings: RitualSettingsDto; workReminder: WorkReminderDto; taskIds: Record<DailyRitual, string | null> }
 
 export async function getRitualSettings(userId: string): Promise<StoredRitualSettings> {
   const [row] = await db.select().from(ritualSettings).where(eq(ritualSettings.userId, userId));
-  if (!row) return { settings: defaultRitualSettings, taskIds: { checkIn: null, eveningReview: null } };
+  if (!row) return { settings: defaultRitualSettings, workReminder: defaultWorkReminder, taskIds: { checkIn: null, eveningReview: null } };
   return {
     settings: {
       checkIn: { enabled: row.checkInEnabled, time: row.checkInTime },
@@ -37,11 +37,12 @@ export async function getRitualSettings(userId: string): Promise<StoredRitualSet
       notify: row.notify,
       nudges: { statusDrop: row.nudgeStatusDrop, missedTask: row.nudgeMissedTask, missedCheckIn: row.nudgeMissedCheckIn, quietStart: row.quietStart, quietEnd: row.quietEnd },
     },
+    workReminder: { enabled: row.workReminder, time: row.workReminderTime },
     taskIds: { checkIn: row.checkInTaskId, eveningReview: row.eveningReviewTaskId },
   };
 }
 
-export async function saveRitualSettings(userId: string, { checkIn, eveningReview, weeklyReview, seasonReview, notify, nudges }: RitualSettingsInput): Promise<void> {
+export async function saveRitualSettings(userId: string, { checkIn, eveningReview, weeklyReview, seasonReview, notify, nudges, workReminder }: RitualSettingsInput): Promise<void> {
   const values = {
     checkInEnabled: checkIn.enabled, checkInTime: checkIn.time,
     eveningReviewEnabled: eveningReview.enabled, eveningReviewTime: eveningReview.time,
@@ -49,6 +50,7 @@ export async function saveRitualSettings(userId: string, { checkIn, eveningRevie
     seasonReviewEnabled: seasonReview.enabled, notify,
     // Absent (an older app build): the stored nudge settings stay.
     ...nudges && { nudgeStatusDrop: nudges.statusDrop, nudgeMissedTask: nudges.missedTask, nudgeMissedCheckIn: nudges.missedCheckIn, quietStart: nudges.quietStart, quietEnd: nudges.quietEnd },
+    ...workReminder && { workReminder: workReminder.enabled, workReminderTime: workReminder.time },
   };
   await db.insert(ritualSettings).values({ userId, ...values }).onConflictDoUpdate({ target: ritualSettings.userId, set: values });
 }

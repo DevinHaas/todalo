@@ -1,0 +1,2 @@
+ALTER TABLE "ritual_settings" ADD COLUMN "work_reminder" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "ritual_settings" ADD COLUMN "work_reminder_time" text DEFAULT '14:00' NOT NULL;

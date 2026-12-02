@@ -34,6 +34,13 @@ export interface RitualSettingsDto {
  */
 export interface NudgeSettingsDto { statusDrop: boolean; missedTask: boolean; missedCheckIn: boolean; quietStart: string; quietEnd: string }
 /**
+ * The daily work reminder (nudges.ts idleDay): at `time` if no task was completed today.
+ * Beside `settings` in RitualsDto, never inside it: shipped Mac builds reject unknown
+ * settings keys when they save (src-tauri rituals.rs, deny_unknown_fields).
+ */
+export interface WorkReminderDto { enabled: boolean; time: string }
+export const defaultWorkReminder: WorkReminderDto = { enabled: true, time: "14:00" };
+/**
  * GET /api/v1/rituals: the settings, today's Check-in (it plans today; its run is
  * recorded under `period`, yesterday, as ticket 11 did), today's Evening review
  * (`period` is today) and the Weekly review due now (the week starting `period`).
@@ -49,6 +56,7 @@ export interface RitualsDto {
    * the review is offered then, and on demand before.
    */
   seasonReview: { period: string | null; status: RunStatus | null; due: boolean };
+  workReminder: WorkReminderDto;
 }
 export interface RatingDto { goalId: string; rating: ProgressRating; context: string | null }
 /**
@@ -152,6 +160,8 @@ export const ritualSettingsInput = z.object({
   notify: z.boolean(),
   // Optional: app builds from before ticket 27 send settings without it (the stored ones stay).
   nudges: z.object({ statusDrop: z.boolean(), missedTask: z.boolean(), missedCheckIn: z.boolean(), quietStart: time, quietEnd: time }).strict().optional(),
+  // Optional: builds before the work reminder send settings without it (the stored one stays).
+  workReminder: z.object({ enabled: z.boolean(), time }).strict().optional(),
 }).strict();
 
 /**
@@ -209,13 +219,19 @@ export const eveningReviewPeriod = (today: string) => today;
 
 /** Ticket 14b: the rituals that notify when ready (the Season review is offered in the app only). */
 export type NotifyKind = "checkIn" | "eveningReview" | "weeklyReview";
+type RitualPeriod = { period: string; status: RunStatus | null };
+/** The "ritual is ready" notification, in the app and pushed (nudges.ts ritualReady). */
+export const readyTitles: Record<NotifyKind, string> = { checkIn: "Your Check-in is ready", eveningReview: "Your Evening review is ready", weeklyReview: "Your Weekly review is ready" };
+export const readyBodies: Record<NotifyKind, string> = { checkIn: "Plan today: pick what to schedule.", eveningReview: "Three quiet minutes to close the day with Sprout.", weeklyReview: "Look back on the week and plan the next." };
 /**
  * Ticket 14b: which rituals are ready at `time` (HH:MM) on `weekday` (0 =
  * Sunday) on the user's clock: on, their time reached today (the Weekly review
  * only on its day), and not done or skipped for their period. None while
  * notifications are off. The caller keeps it to one notification per period.
  */
-export function readyRituals({ settings, checkIn, eveningReview, weeklyReview }: Pick<RitualsDto, "settings" | "checkIn" | "eveningReview" | "weeklyReview">, time: string, weekday: number) {
+export function readyRituals({ settings, checkIn, eveningReview, weeklyReview }: {
+  settings: Pick<RitualSettingsDto, "notify" | NotifyKind>; checkIn: RitualPeriod; eveningReview: RitualPeriod; weeklyReview: RitualPeriod;
+}, time: string, weekday: number) {
   if (!settings.notify) return [];
   const ready: { kind: NotifyKind; period: string }[] = [];
   if (settings.checkIn.enabled && time >= settings.checkIn.time && !checkIn.status) ready.push({ kind: "checkIn", period: checkIn.period });

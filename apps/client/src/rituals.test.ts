@@ -10,7 +10,7 @@ const state = (extra: Partial<RitualsDto> = {}): RitualsDto => ({
   checkIn: { period: "2026-11-09", status: null, taskId: null },
   eveningReview: { period: "2026-11-09", status: null, taskId: null },
   weeklyReview: { period: "2026-11-02", status: null },
-  seasonReview: { period: "2026-10-05", status: null, due: false },
+  seasonReview: { period: "2026-10-05", status: null, due: false }, workReminder: { enabled: true, time: "14:00" },
   ...extra,
 });
 // 9 Nov 2026 is a Monday.

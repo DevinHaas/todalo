@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DayContext, DraftTask } from "./drafts";
-import { inQuietHours, nextNudgeAt, pickNudges, primaryTimePlanned, type NudgeDto, type NudgeSettingsDto } from "./nudges";
-import type { RunStatus } from "./ritual-dto";
+import { idleDay, inQuietHours, nextNudgeAt, pickNudges, primaryTimePlanned, ritualsReady, type NudgeDto, type NudgeSettingsDto } from "./nudges";
+import { defaultRitualSettings, type RunStatus } from "./ritual-dto";
 
 describe("inQuietHours", () => {
   it.each([
@@ -70,5 +70,44 @@ describe("nextNudgeAt", () => {
       season: row.season === undefined ? running : row.season, context: row.context ?? null, now: new Date(row.now), zone: row.zone ?? "UTC",
     });
     expect(next?.toISOString() ?? null).toBe(row.out);
+  });
+});
+
+describe("work reminder and ritual triggers", () => {
+  const offNudges = { statusDrop: false, missedTask: false, missedCheckIn: false, quietStart: "22:00", quietEnd: "07:00" };
+  const base = { nudges: offNudges, checkIn: { enabled: false, time: "09:00" }, checkInStatus: null, season: null, context: null, zone: "UTC" };
+  const next = (now: string, extra: Partial<Parameters<typeof nextNudgeAt>[0]>) => nextNudgeAt({ ...base, now: new Date(now), ...extra })?.toISOString() ?? null;
+  const rituals = {
+    ...defaultRitualSettings, notify: true,
+    checkIn: { enabled: true, time: "08:00" }, eveningReview: { enabled: true, time: "20:00" }, weeklyReview: { enabled: true, day: 0, time: "17:00" },
+  };
+
+  it("wakes for the work reminder today, else tomorrow, out of quiet hours", () => {
+    expect(next("2026-02-22T10:00:00Z", { workReminder: { enabled: true, time: "14:00" } })).toBe("2026-02-22T14:00:00.000Z");
+    expect(next("2026-02-22T14:00:00Z", { workReminder: { enabled: true, time: "14:00" } })).toBe("2026-02-23T14:00:00.000Z");
+    expect(next("2026-02-22T10:00:00Z", { workReminder: { enabled: false, time: "14:00" } })).toBeNull();
+    expect(next("2026-02-22T10:00:00Z", { workReminder: { enabled: true, time: "23:00" } })).toBe("2026-02-23T07:00:00.000Z");
+  });
+
+  it("wakes for each ritual's next time, the Weekly review on its day, ignoring quiet hours", () => {
+    // Sun 22 Feb: Weekly review at 17:00 today, before the 20:00 Evening review.
+    expect(next("2026-02-22T10:00:00Z", { rituals })).toBe("2026-02-22T17:00:00.000Z");
+    expect(next("2026-02-22T20:00:00Z", { rituals })).toBe("2026-02-23T08:00:00.000Z");
+    expect(next("2026-02-22T20:00:00Z", { rituals: { ...rituals, checkIn: { enabled: true, time: "06:00" } } })).toBe("2026-02-23T06:00:00.000Z");
+    expect(next("2026-02-23T09:00:00Z", { rituals: { ...rituals, eveningReview: { enabled: false, time: "20:00" }, checkIn: { enabled: false, time: "08:00" } } })).toBe("2026-03-01T17:00:00.000Z");
+    expect(next("2026-02-22T10:00:00Z", { rituals: { ...rituals, notify: false } })).toBeNull();
+    expect(next("2026-02-22T10:00:00Z", { rituals: null })).toBeNull();
+  });
+
+  it("idleDay fires from its time unless a task was completed", () => {
+    const workReminder = { enabled: true, time: "14:00" };
+    expect(idleDay({ workReminder, completedToday: false, today: "2026-02-22", time: "13:59" })).toEqual([]);
+    expect(idleDay({ workReminder, completedToday: true, today: "2026-02-22", time: "14:00" })).toEqual([]);
+    expect(idleDay({ workReminder, completedToday: false, today: "2026-02-22", time: "14:00" }).map(nudge => nudge.key)).toEqual(["idle:2026-02-22"]);
+  });
+
+  it("ritualsReady names each ready ritual once per period", () => {
+    const state = { settings: rituals, checkIn: { period: "2026-02-21", status: null }, eveningReview: { period: "2026-02-22", status: "skipped" as const }, weeklyReview: { period: "2026-02-16", status: null } };
+    expect(ritualsReady(state, "17:00", 0).map(({ key, ritual }) => [key, ritual])).toEqual([["ready:checkIn:2026-02-21", "checkIn"], ["ready:weeklyReview:2026-02-16", "weeklyReview"]]);
   });
 });

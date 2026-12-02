@@ -8,6 +8,8 @@ import { canNotify } from "./ritual-notify";
 
 /** Whether the server pushes to this device (the last registerPush succeeded, no sign-out since). */
 let pushed = false;
+/** Whether the server pushes to this device (it then also pushes ritual notifications). */
+export const isPushed = () => pushed;
 /** The window event useNudges shows (ritual-screens). */
 export const NUDGE = "todalo:nudge";
 /** A live-stream nudge: shown here unless the server pushes to this device, whose push already shows it. */

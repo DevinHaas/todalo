@@ -96,6 +96,7 @@ const nudgeSource = {
   dayContext: drafts.getDayContext,
   sent: nudges.sentNudges,
   claim: nudges.claimNudges,
+  completedSince: nudges.completedSince,
 };
 const pushKeys = pushConfig();
 const scheduler = createNudgeScheduler({

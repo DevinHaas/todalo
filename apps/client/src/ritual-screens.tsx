@@ -8,7 +8,7 @@ import { askCoach } from "./coach-bar";
 import { STALE_DAYS, TIDY_PROMPT, staleTasks } from "../../../packages/server/src/task-dto";
 import { seasonMutations, type NextSeason } from "./seasons";
 import { EndSeasonStep, seasonRange } from "./season-views";
-import { addDays, dueRituals, readyOnToday, readyRituals, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsDto, type RitualsDto } from "./rituals";
+import { addDays, dueRituals, readyBodies, readyOnToday, readyRituals, readyTitles, ritualMutations, type PlanningAnswer, type RatingDto, type RitualKind, type RitualRun, type RitualSettingsEdit, type RitualsDto } from "./rituals";
 import { eveningReviewCopy, RatingHistory, RitualPanel, RitualSettingsForm, ReadyRituals, DueRitualsNav, seasonReviewCopy, WeekSummary, weeklyReviewCopy } from "./ritual-views";
 import { createRambleRecorder, type RambleView } from "./ramble";
 import { platform } from "./ramble-screen";
@@ -16,7 +16,7 @@ import { showCalendarDay, useDisplay } from "./schedule-views";
 import { parseDayKey } from "./schedule";
 import { askNotificationPermission, canNotify, dismissedFor, dismissFor, firstTimeFor, notifiedFor, notifyReady } from "./ritual-notify";
 import type { NudgeDto } from "../../../packages/server/src/nudges";
-import { NUDGE, registerPush } from "./push";
+import { isPushed, NUDGE, registerPush } from "./push";
 import { reopenLive } from "./calendar";
 import { localZone } from "./seasons";
 import { openPlan } from "./schedule-screens";
@@ -73,12 +73,12 @@ export function useRitualTaskIds(userId: string): ReadonlyMap<string, RitualKind
  */
 export function useSaveRitualSettings(userId: string) {
   const { save } = useRitualWrites(userId);
-  return (before: RitualSettingsDto, settings: RitualSettingsDto) => {
+  return (before: RitualSettingsEdit, settings: RitualSettingsEdit) => {
     // Ticket 14b: ask for notification permission when a notifying ritual (or notifications) is first turned on.
     const turnedOn = (["checkIn", "eveningReview", "weeklyReview"] as const).some(kind => settings[kind].enabled && !before[kind].enabled) || (settings.notify && !before.notify);
     // Ticket 27: likewise when an accountability notification is turned on. Once allowed, the live stream
     // reopens asking for nudges (with the time zone) and the server can push them while todalo is closed.
-    if ((settings.notify && turnedOn) || nudgeKinds.some(kind => settings.nudges[kind] && !before.nudges[kind])) {
+    if ((settings.notify && turnedOn) || nudgeKinds.some(kind => settings.nudges[kind] && !before.nudges[kind]) || (settings.workReminder?.enabled && !before.workReminder?.enabled)) {
       void askNotificationPermission().then(async () => { if (await canNotify()) { reopenLive(); await registerPush(localZone()); } });
     }
     save.mutate(settings);
@@ -92,8 +92,8 @@ export function RitualSettingsScreen({ userId }: { userId: string }) {
   const location = useLocation();
   if (query.status === "pending") return <CardsSkeleton rows={3} label="Loading rituals" />;
   if (!query.data) return <LoadFailure error={query.error} onRetry={() => void query.refetch()} />;
-  const before = query.data.settings;
-  return <RitualSettingsForm settings={before} onChange={(settings: RitualSettingsDto) => saveSettings(before, settings)}
+  const before = { ...query.data.settings, workReminder: query.data.workReminder };
+  return <RitualSettingsForm settings={before} onChange={settings => saveSettings(before, settings)}
     // Opening one closes Settings: the ritual panel sits beside the page.
     rituals={query.data} onOpen={(kind) => { navigate(settingsBackground(location) ?? "/today"); openRitual(kind); }} />;
 }
@@ -156,14 +156,12 @@ export function VoiceContext({ onText }: { onText: (text: string) => void }) {
   </div>;
 }
 
-const readyTitles = { checkIn: "Your Check-in is ready", eveningReview: "Your Evening review is ready", weeklyReview: "Your Weekly review is ready" } as const;
-const readyBodies = { checkIn: "Plan today: pick what to schedule.", eveningReview: "Three quiet minutes to close the day with Sprout.", weeklyReview: "Look back on the week and plan the next." } as const;
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /**
  * Ticket 14b: while the app runs, checks every 30 seconds whether a ritual's
  * time has come (readyRituals) and notifies once per ritual and period.
- * ponytail: client-side only; server push when the app is closed comes with ticket 27.
+ * A device the server pushes to gets none here: the server pushes rituals too (nudges.ts ritualReady).
  */
 function useRitualNotifications(userId: string, data: RitualsDto | undefined, refetch: () => Promise<{ data?: RitualsDto }>) {
   const latest = useRef({ data, refetch });
@@ -176,7 +174,7 @@ function useRitualNotifications(userId: string, data: RitualsDto | undefined, re
     let fetchedAt = 0;
     const tick = async () => {
       const ready = due(latest.current.data);
-      if (!ready.length) return;
+      if (!ready.length || isPushed()) return;
       // Already notified for every due ritual: a fresh read matters only if the cached state is old
       // (a new period), so every 5 minutes instead of every 30 seconds for the rest of the day.
       if (ready.every(({ kind, period }) => notifiedFor(userId, kind, period)) && Date.now() - fetchedAt < 5 * 60_000) return;
@@ -206,6 +204,8 @@ function useNudges(userId: string) {
     const shown = new Set<string>();
     const open = (nudge: NudgeDto) => {
       if (nudge.kind === "missedCheckIn") openRitual("checkIn");
+      else if (nudge.kind === "ritualReady") openRitual(nudge.ritual);
+      else if (nudge.kind === "idleDay") latest.current("/today");
       else if (nudge.taskId) latest.current(`/tasks/${encodeURIComponent(nudge.taskId)}`);
       else if (nudge.goalId) latest.current(`/goals/${encodeURIComponent(nudge.goalId)}`);
     };

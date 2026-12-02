@@ -1,22 +1,25 @@
 // Goals ticket 27: accountability notifications ("nudges"). Pure (no database).
 //
-// Three triggers, each toggleable in Settings › Rituals: a current-season goal
+// Four triggers, each toggleable in Settings › Rituals: a current-season goal
 // dropped to Adjust or Off track since last week, a scheduled primary-goal
-// task's time passed today without it being done, and today's Check-in is
-// missed. At most DAILY_NUDGES a day, none in quiet hours. The server wakes
+// task's time passed today without it being done, today's Check-in is
+// missed, and nothing was completed by the work reminder's time (idleDay).
+// At most DAILY_NUDGES a day, none in quiet hours. Besides those, a ritual
+// whose time came is pushed (ritualReady): the user set that time, so it
+// ignores the cap and quiet hours. The server wakes
 // at nextNudgeAt (apps/api nudge-scheduler.ts) and sends by push and the live
 // stream; old builds poll POST /nudges. What went out is recorded (nudge_log),
 // so two devices never show the same one.
 import { bandLabels, goalStatus, seasonSignals, type GoalBand, type StatusInputs } from "./goal-status";
 import { localParts, plusDays, type DayContext } from "./drafts";
-import type { NudgeSettingsDto, RunStatus } from "./ritual-dto";
+import { readyBodies, readyRituals, readyTitles, type NotifyKind, type NudgeSettingsDto, type RitualSettingsDto, type RunStatus, type WorkReminderDto } from "./ritual-dto";
 import { seasonProgress } from "./season-days";
 import { hasTimeIn, serves, type WeekLinks } from "./weekly-review";
 
 export type { NudgeSettingsDto };
-export type NudgeKind = "statusDrop" | "missedTask" | "missedCheckIn";
-/** One notification to show. `key` names the trigger instance: it is sent at most once. */
-export interface NudgeDto { key: string; kind: NudgeKind; title: string; body: string; goalId: string | null; taskId: string | null }
+export type NudgeKind = "statusDrop" | "missedTask" | "missedCheckIn" | "idleDay" | "ritualReady";
+/** One notification to show. `key` names the trigger instance: it is sent at most once. `ritual`: ritualReady's ritual. */
+export interface NudgeDto { key: string; kind: NudgeKind; title: string; body: string; goalId: string | null; taskId: string | null; ritual?: NotifyKind }
 export interface NudgesDto { nudges: NudgeDto[] }
 
 export const DAILY_NUDGES = 2;
@@ -89,6 +92,22 @@ export function missedCheckIn({ checkIn, status, today, time }: { checkIn: { ena
   return [{ key: `checkin:${today}`, kind: "missedCheckIn", goalId: null, taskId: null, title: "You skipped today's Check-in", body: "Take two minutes to plan today around your goals." }];
 }
 
+/** The work reminder: on, its time reached today, and no task completed today. */
+export function idleDay({ workReminder, completedToday, today, time }: { workReminder: WorkReminderDto; completedToday: boolean; today: string; time: string }): NudgeDto[] {
+  if (!workReminder.enabled || completedToday || time < workReminder.time) return [];
+  return [{ key: `idle:${today}`, kind: "idleDay", goalId: null, taskId: null, title: "Nothing ticked off yet today", body: "Pick one task and start it now. Small progress still counts." }];
+}
+
+/** The rituals whose time came today and that are not done or skipped (readyRituals), once per ritual and period. */
+export function ritualsReady(state: Parameters<typeof readyRituals>[0], time: string, weekday: number): NudgeDto[] {
+  return readyRituals(state, time, weekday).map(({ kind, period }) => ({
+    key: `ready:${kind}:${period}`, kind: "ritualReady", ritual: kind, goalId: null, taskId: null, title: readyTitles[kind], body: readyBodies[kind],
+  }));
+}
+
+/** 0 = Sunday, for a YYYY-MM-DD calendar day. */
+export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
 const hhmm = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 
 /**
@@ -96,7 +115,7 @@ const hhmm = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0
  * skips lands as far past the jump as it was into it (02:30 → 03:30), like
  * Temporal's "compatible".
  */
-function localInstant(day: string, time: string, zone: string) {
+export function localInstant(day: string, time: string, zone: string) {
   const wall = Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), +time.slice(0, 2), +time.slice(3, 5));
   const offset = (instant: number) => {
     const local = localParts(new Date(instant), zone);
@@ -111,12 +130,15 @@ function localInstant(day: string, time: string, zone: string) {
  * end of each of today's primary-goal tasks still ahead, the Check-in's grace
  * end (today's while open, else tomorrow's) and, for status drops and
  * tomorrow's tasks, the next local day start (it also resets the cap, and
- * season weeks begin on one). One in quiet hours moves to their end.
- * `context` is today's tasks; null when not loaded.
+ * season weeks begin on one), and the work reminder's next time. One in quiet
+ * hours moves to their end. Besides those, each notifying ritual's next time
+ * (quiet hours don't apply). `context` is today's tasks; null when not loaded.
  */
-export function nextNudgeAt({ nudges, checkIn, checkInStatus, season, context, now, zone }: {
+export function nextNudgeAt({ nudges, checkIn, checkInStatus, season, context, now, zone, rituals, workReminder }: {
   nudges: NudgeSettingsDto; checkIn: { enabled: boolean; time: string }; checkInStatus: RunStatus | null;
   season: { startDate: string; lengthDays: number } | null; context: DayContext | null; now: Date; zone: string;
+  /** Null: no ritual is pushed (nowhere to push to). */
+  rituals?: Pick<RitualSettingsDto, "notify" | NotifyKind> | null; workReminder?: WorkReminderDto;
 }): Date | null {
   const { day: today } = localParts(now, zone);
   const phase = season ? seasonProgress(season.startDate, season.lengthDays, today).phase : null;
@@ -131,11 +153,27 @@ export function nextNudgeAt({ nudges, checkIn, checkInStatus, season, context, n
     candidates.push(checkInStatus === null && due > now ? due : localInstant(plusDays(today, 1), hhmm(grace), zone));
   }
   if ((nudges.statusDrop || nudges.missedTask) && phase && phase !== "over") candidates.push(localInstant(plusDays(today, 1), "00:00", zone));
+  /** The first `time` after now, on a day `daysAhead` (from today) allows. */
+  const nextAt = (time: string, daysAhead: (offset: number) => boolean) => {
+    for (let offset = 0; offset <= 7; offset++) {
+      const at = localInstant(plusDays(today, offset), time, zone);
+      if (at > now && daysAhead(offset)) return at;
+    }
+    return null;
+  };
+  if (workReminder?.enabled) candidates.push(nextAt(workReminder.time, () => true)!);
+  const ritualTimes: Date[] = [];
+  if (rituals?.notify) {
+    if (rituals.checkIn.enabled) ritualTimes.push(nextAt(rituals.checkIn.time, () => true)!);
+    if (rituals.eveningReview.enabled) ritualTimes.push(nextAt(rituals.eveningReview.time, () => true)!);
+    const { weeklyReview } = rituals;
+    if (weeklyReview.enabled) ritualTimes.push(nextAt(weeklyReview.time, offset => weekdayOf(plusDays(today, offset)) === weeklyReview.day)!);
+  }
   const outOfQuiet = (at: Date) => {
     const { day, time } = localParts(at, zone);
     return inQuietHours(time, nudges) ? localInstant(time < nudges.quietEnd ? day : plusDays(day, 1), nudges.quietEnd, zone) : at;
   };
-  const times = candidates.map(at => outOfQuiet(at).getTime());
+  const times = [...candidates.map(at => outOfQuiet(at).getTime()), ...ritualTimes.map(at => at.getTime())];
   return times.length ? new Date(Math.min(...times)) : null;
 }
 

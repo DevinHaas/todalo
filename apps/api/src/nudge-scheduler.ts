@@ -31,16 +31,23 @@ export interface NudgeSchedulerDeps {
 export function nudgeMessage(nudge: NudgeDto): PushMessage {
   const url = nudge.kind === "missedTask" ? `/tasks/${encodeURIComponent(nudge.taskId ?? "")}`
     : nudge.kind === "statusDrop" ? `/goals/${encodeURIComponent(nudge.goalId ?? "")}`
-    : "/today?ritual=checkIn";
+    : nudge.kind === "idleDay" ? "/today"
+    : `/today?ritual=${nudge.ritual ?? "checkIn"}`;
   return { title: nudge.title, body: nudge.body, url, tag: nudge.key };
 }
 
-/** One run's reads (one user at one instant, so one set of arguments each), loaded once for evaluateNudges and nextFor. */
+/**
+ * One run's reads (one user at one instant), loaded once for evaluateNudges and nextFor:
+ * one set of arguments each, but runStatus per ritual and period.
+ */
 function once(store: NudgeSource): NudgeSource {
   const memo = new Map<string, Promise<unknown>>();
-  const cached = <A extends unknown[], R>(name: string, load: (...args: A) => Promise<R>) =>
-    (...args: A) => (memo.get(name) ?? memo.set(name, load(...args)).get(name)) as Promise<R>;
-  return { ...store, settings: cached("settings", store.settings), season: cached("season", store.season), dayContext: cached("dayContext", store.dayContext), runStatus: cached("runStatus", store.runStatus) };
+  const cached = <A extends unknown[], R>(name: string, load: (...args: A) => Promise<R>, key = (..._: A) => name) =>
+    (...args: A) => { const id = key(...args); return (memo.get(id) ?? memo.set(id, load(...args)).get(id)) as Promise<R>; };
+  return {
+    ...store, settings: cached("settings", store.settings), season: cached("season", store.season), dayContext: cached("dayContext", store.dayContext),
+    runStatus: cached("runStatus", store.runStatus, (_, kind, period) => `runStatus:${kind}:${period}`),
+  };
 }
 
 /** Users looked at together, at most. */
@@ -112,13 +119,14 @@ export function createNudgeScheduler(deps: NudgeSchedulerDeps) {
     await arm();
   }
 
-  async function nextFor(store: NudgeSource, userId: string, zone: string, at: Date) {
-    const { settings: { nudges, checkIn } } = await store.settings(userId);
+  async function nextFor(store: NudgeSource, userId: string, zone: string, at: Date, pushes: boolean) {
+    const { settings, workReminder } = await store.settings(userId);
+    const { nudges, checkIn } = settings;
     const today = localParts(at, zone).day;
     const current = nudges.statusDrop || nudges.missedTask ? await store.season(userId) : null;
     const running = current && seasonProgress(current.season.startDate, current.season.lengthDays, today).phase === "running";
     return nextNudgeAt({
-      nudges, checkIn, zone, now: at, season: current?.season ?? null,
+      nudges, checkIn, zone, now: at, season: current?.season ?? null, workReminder, rituals: pushes ? settings : null,
       checkInStatus: nudges.missedCheckIn && checkIn.enabled ? await store.runStatus(userId, "checkIn", checkInPeriod(today)) : null,
       context: nudges.missedTask && running ? await store.dayContext(userId) : null,
     });
@@ -133,8 +141,9 @@ export function createNudgeScheduler(deps: NudgeSchedulerDeps) {
       const streaming = deps.hasStream(userId);
       if (devices.length || streaming) {
         const reads = once(deps.store);
-        for (const nudge of await evaluateNudges(reads, userId, zone, at)) {
-          if (streaming) deps.publishNudge(userId, nudge);
+        // Rituals go by push only: an open app notifies its own (ritual-screens useRitualNotifications).
+        for (const nudge of await evaluateNudges(reads, userId, zone, at, { rituals: devices.length > 0 })) {
+          if (streaming && nudge.kind !== "ritualReady") deps.publishNudge(userId, nudge);
           const message = nudgeMessage(nudge), kept: typeof devices = [];
           for (const device of devices) {
             if (await sender(device)!(device, message) === "gone") await deps.removeSubscription(device.id);
@@ -142,7 +151,7 @@ export function createNudgeScheduler(deps: NudgeSchedulerDeps) {
           }
           devices = kept;
         }
-        next = await nextFor(reads, userId, zone, at);
+        next = await nextFor(reads, userId, zone, at, devices.length > 0);
       }
     } catch (error) {
       log(userId, error);

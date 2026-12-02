@@ -329,6 +329,9 @@ export const ritualSettings = pgTable("ritual_settings", {
   nudgeMissedCheckIn: boolean("nudge_missed_check_in").default(true).notNull(),
   quietStart: text("quiet_start").default("22:00").notNull(),
   quietEnd: text("quiet_end").default("07:00").notNull(),
+  // Daily work reminder: at this time (HH:MM, user's clock), if no task was completed today.
+  workReminder: boolean("work_reminder").default(true).notNull(),
+  workReminderTime: text("work_reminder_time").default("14:00").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
 });
@@ -370,7 +373,7 @@ export const nudgeLog = pgTable("nudge_log", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   key: text("key").notNull(),
-  kind: text("kind", { enum: ["statusDrop", "missedTask", "missedCheckIn"] }).notNull(),
+  kind: text("kind", { enum: ["statusDrop", "missedTask", "missedCheckIn", "idleDay", "ritualReady"] }).notNull(),
   day: date("day", { mode: "string" }).notNull(),
   sentAt: timestamp("sent_at").defaultNow().notNull(),
 }, table => [uniqueIndex("nudge_log_user_key_idx").on(table.userId, table.key), index("nudge_log_user_day_idx").on(table.userId, table.day)]);
