@@ -41,6 +41,7 @@ fn main() {
             "sign_in",
             "sign_up",
             "sign_out",
+            "request_password_reset",
             "set_profile_photo",
             "delete_account",
             "today",
