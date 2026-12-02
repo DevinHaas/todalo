@@ -93,7 +93,7 @@ function Sprout({ mood, state, size = 156 }: { mood: number; state: "idle" | "li
   const host = useRef<HTMLDivElement>(null);
   const drop = useRef<SproutDrop | null>(null);
   useEffect(() => {
-    drop.current = new SproutDrop(host.current!, size / 2 - 12, size * .78, BIG);
+    drop.current = new SproutDrop(host.current!, size / 2 - 12, size * .7, BIG);
     return () => { drop.current?.destroy(); drop.current = null; };
   }, [size]);
   useEffect(() => { drop.current?.setMood(mood); }, [mood]);

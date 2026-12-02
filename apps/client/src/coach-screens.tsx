@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Asterisk, Bot, Check, ChevronDown, Cpu, MessageCircle, Play, Route, Square } from "lucide-react";
+import { Check, ChevronDown, Play, Square } from "lucide-react";
+import { AnthropicMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
 import { SettingSwitch } from "./settings-views";
@@ -48,11 +49,11 @@ const cardTitle = (kind: CoachModelKind) => kind === "openai" ? "OpenAI" : cardL
 const cardOf = (kind: CoachModelKind): CoachModelKind => kind === "chatgpt" ? "openai" : kind;
 const openaiModes = [{ kind: "chatgpt", label: "Sign in with ChatGPT" }, { kind: "openai", label: "API key" }] as const;
 const marks: Record<CoachModelKind, { icon: ReactNode; className: string }> = {
-  chatgpt: { icon: <MessageCircle />, className: "bg-provider-chatgpt" },
-  openai: { icon: <Bot />, className: "bg-provider-openai" },
-  anthropic: { icon: <Asterisk />, className: "bg-provider-anthropic" },
-  openrouter: { icon: <Route />, className: "bg-provider-openrouter" },
-  ollama: { icon: <Cpu />, className: "bg-provider-ollama" },
+  chatgpt: { icon: <OpenAIMark />, className: "bg-provider-chatgpt" },
+  openai: { icon: <OpenAIMark />, className: "bg-provider-openai" },
+  anthropic: { icon: <AnthropicMark />, className: "bg-provider-anthropic" },
+  openrouter: { icon: <OpenRouterMark />, className: "bg-provider-openrouter" },
+  ollama: { icon: <OllamaMark />, className: "bg-provider-ollama" },
 };
 
 /** The brand icon on a coloured rounded square (theme.css --color-provider-*). */

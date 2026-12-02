@@ -6,9 +6,11 @@
 // smiles when high, and at the top the eyes close into ^ ^ with an open mouth.
 // ponytail: plain SVG redrawn every frame by one shared rAF loop; no canvas or WebGL.
 
+import { EYES, FACE, LOGO, LOGO_CANOPY, MOUTH } from "./sprout-strokes";
+
 export type SproutState = "idle" | "listen" | "think" | "speak" | "act" | "done";
 interface Line { y: number; a: number; b: number; o: number; w?: number; ink?: boolean }
-interface Options { rows: number; sw: number; ink: boolean; optical?: boolean }
+interface Options { sw: number }
 interface Face { lx: number; rx: number; ye: number; eye: number; mx: number; my: number; sw: number }
 
 const TAU = Math.PI * 2;
@@ -19,8 +21,7 @@ const blinkAt = (t: number, seed: number) => { const period = 3.6 + seed, ph = (
 const ease = (x: number) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
 const hidden = (): Line => ({ y: 40, a: 52, b: 52, o: 0 });
 const NS = "http://www.w3.org/2000/svg";
-export const BIG: Options = { rows: 11, sw: 3.4, ink: true };
-export const SMALL: Options = { rows: 7, sw: 5.2, optical: true, ink: true };
+export const BIG: Options = { sw: 3.4 };
 
 function row(y: number, x0: number, x1: number, gaps: { c: number; w: number }[] = []): Line[] {
   const g = gaps.filter(q => q.w > 0 && q.c - q.w / 2 > x0 + 1 && q.c + q.w / 2 < x1 - 1).sort((a, b) => a.c - b.c).slice(0, 2);
@@ -44,13 +45,15 @@ class Tree {
     this.svg = document.createElementNS(NS, "svg");
     this.svg.setAttribute("class", "sprout-being"); this.svg.setAttribute("viewBox", "0 0 100 100");
     this.svg.setAttribute("width", String(px)); this.svg.setAttribute("height", String(px)); this.svg.setAttribute("aria-hidden", "true");
+    // Inline, so shell rules like `.app-shell svg { width: 1rem }` can't shrink the tree into a corner.
+    this.svg.style.width = this.svg.style.height = `${px}px`;
     host.appendChild(this.svg);
   }
   set(state: SproutState) { if (state !== this.state) { this.state = state; this.since = performance.now() / 1000; } }
 
   private shape(t: number): Line[] {
-    const { rows: n, sw, ink, optical } = this.opt, s = this.state, el = t - this.since;
-    let eye = optical ? 15 : 9, gx = this.gaze.x, gy = this.gaze.y, mouth = 0, amp = false, lean = 0, hop = 0, grow = 0, lids = false;
+    const { sw } = this.opt, n = LOGO.length, s = this.state, el = t - this.since;
+    let eye = 9, gx = this.gaze.x, gy = this.gaze.y, mouth = 0, amp = false, lean = 0, hop = 0, grow = 0, lids = false;
     let blink = this.still ? 0 : blinkAt(t, this.seed);
     const mood = this.moodCur;
     if (mood !== null) { const k = (mood - .5) * 2; gy = k < 0 ? -k * .9 : -k * .2; mouth = 11 + Math.abs(k) * 6 + (mood > .86 ? 3 : 0); }
@@ -60,56 +63,42 @@ class Tree {
     if (s === "act") { lean = ease(el * 2); eye -= 3; gx = 1; gy = 0; }
     if (s === "done") { mouth = 14; lids = true; grow = ease(el * 1.5); hop = el < 1.2 ? Math.abs(Math.sin(el * 7)) * 4 * (1 - el / 1.2) : 0; }
     if (t - this.poke < .4) { blink = 1; hop -= 3; }
-    const top = optical ? 10 : 16, bot = optical ? 92 : 88, cut = optical ? .72 : .6, cv = optical ? .34 : .27, ch = optical ? .4 : .34, cw = optical ? 47 : 44;
-    const step = (bot - top) / (n - 1), rows: { y: number; x: number; hw: number; canopy?: boolean }[] = [], canopy: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const y = top + step * i, v = i / (n - 1);
-      if (i === n - 1) { rows.push({ y, x: 50, hw: optical ? 24 : 26 }); continue; }
-      if (v < cut) {
-        const k = (v - cv) / ch, hw0 = cw * Math.sqrt(Math.max(.06, 1 - k * k));
-        const sway = this.still ? 0 : Math.sin(t * 1.3 + v * 3) * 2 * (1 - v);
-        rows.push({ y: y - hop, x: 52 + sway + lean * 12 * (1 - v) + (s === "act" ? Math.sin(t * 6 + i) * 1.5 : 0), hw: amp ? hw0 * (.74 + .3 * voice(t, i)) : hw0, canopy: true });
-        canopy.push(i); continue;
-      }
-      const tv = clamp((v - cut) / Math.max(.01, (n - 2) / (n - 1) - cut), 0, 1);
-      rows.push({ y, x: 52 - tv * 14, hw: 5 + (1 - tv) * 4 });
-    }
-    const tall = optical || n >= 10;
-    let ei = Math.round(canopy.length * (optical ? .42 : .5)) - (tall ? 1 : 0);
-    if (!ink && gy < -.45) ei -= 1;
-    ei = clamp(ei, 0, canopy.length - (tall ? 2 : 1));
-    const er = canopy[ei]!, er2 = tall ? canopy[ei + 1]! : er, mr = canopy[Math.min(canopy.length - 1, ei + (tall ? 2 : 1) + (n >= 10 && !optical ? 1 : 0))]!;
-    const ex = optical ? 15 : 12, shiftX = ink ? 0 : gx * 6;
-    const vis = ink ? eye : eye * (1 - blink), gw = vis > .3 ? vis + sw : 0;
+    // The logo's bonsai (sprout-strokes.ts LOGO), as on the Coach button. The canopy moves
+    // as one: sway (less toward the trunk), the lean while acting, the hop, the voice.
+    const top = 14, step = (86 - top) / (n - 1);
+    const rows = LOGO.map(([l, r, c, w], i) => {
+      const y = top + step * i, v = i / (n - 1), brk = c ? { c, w: w! } : undefined;
+      if (i >= LOGO_CANOPY) return { y, x: FACE, l, r, brk };
+      const dx = (this.still ? 0 : Math.sin(t * 1.3 + v * 3) * 2 * (1 - v)) + lean * 12 * (1 - v) + (s === "act" ? Math.sin(t * 6 + i) * 1.5 : 0);
+      const k = amp ? .74 + .3 * voice(t, i) : 1;
+      return { y: y - hop, x: FACE + dx, l: FACE + dx + (l - FACE) * k, r: FACE + dx + (r - FACE) * k, brk: brk && { c: brk.c + dx, w: brk.w } };
+    });
+    const ex = 12, gw = eye + sw;
     const out: Line[] = [];
     rows.forEach((r, i) => {
       const gaps: { c: number; w: number }[] = [];
-      if (i === er || i === er2) gaps.push({ c: r.x - ex + shiftX, w: gw }, { c: r.x + ex + shiftX, w: gw });
-      else if (i === mr && mouth > .3) gaps.push({ c: r.x + gx * 2, w: mouth + sw });
-      else if (r.canopy && n >= 10 && !optical && i % 3 === 0) gaps.push({ c: r.x + ((i * 37) % 50) - 25, w: sw + 3 });
-      out.push(...row(r.y, r.x - r.hw, r.x + r.hw, gaps));
+      if (i === EYES || i === EYES + 1) gaps.push({ c: r.x - ex, w: gw }, { c: r.x + ex, w: gw });
+      else if (i === MOUTH && mouth > .3) gaps.push({ c: r.x + gx * 2, w: mouth + sw });
+      else if (r.brk) gaps.push(r.brk);
+      out.push(...row(r.y, r.l, r.r, gaps));
     });
     for (let j = 0; j < 3; j++) {
       if (mood !== null) out.push(hidden());
       else if (s === "think" && j < 2) { const period = 2.2, ph = ((t + j * 1.1) % period) / period, x0 = 30 + j * 38, dx = Math.sin(ph * TAU * 1.5) * 6; out.push({ y: 34 + ph * 54, a: x0 + dx - 4, b: x0 + dx + 4, o: ph < .85 ? 1 : (1 - ph) / .15 }); }
       else if (s === "act") { const period = 1.1, ph = ((t + j * .37) % period) / period; out.push({ y: 26 + j * 12 - ph * 6, a: 70 + ph * 40, b: 78 + ph * 40, o: 1 - ph }); }
-      else if (s === "done" && j === 0) out.push({ y: (optical ? 2 : 6) - hop, a: 50 - 8 * grow, b: 50 + 8 * grow, o: grow });
+      else if (s === "done" && j === 0) out.push({ y: 6 - hop, a: 50 - 8 * grow, b: 50 + 8 * grow, o: grow });
       else out.push(hidden());
     }
-    const R = rows[er]!, R2 = rows[er2]!, ye = (R.y + R2.y) / 2;
-    if (ink) {
-      const pd = Math.min(eye * (optical ? .85 : .72), tall ? step * (optical ? 1.25 : 1.05) : sw * 1.6);
-      const closed = lids || blink > .5;
-      for (const side of [-1, 1]) {
-        const cx = R.x + side * ex;
-        if (closed) out.push({ y: ye + (lids ? 1 : 0), a: cx - eye * .42, b: cx + eye * .42, o: 1, w: sw * .9, ink: true });
-        else { const px = cx + gx * (eye - pd) * .5, py = ye + gy * (tall ? step * .35 : 0); out.push({ y: py, a: px, b: px + .01, o: 1, w: pd, ink: true }); }
-      }
-      if (mouth > .3 && mood === null) { const M = rows[mr]!, L = Math.max(.01, mouth * .8 - sw * .9); out.push({ y: M.y, a: M.x + gx * 2 - L / 2, b: M.x + gx * 2 + L / 2, o: 1, w: sw * .9, ink: true }); }
-      else out.push({ ...hidden(), ink: true, w: sw });
-    } else out.push(hidden(), hidden(), hidden());
+    const R = rows[EYES]!, ye = (R.y + rows[EYES + 1]!.y) / 2, pd = Math.min(eye * .72, step * 1.05);
+    for (const side of [-1, 1]) {
+      const cx = R.x + side * ex;
+      if (lids || blink > .5) out.push({ y: ye + (lids ? 1 : 0), a: cx - eye * .42, b: cx + eye * .42, o: 1, w: sw * .9, ink: true });
+      else { const px = cx + gx * (eye - pd) * .5; out.push({ y: ye + gy * step * .35, a: px, b: px + .01, o: 1, w: pd, ink: true }); }
+    }
+    if (mouth > .3 && mood === null) { const M = rows[MOUTH]!, L = Math.max(.01, mouth * .8 - sw * .9); out.push({ y: M.y, a: M.x + gx * 2 - L / 2, b: M.x + gx * 2 + L / 2, o: 1, w: sw * .9, ink: true }); }
+    else out.push({ ...hidden(), ink: true, w: sw });
     if (mood !== null) {
-      const M = rows[mr]!;
+      const M = rows[MOUTH]!;
       this.face = { lx: R.x - ex, rx: R.x + ex, ye, eye, mx: M.x + gx * 2, my: M.y, sw };
       // Happy eyes are drawn as ^ ^ on top, so the pupils step aside.
       if (mood > .86 && s !== "listen") { out[out.length - 2]!.o = 0; out[out.length - 3]!.o = 0; }

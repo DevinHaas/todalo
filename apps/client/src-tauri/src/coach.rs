@@ -181,8 +181,12 @@ fn authorize_url(url: &str) -> bool {
 
 fn open_browser(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
+    // iPhone: an in-app Safari sheet keeps todalo in the foreground, so the
+    // loopback listener can still answer OpenAI's redirect (Safari itself would
+    // background the app and suspend the listener).
+    let with = if cfg!(mobile) { Some("inAppBrowser") } else { None };
     app.opener()
-        .open_url(url, None::<&str>)
+        .open_url(url, with)
         .map_err(|_| "Cannot open the browser. Try again.".to_owned())
 }
 
@@ -193,13 +197,6 @@ pub async fn start_chatgpt_sign_in(
     state: tauri::State<'_, NativeAuth>,
     loopback: tauri::State<'_, ChatgptLoopback>,
 ) -> Result<Value, String> {
-    // iPhone: Safari cannot reach the app's listener while the app is in the background.
-    if cfg!(mobile) {
-        return Ok(serde_json::json!({
-            "authorizeUrl": null,
-            "message": "Sign in with ChatGPT on the Mac or on the web; the Coach then uses it here too."
-        }));
-    }
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .map_err(|_| "Could not start the sign-in. Try again.".to_owned())?;
@@ -307,7 +304,7 @@ async fn respond(stream: &mut tokio::net::TcpStream, signed_in: bool) {
     let (title, text, tone, path) = if signed_in {
         (
             "ChatGPT is connected",
-            "The Coach now runs on your ChatGPT plan. You can close this tab and return to todalo.",
+            "The Coach now runs on your ChatGPT plan. Close this page (Done on iPhone) to return to todalo.",
             "ok",
             "M20 6 9 17l-5-5",
         )
