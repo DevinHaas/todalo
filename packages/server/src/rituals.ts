@@ -9,6 +9,7 @@ import type { StatusInputs } from "./goal-status";
 import { createTask, deleteTask, updateTask } from "./tasks";
 import { getGoalLinks } from "./goals";
 import { getCurrentSeason } from "./seasons";
+import { recordRitualProgress } from "./progress-store";
 import { addDays, defaultRitualSettings, defaultWorkReminder, type ProgressRating, type RatingHistoryItem, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsDto, type RitualSettingsInput, type RunStatus, type DayItem, type Reflection, type WorkReminderDto } from "./ritual-dto";
 import type { WeekLinks, WeekTask } from "./weekly-review";
 
@@ -74,6 +75,7 @@ export async function recordRun(userId: string, input: RitualRunInput): Promise<
   // ponytail: delete-then-insert without a transaction (neon-http); a crash in between leaves the run with fewer ratings, a redo fixes it.
   await db.delete(progressRatings).where(and(eq(progressRatings.userId, userId), eq(progressRatings.runId, run.id)));
   if (input.ratings.length) await db.insert(progressRatings).values(input.ratings.map(rating => ({ userId, runId: run.id, ...rating })));
+  if (input.status === "completed") await recordRitualProgress(userId, run.id, kinds[input.kind]);
   return { id: run.id, kind: input.kind, period: input.period, status: input.status, ratings: input.ratings, planning: input.planning, reflection: input.reflection };
 }
 

@@ -135,6 +135,7 @@ fn main() {
             "create_agent_token",
             "revoke_agent_token",
             "energy_ratings",
+            "progress",
             "rate_energy",
             "coach_planning",
             "coach_review_turn",

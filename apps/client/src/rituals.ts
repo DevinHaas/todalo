@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { change, optimisticWrite } from "./optimistic";
 import { localZone } from "./seasons";
+import { refreshProgress } from "./progress";
 import { taskKeys } from "./tasks";
 import type { DayItem, EveningReviewDto, Reflection, PlanningAnswer, ProgressRating, RatingDto, RitualKind, RitualRunDto, RitualSettingsDto, RitualsDto, RunStatus, RatingHistoryItem, SeasonReviewDto, WeekGoalSummary, WeeklyReviewDto, WorkReminderDto } from "../../../packages/server/src/ritual-dto";
 import { AccountTransportError, nativeAccountError } from "./errors";
@@ -136,6 +137,6 @@ export function ritualMutations(transport: RitualTransport, cache: QueryClient, 
         : run.kind === "seasonReview" && run.period === data.seasonReview.period ? { ...data, seasonReview: { ...data.seasonReview, status: run.status } } : data),
       change<WeeklyReviewDto | undefined>(ritualKeys.weekly(userId), data => data && run.kind === "weeklyReview" && run.period === data.period
         ? { ...data, status: run.status, ratings: run.ratings, planning: run.planning ?? null } : data)],
-      async () => done(await transport.record(localZone(), run)), refresh, ({ rituals }) => [change(key, () => rituals)]),
+      async () => { const result = done(await transport.record(localZone(), run)); void refreshProgress(cache, userId); return result; }, refresh, ({ rituals }) => [change(key, () => rituals)]),
   };
 }

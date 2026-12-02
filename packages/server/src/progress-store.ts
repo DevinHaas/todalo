@@ -1,0 +1,35 @@
+// Progress events in the database, scoped to the caller's userId (see progress.ts).
+import { eq, sql } from "drizzle-orm";
+import { db } from "@todalo/db";
+import { progressEvents } from "@todalo/db/schema";
+import type { ProgressEvent } from "./progress";
+
+/**
+ * Records a completed task occurrence: a milestone when it is one of a goal's
+ * milestones, a plain task otherwise. One round trip; a repeat is a no-op.
+ * Never throws: progress must not fail the completion that earned it.
+ */
+export async function recordTaskProgress(userId: string, task: { id: string; dueDate: Date | null; recurrence: unknown }) {
+  const ref = task.recurrence && task.dueDate ? `${task.id}@${task.dueDate.toISOString()}` : task.id;
+  try {
+    await db.execute(sql`
+      insert into progress_events (id, user_id, kind, ref)
+      values (${crypto.randomUUID()}, ${userId},
+        case when exists (select 1 from goal_tasks where task_id = ${task.id} and user_id = ${userId} and milestone_criteria is not null)
+          then 'milestone'::progress_event_kind else 'task'::progress_event_kind end,
+        ${ref})
+      on conflict do nothing`);
+  } catch (error) { console.error("progress: task event not recorded", error); }
+}
+
+/** Records a completed ritual run (one per run). Never throws. */
+export async function recordRitualProgress(userId: string, runId: string, kind: string) {
+  try {
+    await db.insert(progressEvents).values({ userId, kind: "ritual", ref: runId, detail: kind }).onConflictDoNothing();
+  } catch (error) { console.error("progress: ritual event not recorded", error); }
+}
+
+export async function listProgressEvents(userId: string): Promise<ProgressEvent[]> {
+  return db.select({ kind: progressEvents.kind, detail: progressEvents.detail, at: progressEvents.at })
+    .from(progressEvents).where(eq(progressEvents.userId, userId));
+}

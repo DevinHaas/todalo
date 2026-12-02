@@ -42,6 +42,8 @@
     "./coach-patterns-store": "./src/coach-patterns-store.ts",
     "./energy": "./src/energy.ts",
     "./energy-store": "./src/energy-store.ts",
+    "./progress": "./src/progress.ts",
+    "./progress-store": "./src/progress-store.ts",
     "./nudges": "./src/nudges.ts",
     "./nudges-store": "./src/nudges-store.ts",
     "./push": "./src/push.ts",

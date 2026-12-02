@@ -13,6 +13,7 @@ import { assertOwnedLabels, replaceTaskLabels } from "./task-labels";
 import { createTaskInput, updateTaskInput, type CreateTaskInput, type UpdateTaskInput } from "./task-input";
 import { editConflicts, planCompletion, type CompletionRequest } from "./task-rules";
 import { criteriaAllowDone, tasksWithOpenCriteria, tickAllCriteria } from "./milestones";
+import { recordTaskProgress } from "./progress-store";
 
 /** A client-chosen task ID that already belongs to a different user. */
 export class TaskIdConflictError extends Error {
@@ -134,6 +135,8 @@ export async function completeTask(userId: string, id: string, request: Completi
       .returning();
     if (!row) continue;
     written?.(row);
+    // The occurrence just completed (`task` is the row before a recurring one moved on).
+    await recordTaskProgress(userId, task);
     if (plan.patch.dueDate) syncToCalendarLater(userId, id);
     return "completed";
   }
@@ -205,5 +208,6 @@ export async function updateTask(userId: string, input: UpdateTaskInput, options
   // What the event shows changed (two-way sync keeps title and times in step).
   if (["dueDate", "dueDateEnd", "title", "description"].some(field => field in data) && (owned.dueDate || owned.googleCalendarEventId || data.dueDate)) syncToCalendarLater(userId, id);
   if (row) written?.(row);
+  if (row && data.status === "done" && owned.status !== "done") await recordTaskProgress(userId, owned);
   return "updated";
 }

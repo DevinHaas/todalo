@@ -12,6 +12,7 @@ import { FilterScreen, InboxScreen, LabelScreen, MetadataScreen } from "./metada
 import { ComposerChoicesProvider, SmartDatesProvider } from "./settings-screen";
 import { SearchScreen } from "./search-screens";
 import { Onboarding } from "./onboarding-screen";
+import { BadgesScreen, ProfileScreen } from "./profile-screen";
 import { Paywall } from "./paywall";
 import { isSettingsPath, legacySettingsPath, settingsBackground } from "./settings-nav";
 import { requestPasswordReset, resetPassword } from "./transport";
@@ -140,6 +141,8 @@ function SignedIn({ account, error }: { account: Account; error: string | null }
         <Route path="/tasks/:id" element={<TaskScreen account={account} />} />
         <Route path="/goals/:id" element={<GoalScreen account={account} />} />
         <Route path="/season" element={<SeasonScreen account={account} />} />
+        <Route path="/profile" element={<ProfileScreen account={account} />} />
+        <Route path="/profile/badges" element={<BadgesScreen account={account} />} />
         <Route path="/season/:id" element={<PastSeasonScreen account={account} />} />
         <Route path="/projects" element={<ProjectsScreen account={account} />} />
         <Route path="/projects/:id" element={<ProjectScreen account={account} />} />

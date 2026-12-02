@@ -34,7 +34,9 @@ import { createCoachPatternRoutes } from "./coach-pattern-routes";
 import * as coachPatterns from "@todalo/server/coach-patterns-store";
 import { createCapacityRoutes } from "./capacity-routes";
 import { createEnergyRoutes } from "./energy-routes";
+import { createProgressRoutes } from "./progress-routes";
 import * as energy from "@todalo/server/energy-store";
+import * as progress from "@todalo/server/progress-store";
 import { createNudgeRoutes } from "./nudge-routes";
 import * as nudges from "@todalo/server/nudges-store";
 import { createPushRoutes } from "./push-routes";
@@ -314,6 +316,9 @@ const app = createApi(dependencies)
   event: energy.energyEvent,
   save: energy.saveEnergy,
   list: energy.listEnergy,
+})).use(createProgressRoutes({
+  verify,
+  events: progress.listProgressEvents,
 })).use(createDraftRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,

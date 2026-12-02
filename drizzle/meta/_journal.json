@@ -414,6 +414,13 @@
       "when": 1796206262950,
       "tag": "0058_work_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796254396747,
+      "tag": "0059_progress_events",
+      "breakpoints": true
     }
   ]
 }

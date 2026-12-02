@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "reac
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines, CalendarClock, CalendarDays, ChevronDown, FlaskConical, Gift, HelpCircle, Inbox, Keyboard,
-  LineChart, ListFilter, LogOut, MessageSquare, MoreHorizontal, PanelLeft, Plus, RefreshCw, Search, Settings,
+  LineChart, ListFilter, LogOut, MessageSquare, MoreHorizontal, PanelLeft, Plus, RefreshCw, Search, Settings, UserRound,
 } from "lucide-react";
 import type { Account } from "./session";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
@@ -28,6 +28,7 @@ import { KeyboardCommands, taskNeighbour, useCommandBindings } from "./keyboard-
 import { TaskContextMenu } from "./task-menu";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { useOpenSettings } from "./settings-nav";
+import { ProfileMenuLevel, ProgressCelebrations, ProgressChip } from "./profile-screen";
 import { PersonalizationSync, useSidebarLayout } from "./personalization-screens";
 import { sidebarViews, type SidebarEntry } from "./personalization";
 import { CriteriaConfirmHost, GoalsSidebar, SeasonsSidebar, useGoalsShown, useMilestoneTaskIds, useTaskGoalOf } from "./goal-screens";
@@ -292,7 +293,7 @@ export function Shell({ account }: { account: Account }) {
       </div>
       <ConnectionStatus />
       {/* Ticket 29: the Coach bar floats at the bottom of every main view. */}
-      <Content><TaskDialogHost account={account}><Outlet /><CoachBar userId={account.user.id} /></TaskDialogHost></Content>
+      <Content><TaskDialogHost account={account}><Outlet /><CoachBar userId={account.user.id} /><ProgressCelebrations userId={account.user.id} /></TaskDialogHost></Content>
     </div>
     {/* The phone's bottom bar; Browse shows the sidebar as its page. */}
     <TabBar browsing={mobileOpen} onBrowse={() => setMobileOpen(true)} onTab={() => setMobileOpen(false)} />
@@ -336,7 +337,7 @@ export function TodayScreen({ account }: { account: Account }) {
   const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
-    titleActions={display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}
+    titleActions={<><ProgressChip userId={account.user.id} />{display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}</>}
     banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
     showCompleted={display.showCompleted} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />
@@ -406,6 +407,7 @@ function AccountMenu({ account, onNavigate }: { account: Account; onNavigate: ()
       {close => {
         const show = (kind: ReleaseDialogKind) => () => { close(false); onNavigate(); setDialog(kind); };
         return <>
+          <Link role="menuitem" className="popover-item" to="/profile" onClick={() => { close(false); onNavigate(); }}><UserRound /><span>Profile</span><ProfileMenuLevel userId={userId} className={right} /></Link>
           <button type="button" role="menuitem" className="popover-item" onClick={() => { close(false); onNavigate(); openSettings(); }}>
             <Settings /><span>Settings</span>{settingsKeys.length > 0 && <span className={right}><ShortcutKeys bindings={settingsKeys.slice(0, 1)} /></span>}
           </button>

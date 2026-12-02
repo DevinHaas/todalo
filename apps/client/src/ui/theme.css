@@ -52,6 +52,17 @@
   --color-provider-ollama: #6b6b6b;
   --color-provider-foreground: #ffffff;
 
+  /* Progress badges (progress-badge.tsx): rarity materials. Ink is the foreground; silver and
+     gold are three-stop leaf gradients; the seal is the member badge's red. */
+  --color-badge-uncommon: #3f6f55;
+  --color-badge-silver-1: #7b858f;
+  --color-badge-silver-2: #e3e7ea;
+  --color-badge-silver-3: #5c6670;
+  --color-badge-gold-1: #a8781f;
+  --color-badge-gold-2: #f0d488;
+  --color-badge-gold-3: #8f6216;
+  --color-badge-seal: #c8342b;
+
   /* Priorities (p1..p4) */
   --color-priority-1: #d1453b;
   --color-priority-2: #eb8909;
@@ -140,6 +151,13 @@
   --color-subtle-foreground: #808080;
   --color-card: #262626;
   --color-card-foreground: #e6e6e6;
+  --color-badge-uncommon: #79b392;
+  --color-badge-silver-1: #9aa3ab;
+  --color-badge-silver-2: #eef1f3;
+  --color-badge-silver-3: #7f8892;
+  --color-badge-gold-1: #b88a2e;
+  --color-badge-gold-2: #f6dc96;
+  --color-badge-gold-3: #9c6d1d;
   --color-popover: #282828;
   --color-popover-foreground: #e6e6e6;
 

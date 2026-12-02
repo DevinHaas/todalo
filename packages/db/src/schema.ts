@@ -855,3 +855,18 @@ export const syncChanges = pgTable("sync_changes", {
   entityId: text("entity_id").notNull(),
   xid: bigint("xid", { mode: "number" }).notNull(),
 }, table => [primaryKey({ columns: [table.entity, table.entityId] }), index("sync_changes_user_xid_idx").on(table.userId, table.xid)]);
+
+// Progress (packages/server/src/progress.ts): one row per finished thing (a task
+// occurrence, a goal milestone, a ritual run). XP, levels, streaks and badges are
+// derived on read; `ref` makes a replay or a complete-reopen-complete count once
+// (a task's ID, `<id>@<due date>` for a recurring occurrence, a ritual run's ID).
+// `detail` is the ritual kind. Starts empty: history before it is not counted.
+export const progressEventKind = pgEnum("progress_event_kind", ["task", "milestone", "ritual"]);
+export const progressEvents = pgTable("progress_events", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  kind: progressEventKind("kind").notNull(),
+  ref: text("ref").notNull(),
+  detail: text("detail"),
+  at: timestamp("at").defaultNow().notNull(),
+}, table => [uniqueIndex("progress_events_user_kind_ref_idx").on(table.userId, table.kind, table.ref)]);

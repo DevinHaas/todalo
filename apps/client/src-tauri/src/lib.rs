@@ -11,6 +11,7 @@ mod comments;
 mod credentials;
 mod endpoint;
 mod energy;
+mod progress;
 mod feedback;
 mod goals;
 mod help;
@@ -269,6 +270,7 @@ pub fn run() {
             agents::revoke_agent_token,
             energy::energy_ratings,
             energy::rate_energy,
+            progress::progress,
             coach_planning::coach_planning,
             coach_planning::coach_season_setup,
             voice::voice_speak,
