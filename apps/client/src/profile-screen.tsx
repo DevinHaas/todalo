@@ -294,32 +294,16 @@ function BadgeDialog({ badge, onClose, celebrating = false }: { badge: BadgeDto 
   </Dialog>;
 }
 
-/** The Today header's quiet chip: streak and level, opens the Profile. */
+/** The Today header's quiet chip: the streak, opens the Profile. */
 export function ProgressChip({ userId }: { userId: string }) {
   const { data } = useQuery(progressQuery(userId));
   if (!data) return null;
   const { current, today } = data.streak;
   return <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/profile" />} data-progress-chip=""
-    aria-label={`${current}-day streak${today ? "" : ", nothing done yet today"}, level ${data.level.level}. Open your profile.`}
-    className="gap-1 text-muted-foreground tabular-nums">
+    aria-label={`${current}-day streak${today ? "" : ", nothing done yet today"}. Open your profile.`}
+    className="gap-1 text-muted-foreground tabular-nums no-underline hover:no-underline">
     <StreakFlame state={flameState(data.streak)} size={16} className="size-4" />{current}
-    <span className="mx-0.5 text-border" aria-hidden>·</span>
-    <LevelRing level={data.level} />
   </Button>;
-}
-
-/** The level number inside a small ring that fills toward the next level. */
-function LevelRing({ level }: { level: LevelDto }) {
-  const round = 2 * Math.PI * 9;
-  const share = (level.xp - level.floor) / (level.next - level.floor);
-  return <span className="relative grid size-5 place-items-center text-[10px] font-semibold text-foreground">
-    <svg viewBox="0 0 20 20" className="absolute inset-0 size-full -rotate-90" aria-hidden>
-      <circle cx={10} cy={10} r={9} fill="none" strokeWidth={1.75} className="stroke-muted" />
-      <circle cx={10} cy={10} r={9} fill="none" strokeWidth={1.75} strokeLinecap="round" className="stroke-foreground transition-[stroke-dasharray] duration-700"
-        strokeDasharray={`${round * share} ${round}`} />
-    </svg>
-    {level.level}
-  </span>;
 }
 
 /**
