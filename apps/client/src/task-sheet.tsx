@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useContext, useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
-  ArrowDown, ArrowUp, CalendarDays, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Paperclip, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
+  ArrowDown, ArrowUp, CalendarDays, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
 } from "lucide-react";
 import { MAX_SUBTASK_DEPTH } from "../../../packages/db/src/task-parent-validation";
 import type { CommentDto } from "../../../packages/server/src/comment-dto";
@@ -21,9 +21,11 @@ import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
 import { GoalPicker, GoalSuggestion, MilestoneToggle, type GoalSlots, type MilestoneSlots } from "./goal-views";
 import { moveCriterion, type CriterionDto } from "./goals";
-import { EnergyToggle, type EnergySlots } from "./energy-screens";
+import { EnergyToggle, energyChoices, type EnergySlots } from "./energy-screens";
 import { Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, cn } from "./ui";
 import { LinesSkeleton } from "./skeletons";
+import { usePhone } from "./mobile-nav";
+import { useSheetDrag } from "./sheet-drag";
 
 type ReadState<T> = { status: "pending" | "error" | "success"; data?: T; error: Error | null };
 
@@ -156,12 +158,81 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const projectName = task.projectId ? projects?.find(project => project.id === task.projectId)?.name ?? "Project" : "Inbox";
   const collection = task.projectId ? `/projects/${encodeURIComponent(task.projectId)}` : "/inbox";
   const projectIcon = task.projectId ? <Hash /> : <Inbox />;
-  const focusSheet = useCallback((element: HTMLDivElement | null) => { if (element && !element.contains(document.activeElement)) element.focus({ preventScroll: true }); }, []);
+  // The phone: a bottom sheet (Todoist's) that a pull on its header closes (sheet-drag.ts); the properties
+  // move into the title's card, Project and Date as rows and the rest as a row of chips.
+  const phone = usePhone();
+  const { ref: sheet, close: dismiss, handlers } = useSheetDrag<HTMLDivElement>(onClose, ".task-sheet-grab, .sheet-header");
+  const close = () => { if (!pending) dismiss(); };
+  useEffect(() => { const element = sheet.current; if (element && !element.contains(document.activeElement)) element.focus({ preventScroll: true }); }, [sheet]);
+  /** An unset property's trigger: a + beside its label (desktop); the phone's chip names it. */
+  const empty = (icon: ReactNode, label: string) => phone ? <>{icon}<span>{label}</span></> : <Plus />;
+  const emptyClass = phone ? "property-value property-empty" : "icon-button property-add";
 
-  return <div className="dialog-backdrop task-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !pending) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="dialog task-editor task-sheet" tabIndex={-1} ref={focusSheet}
+  const project = <Property label="Project">
+    {onMove
+      ? <Dropdown label="Project" value={task.projectId ?? ""} className="property-value" chevron={false} data={{ "data-field": "project" }}
+        options={[{ value: "", label: "Inbox", icon: <Inbox /> }, ...(projects ?? []).map(project => ({ value: project.id, label: project.name, icon: <Hash /> }))]}
+        onChange={(value) => void move(value || null)} />
+      : <span className="property-value">{projectIcon}<span>{projectName}</span></span>}
+  </Property>;
+  const horizon = onHorizon && <Property label="Horizon">
+    <Dropdown label="Horizon" value={task.horizon ?? ""} className="property-value" chevron={false} data={{ "data-field": "horizon" }}
+      options={[...horizons.map(value => ({ value, label: horizonNames[value] })), { value: "" as const, label: task.projectId ? "Next (project default)" : "Not sorted" }]}
+      onChange={(value) => onHorizon(value || null)} />
+  </Property>;
+  const date = <DateProperty draft={draft} edit={edit} empty={empty} emptyClass={emptyClass} />;
+  const deadline = <Property label="Deadline" add={!draft.deadline}>
+    <Popover label={draft.deadline ? `Deadline: ${deadlineLabel(localInstant(draft.deadline))}` : "Add deadline"} triggerClassName={draft.deadline ? "property-value" : emptyClass} data={{ "data-field": "deadline" }}
+      trigger={draft.deadline ? <><Goal /><span>{deadlineLabel(localInstant(draft.deadline))}</span></> : empty(<Goal />, "Deadline")}>
+      {close => <div className="property-panel">
+        <Calendar selected={draft.deadline ? new Date(localInstant(draft.deadline)) : undefined} onSelect={(date) => { edit({ deadline: dayValue(date) }); close(); }} />
+        {draft.deadline && <button type="button" className="text-action" onClick={() => { edit({ deadline: "" }); close(); }}>Clear deadline</button>}
+      </div>}
+    </Popover>
+  </Property>;
+  const priority = <Property label="Priority">
+    <Dropdown label="Priority" value={draft.priority} options={priorityOptions} className="property-value" chevron={false} data={{ "data-field": "priority" }}
+      triggerContent={<><Flag data-priority={draft.priority} /><span>{phone && draft.priority === 4 ? "Priority" : `P${draft.priority}`}</span></>} onChange={(priority) => edit({ priority })} />
+  </Property>;
+  const chosenLabels = labels?.filter(label => draft.labelIds.includes(label.id)) ?? [];
+  const labelPicker = labels && <Property label="Labels" add={!chosenLabels.length}>
+    <Popover label={chosenLabels.length ? `Labels: ${chosenLabels.map(label => label.name).join(", ")}` : "Add labels"}
+      triggerClassName={chosenLabels.length ? "property-value" : emptyClass} data={{ "data-field": "labels" }}
+      trigger={chosenLabels.length ? <span className="label-chips">{chosenLabels.map(label => <span key={label.id} className="label-chip"><Tag />{label.name}</span>)}</span> : empty(<Tag />, "Labels")}>
+      {() => <fieldset className="label-choices property-panel"><legend>Labels</legend>
+        {labels.length > 0 && <div className="label-options">{labels.map(label => <label key={label.id} className="label-option">
+          <input type="checkbox" checked={draft.labelIds.includes(label.id)} onChange={(event) => edit({ labelIds: event.target.checked ? [...draft.labelIds, label.id] : draft.labelIds.filter(id => id !== label.id) })} />{label.name}
+        </label>)}</div>}
+        {!labels.length && <p className="state">Create labels in <Link to="/labels" onClick={onClose}>Labels</Link>.</p>}
+      </fieldset>}
+    </Popover>
+  </Property>;
+  const goalPicker = goals && <Property label="Goals" add={!goals.linked.some(id => goals.goals.some(goal => goal.id === id))}>
+    <GoalPicker slots={goals} variant={phone ? "button" : "property"} data={{ "data-field": "goals" }} />
+    {!phone && <GoalSuggestion slots={goals} />}
+  </Property>;
+  const milestoneToggle = milestone && <Property label="Milestone"><MilestoneToggle slots={milestone} /></Property>;
+  const energyToggle = energy && <Property label="Energy"><EnergyToggle slots={energy} /></Property>;
+  // The phone: both are chips in the row with the rest; a tap opens the same switch and toggle.
+  const energyChoice = energy?.value ? energyChoices.find(choice => choice.value === energy.value) : undefined;
+  const milestoneChip = milestone && <Property label="Milestone">
+    <Popover label={milestone.milestone ? "Milestone" : "Make a milestone"} triggerClassName={milestone.milestone ? "property-value" : emptyClass} data={{ "data-field": "milestone-chip" }}
+      trigger={milestone.milestone ? <><Milestone /><span>Milestone</span></> : empty(<Milestone />, "Milestone")}>
+      {() => <div className="property-panel"><MilestoneToggle slots={milestone} /></div>}
+    </Popover>
+  </Property>;
+  const energyChip = energy && <Property label="Energy">
+    <Popover label={energyChoice ? `Energy: ${energyChoice.label}` : "Rate energy"} triggerClassName={energyChoice ? "property-value" : emptyClass} data={{ "data-field": "energy-chip" }}
+      trigger={energyChoice ? <><energyChoice.Icon /><span>{energyChoice.label}</span></> : empty(<Zap />, "Energy")}>
+      {() => <div className="property-panel"><EnergyToggle slots={energy} /></div>}
+    </Popover>
+  </Property>;
+
+  return <div className="dialog-backdrop task-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+    <div role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="dialog task-editor task-sheet" tabIndex={-1} ref={sheet} {...handlers}
       // On the dialog, so Escape closes it with focus anywhere in it (popovers and the quick add stop their own).
-      onKeyDown={(event) => { if (event.key === "Escape" && !pending) onClose(); }} data-region="task-sheet">
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }} data-region="task-sheet">
+      <div className="task-sheet-grab" aria-hidden="true" />
       {/* Not a <form>: the sub-task quick add is one, and a nested form's submit never reaches React (WebKit). */}
       <div ref={releaseFocus} className="sheet-form">
         <header className="sheet-header">
@@ -192,7 +263,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
                 {onRemove && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={onRemove}><Trash2 />Delete task</DropdownMenuItem></>}
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" className="icon-button" aria-label="Close" title="Close" disabled={pending} onClick={onClose}><X /></button>
+            <button type="button" className="icon-button sheet-close" aria-label="Close" title="Close" disabled={pending} onClick={close}><X /></button>
           </div>
         </header>
         {/* Keyboard targets (Save and add) without a visible duplicate; the … menu offers them to pointers. */}
@@ -211,6 +282,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         <fieldset className="sheet-body" disabled={pending}>
           <div className="sheet-main">
             {parent && <ParentChip parent={parent} tree={tree} onOpen={openOther} />}
+            <div className="sheet-card">
             <div className="sheet-title-row">
               <Circle task={task} onComplete={onComplete} />
               {/* Title and description edit in one bordered box (focused or changed), like ⌘E's quick add. */}
@@ -227,61 +299,20 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
               <button type="button" className="button outline" onClick={() => { load(task); setWriting(false); }}>Cancel</button>
               <button type="button" className="button" data-save disabled={!draft.title.trim()} onClick={() => void save()}>{pending ? "Saving…" : "Save"}</button>
             </div>
+            {phone && <>
+              <div className="sheet-rows">{project}{date}</div>
+              <div className="sheet-chips" data-scroll-row>{priority}{deadline}{labelPicker}{goalPicker}{milestoneChip}{energyChip}{horizon}</div>
+            </>}
+            </div>
+            {phone && goals && <GoalSuggestion slots={goals} />}
             <Subtasks task={task} tree={tree} onComplete={onComplete} onOpen={openOther} onAdd={ancestors.length < MAX_SUBTASK_DEPTH ? onAddSubtask : undefined} />
             <PendingAttachments items={pendingUnder} className="py-1" />
             {milestone?.milestone && <DoneCriteria slots={milestone} />}
             {comments && <Comments task={task} slots={comments} />}
           </div>
-          <aside className="sheet-side" aria-label="Task properties" data-dimmed={writing || undefined}>
-            <Property label="Project">
-              {onMove
-                ? <Dropdown label="Project" value={task.projectId ?? ""} className="property-value" chevron={false} data={{ "data-field": "project" }}
-                  options={[{ value: "", label: "Inbox", icon: <Inbox /> }, ...(projects ?? []).map(project => ({ value: project.id, label: project.name, icon: <Hash /> }))]}
-                  onChange={(value) => void move(value || null)} />
-                : <span className="property-value">{projectIcon}<span>{projectName}</span></span>}
-            </Property>
-            {onHorizon && <Property label="Horizon">
-              <Dropdown label="Horizon" value={task.horizon ?? ""} className="property-value" chevron={false} data={{ "data-field": "horizon" }}
-                options={[...horizons.map(value => ({ value, label: horizonNames[value] })), { value: "" as const, label: task.projectId ? "Next (project default)" : "Not sorted" }]}
-                onChange={(value) => onHorizon(value || null)} />
-            </Property>}
-            <DateProperty draft={draft} edit={edit} />
-            <Property label="Deadline" add={!draft.deadline}>
-              <Popover label={draft.deadline ? `Deadline: ${deadlineLabel(localInstant(draft.deadline))}` : "Add deadline"} triggerClassName={draft.deadline ? "property-value" : "icon-button property-add"} data={{ "data-field": "deadline" }}
-                trigger={draft.deadline ? <><Goal /><span>{deadlineLabel(localInstant(draft.deadline))}</span></> : <Plus />}>
-                {close => <div className="property-panel">
-                  <Calendar selected={draft.deadline ? new Date(localInstant(draft.deadline)) : undefined} onSelect={(date) => { edit({ deadline: dayValue(date) }); close(); }} />
-                  {draft.deadline && <button type="button" className="text-action" onClick={() => { edit({ deadline: "" }); close(); }}>Clear deadline</button>}
-                </div>}
-              </Popover>
-            </Property>
-            <Property label="Priority">
-              <Dropdown label="Priority" value={draft.priority} options={priorityOptions} className="property-value" chevron={false} data={{ "data-field": "priority" }}
-                triggerContent={<><Flag data-priority={draft.priority} /><span>P{draft.priority}</span></>} onChange={(priority) => edit({ priority })} />
-            </Property>
-            {labels && (() => { const chosen = labels.filter(label => draft.labelIds.includes(label.id)); return <Property label="Labels" add={!chosen.length}>
-              <Popover label={chosen.length ? `Labels: ${chosen.map(label => label.name).join(", ")}` : "Add labels"}
-                triggerClassName={chosen.length ? "property-value" : "icon-button property-add"} data={{ "data-field": "labels" }}
-                trigger={chosen.length ? <span className="label-chips">{chosen.map(label => <span key={label.id} className="label-chip"><Tag />{label.name}</span>)}</span> : <Plus />}>
-                {() => <fieldset className="label-choices property-panel"><legend>Labels</legend>
-                  {labels.length > 0 && <div className="label-options">{labels.map(label => <label key={label.id} className="label-option">
-                    <input type="checkbox" checked={draft.labelIds.includes(label.id)} onChange={(event) => edit({ labelIds: event.target.checked ? [...draft.labelIds, label.id] : draft.labelIds.filter(id => id !== label.id) })} />{label.name}
-                  </label>)}</div>}
-                  {!labels.length && <p className="state">Create labels in <Link to="/labels" onClick={onClose}>Labels</Link>.</p>}
-                </fieldset>}
-              </Popover>
-            </Property>; })()}
-            {goals && <Property label="Goals" add={!goals.linked.some(id => goals.goals.some(goal => goal.id === id))}>
-              <GoalPicker slots={goals} variant="property" data={{ "data-field": "goals" }} />
-              <GoalSuggestion slots={goals} />
-            </Property>}
-            {milestone && <Property label="Milestone">
-              <MilestoneToggle slots={milestone} />
-            </Property>}
-            {energy && <Property label="Energy">
-              <EnergyToggle slots={energy} />
-            </Property>}
-          </aside>
+          {!phone && <aside className="sheet-side" aria-label="Task properties" data-dimmed={writing || undefined}>
+            {project}{horizon}{date}{deadline}{priority}{labelPicker}{goalPicker}{milestoneToggle}{energyToggle}
+          </aside>}
         </fieldset>
       </div>
     </div>
@@ -315,12 +346,12 @@ function Property({ label, add, children }: { label: string; add?: boolean; chil
   return <div className={add ? "property empty" : "property"}><span className="property-label">{label}</span>{children}</div>;
 }
 
-function DateProperty({ draft, edit }: { draft: Draft; edit(change: Partial<Draft>): void }) {
+function DateProperty({ draft, edit, empty, emptyClass }: { draft: Draft; edit(change: Partial<Draft>): void; empty(icon: ReactNode, label: string): ReactNode; emptyClass: string }) {
   const choice = repeatChoice(draft.recurrence);
   const label = draft.date ? shortDateLabel({ dueDate: localInstant(draft.date, draft.start), dueDateEnd: draft.end ? localInstant(draft.date, draft.end) : null }) : "";
   return <Property label="Date" add={!draft.date}>
-    <Popover label={draft.date ? `Date: ${label}` : "Add date"} triggerClassName={draft.date ? "property-value date" : "icon-button property-add"} data={{ "data-field": "date" }}
-      trigger={draft.date ? <><CalendarDays /><span>{label}</span>{draft.recurrence && <Repeat aria-label={repeatLabel(draft.recurrence)} />}</> : <Plus />}>
+    <Popover label={draft.date ? `Date: ${label}` : "Add date"} triggerClassName={draft.date ? "property-value date" : emptyClass} data={{ "data-field": "date" }}
+      trigger={draft.date ? <><CalendarDays /><span>{label}</span>{draft.recurrence && <Repeat aria-label={repeatLabel(draft.recurrence)} />}</> : empty(<CalendarDays />, "Date")}>
       {close => <div className="property-panel">
         <Calendar selected={draft.date ? new Date(localInstant(draft.date)) : undefined} onSelect={(date) => edit({ date: dayValue(date) })} />
         {/* Shown once a date is set; leaving both empty keeps the task all-day. */}

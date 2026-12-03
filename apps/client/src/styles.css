@@ -625,7 +625,7 @@ button.composer:focus-visible, .nav-item:focus-visible, .popover-item:focus-visi
 .popover-anchor { position: relative; display: inline-flex; align-items: center; }
 .popover { position: absolute; z-index: 40; top: calc(100% + .25rem); left: 0; display: grid; align-content: start; gap: .25rem; min-width: 12rem; max-width: calc(100vw - 2rem); overflow-y: auto; overscroll-behavior: contain; padding: .25rem; border: 1px solid var(--border); border-radius: calc(.5rem * var(--design-corners, 1)); background: var(--background); color: var(--foreground); box-shadow: 0 10px 30px #00000026; font-size: .875rem; outline: none; }
 .popover .schedule-panel { width: 17.5rem; max-width: 100%; }
-.popover-item { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 0 .5rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.popover-item { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 0 .5rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .popover-item:hover { background: var(--accent); }
 .popover-item svg { width: 1rem; height: 1rem; flex: none; }
 .popover-item .check { margin-left: auto; color: var(--muted-foreground); }
@@ -809,13 +809,68 @@ button.property-value:hover { background: var(--accent); }
 .label-chips { display: flex; flex-wrap: wrap; gap: .375rem; }
 .label-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .125rem .5rem; border-radius: calc(.375rem * var(--design-corners, 1)); background: var(--accent); font-size: .8125rem; }
 .label-chip svg { width: .875rem; height: .875rem; }
+/* The title's card and the phone's property rows only take shape on the phone (task-sheet.tsx). */
+.sheet-card { display: contents; }
+.task-sheet-grab { display: none; }
 @media (max-width: 767px) {
-  .dialog-backdrop.task-sheet-backdrop { padding: 0; align-items: stretch; }
-  .dialog.task-sheet { height: 100%; border-radius: 0; border: 0; --sheet-radius: 0; }
+  /* The task sheet, after Todoist's: it rises from the bottom, clear of the status bar, with round
+     Close and More buttons; the title, Project and Date share a card with a row of property chips;
+     the comment field stays at the bottom. A pull on its header closes it (sheet-drag.ts). */
+  .dialog-backdrop.task-sheet-backdrop { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; align-items: stretch; animation: sheet-dim .35s ease-out backwards; }
+  .dialog.task-sheet { position: relative; height: 100%; border: 0; --sheet-radius: calc(1.25rem * var(--design-corners, 1)); border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+    animation: sheet-rise .45s cubic-bezier(.32, .72, 0, 1) backwards; font-size: 1rem;
+    --sheet-card: color-mix(in srgb, var(--foreground) 5.5%, var(--sheet-main)); }
+  .task-sheet-grab { position: absolute; z-index: 2; top: 0; left: 50%; display: flex; justify-content: center; width: 5rem; padding: .5rem 0 .75rem; transform: translateX(-50%); touch-action: none; }
+  .task-sheet-grab::before { content: ""; width: 2.25rem; height: .3125rem; border-radius: 999px; background: color-mix(in oklch, var(--muted-foreground) 35%, transparent); }
+  .sheet-header { min-height: 0; padding: 1.25rem 1rem .75rem; border-bottom: 0; touch-action: none; }
+  .sheet-crumbs, .sheet-tools [data-navigate] { display: none; }
+  .sheet-tools { flex: 1; justify-content: space-between; }
+  .sheet-tools .sheet-close { order: -1; }
+  /* (!important: More is a ui Button, whose Tailwind utilities outrank this layer.) */
+  .sheet-tools :is(.icon-button, [data-sheet-action="more"]) { width: 2.75rem !important; height: 2.75rem !important; border-radius: 999px !important; background: var(--sheet-card) !important; color: var(--foreground); }
+  .sheet-tools [data-sheet-action="more"] svg { width: 1.375rem !important; height: 1.375rem !important; }
   .sheet-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; overflow-y: auto; }
-  .sheet-main { overflow: visible; padding-inline: 1rem; }
-  .sheet-side { order: -1; padding: .75rem 1rem 0; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; background: none; }
-  .sheet-header { padding-inline: 1rem .5rem; padding-top: env(safe-area-inset-top); }
+  /* Room for the comment field pinned below. */
+  .sheet-body:has(.comment-composer) { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .sheet-main { overflow: visible; gap: .5rem; padding: 0 1rem 1.5rem; }
+  .sheet-card { display: grid; gap: 0; padding: 1rem 1rem .875rem; border-radius: calc(1.25rem * var(--design-corners, 1)); background: var(--sheet-card); }
+  .task-sheet .sheet-title { font-size: 1.1875rem; }
+  .sheet-card .property { margin: 0; padding: 0; border: 0; }
+  .sheet-card .property-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Project and Date: full-width rows, a hairline between them from where the text starts. */
+  .sheet-rows { display: grid; margin-top: .25rem; }
+  .sheet-rows .property { display: flex; }
+  .sheet-rows .property + .property { margin-left: 2.25rem; border-top: 1px solid var(--border); }
+  .sheet-rows .property + .property .property-value { margin-left: -2.25rem; }
+  .sheet-rows .popover-anchor { flex: 1; }
+  .sheet-rows .property-value { width: 100%; min-height: 3rem; gap: 1rem; margin: 0; padding: 0; border-radius: 0; background: none !important; font-size: 1rem; }
+  .sheet-rows .property-value svg { width: 1.375rem; height: 1.375rem; color: var(--muted-foreground); }
+  .sheet-rows .property-value.date svg:first-child { color: var(--today); }
+  .sheet-rows .property-empty { color: var(--muted-foreground); }
+  /* The rest: a row of chips that scrolls sideways. */
+  .sheet-chips { display: flex; gap: .5rem; margin: .5rem -1rem 0; padding: .25rem 1rem; overflow-x: auto; scrollbar-width: none; }
+  .sheet-chips::-webkit-scrollbar { display: none; }
+  .sheet-chips .property { flex: none; display: flex; }
+  .sheet-chips :is(.property-value, [data-field="goals"]) { min-height: 2.5rem; margin: 0; padding: 0 1rem; gap: .5rem; border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent) !important; border-radius: 999px !important; background: none !important;
+    font-size: .9375rem !important; font-weight: 500; white-space: nowrap; }
+  .sheet-chips svg { width: 1.125rem !important; height: 1.125rem !important; }
+  .sheet-chips .label-chips { flex-wrap: nowrap; }
+  .sheet-chips .label-chip { padding: 0; background: none; font-size: inherit; }
+  /* Sub-tasks: Add sub-task as its own rounded row. */
+  .sheet-section-header { border-bottom: 0; padding-left: .25rem; }
+  .sheet-subtasks { margin-left: 0; }
+  .sheet-add { min-height: 3.25rem; margin-top: .25rem; padding: 0 1rem; border: 0; border-radius: calc(1.25rem * var(--design-corners, 1)); background: var(--sheet-card); color: var(--foreground); font-size: 1rem; }
+  /* The comment field: pinned to the sheet's bottom (above the keyboard), the paperclip on its left. */
+  .task-sheet .comment-composer { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; margin: 0;
+    padding: .625rem max(1rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    background: linear-gradient(to bottom, transparent, var(--sheet-main) 35%); }
+  html[data-keyboard] .task-sheet .comment-composer { padding-bottom: .5rem; }
+  .task-sheet .comment-composer > .sheet-avatar { display: none; }
+  .task-sheet .comment-composer textarea { min-height: 3rem; padding: .75rem 1rem .75rem 3.25rem; border-color: color-mix(in srgb, var(--foreground) 12%, transparent); background: var(--sheet-card); font-size: 1rem; }
+  .task-sheet .comment-attach { left: .5rem; right: auto; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); }
+  .task-sheet .comment-attach svg { width: 1.125rem; height: 1.125rem; }
+  /* The sheet covers the tab bar, the + and the Coach bar, as an iOS sheet does. */
+  body:has(.task-sheet) :is(.tab-bar, .add-fab-dock, [data-coach-bar]) { display: none !important; }
 }
 /* j/k focus in the sheet's sub-tasks: the list rows' highlight. */
 .sheet-subtask-title:focus { outline: none; }
@@ -1636,4 +1691,35 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
   body:has(.dialog.quick-add:not(.inline-quick-add)) .tab-bar { opacity: 0; pointer-events: none; }
   .composer-bar > .quick-primary { position: relative; z-index: 1; flex: none; width: var(--chip-h); height: var(--chip-h); border-radius: 50%; }
   .composer-bar > .quick-primary svg { width: 1.25rem; height: 1.25rem; }
+}
+
+/* The phone's Settings list, after iOS Settings: a centred title with a Done check, then grouped
+   cards (rows 56px, accent icons, chevrons, hairlines from the text) with a heading above some;
+   the desktop account menu's items close it out (settings-dialog.tsx PhoneSettingsList).
+   The Profile sheet (profile-screen.tsx) shares its frame. */
+@media (max-width: 767px) {
+  .settings-dialog { --settings-card: color-mix(in srgb, var(--foreground) 5%, var(--background)); }
+  html.dark .settings-dialog { --settings-card: color-mix(in srgb, var(--foreground) 7%, var(--background)); }
+  .settings-nav { gap: 1rem; overflow-y: auto; }
+  .settings-nav > form[role="search"] { display: none; }
+  .settings-nav-head { position: relative; justify-content: center; min-height: 3rem; }
+  .settings-nav-head .settings-title { flex: none; padding: 0; font-size: 1.0625rem; font-weight: 600; }
+  .settings-nav-head .settings-close-narrow { position: absolute; right: 0; border-radius: 999px; background: var(--color-brand); color: #fff; }
+  .settings-nav-head .settings-close-narrow svg { width: 1.375rem; height: 1.375rem; }
+  /* The list scrolls under a pinned title, clear of the grab handle. */
+  .settings-nav > .settings-nav-head { position: sticky; top: -1.5rem; z-index: 1; margin: -1.5rem -1rem 0; min-height: 6.25rem; padding: 2.25rem 1rem 1rem; background: var(--background); }
+  .settings-nav > .settings-nav-head .settings-close-narrow { right: 1rem; }
+  .settings-groups { display: grid; gap: 1.75rem; padding-bottom: 1rem; }
+  .settings-group-title { margin: 0 0 .5rem 1rem; color: var(--muted-foreground); font-size: .9375rem; font-weight: 600; }
+  .settings-group .settings-nav-list { gap: 0; overflow: hidden; border-radius: calc(1.5rem * var(--design-corners, 1)); background: var(--settings-card); }
+  .settings-group .settings-nav-item { width: 100%; min-height: 3.5rem; gap: .875rem; padding: 0 1rem; border: 0; border-radius: 0; background: none; color: var(--foreground); font: inherit; font-size: 1.0625rem; text-align: left; cursor: pointer; }
+  .settings-group .settings-nav-item > svg:first-child { flex: none; width: 1.5rem; height: 1.5rem; color: var(--color-brand); }
+  .settings-group li + li > .settings-nav-item { background-image: linear-gradient(var(--border), var(--border)); background-repeat: no-repeat; background-size: calc(100% - 3.375rem) 1px; background-position: right top; }
+  .settings-chevron { flex: none; width: 1.25rem; height: 1.25rem; margin-left: auto; color: var(--muted-foreground); }
+  .settings-group .settings-logout, .settings-group .settings-logout > svg:first-child { color: var(--destructive); }
+  .settings-version { display: flex; justify-content: center; align-items: center; gap: .375rem; margin: 0; color: var(--muted-foreground); font-size: .8125rem; }
+
+  .profile-sheet { grid-template-rows: auto minmax(0, 1fr); }
+  .profile-sheet > .settings-nav-head { margin: 1.5rem 1rem .5rem; touch-action: none; }
+  .profile-sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem calc(env(safe-area-inset-bottom) + 1rem); }
 }

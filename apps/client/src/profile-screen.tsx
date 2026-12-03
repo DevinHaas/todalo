@@ -6,25 +6,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Award, Check, ChevronLeft, ChevronRight, CircleCheck, Lock, Moon, Zap } from "lucide-react";
+import { Award, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Lock, Moon, Zap } from "lucide-react";
 import type { Account } from "./session";
 import { BADGES, RARITIES, badgeById, newWins, progressQuery, type BadgeDto, type DayState, type LevelDto, type ProgressDto, type Rarity } from "./progress";
 import { ProgressBadge, RARITY_LABEL, RARITY_TEXT } from "./progress-badge";
 import { StreakFlame, flameState } from "./progress-flame";
 import { toasts } from "./toasts";
+import { useProfilePhoto } from "./profile-photo";
+import { useSheetDrag } from "./sheet-drag";
 import {
   Avatar, AvatarFallback, AvatarImage, Button, Dialog, DialogContent, DialogDescription, DialogTitle, PageHeader, PageSection, cn,
 } from "./ui";
 
 const earnedOn = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
-export function ProfileScreen({ account }: { account: Account }) {
+/** `titled`: the page's own header (the phone's sheet has its own). */
+export function ProfileScreen({ account, titled = true }: { account: Account; titled?: boolean }) {
   const query = useQuery(progressQuery(account.user.id));
   const [open, setOpen] = useState<string | null>(null);
   const progress = query.data;
 
   return <div className="ui flex flex-col pb-10" data-profile="">
-    <PageHeader title="Profile" />
+    {titled && <PageHeader title="Profile" />}
     <ProfileHero account={account} progress={progress} />
     {query.isError && <LoadError onRetry={() => void query.refetch()} />}
     {progress && <>
@@ -35,6 +38,28 @@ export function ProfileScreen({ account }: { account: Account }) {
     </>}
     {!progress && !query.isError && <div className="mt-6 h-40 animate-pulse rounded-xl bg-muted" aria-label="Loading your progress" />}
     <BadgeDialog badge={open ? progress?.badges.find(badge => badge.id === open) ?? null : null} onClose={() => setOpen(null)} />
+  </div>;
+}
+
+/**
+ * The phone's Profile (the Browse pill): a sheet over Browse, so pulling it down (or Done) is the
+ * way back. A link inside leaves for its page and closes Browse too (`onLeave`).
+ */
+export function ProfileSheet({ account, onClose, onLeave }: { account: Account; onClose: () => void; onLeave: () => void }) {
+  const { ref, close, handlers } = useSheetDrag<HTMLDivElement>(onClose, ".settings-grab, .settings-nav-head");
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    return () => previous?.focus?.();
+  }, [ref]);
+  return <div className="dialog-backdrop settings-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="profile-sheet-title" tabIndex={-1} className="settings-dialog profile-sheet" {...handlers}
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }} onClick={(event) => { if ((event.target as Element).closest("a")) onLeave(); }} data-region="profile">
+      <div className="settings-grab" aria-hidden="true" />
+      <div className="settings-nav-head"><h2 id="profile-sheet-title" className="settings-title">Profile</h2>
+        <button type="button" className="icon-button settings-close-narrow" aria-label="Done" onClick={close}><Check /></button></div>
+      <div className="profile-sheet-body"><ProfileScreen account={account} titled={false} /></div>
+    </div>
   </div>;
 }
 
@@ -90,8 +115,15 @@ export function LevelAvatar({ account }: { account: Account }) {
 function ProfileHero({ account, progress }: { account: Account; progress?: ProgressDto }) {
   const level = progress?.level;
   const share = level ? Math.round(((level.xp - level.floor) / (level.next - level.floor)) * 100) : 0;
+  const photo = useProfilePhoto();
   return <section className="mt-2 flex flex-col items-center gap-2 text-center sm:flex-row sm:gap-5 sm:text-left" aria-label="Level">
-    <UserAvatar account={account} className="size-20 flex-none" fontSize={30} />
+    {/* The photo is its own button: tap it to pick a new one (library, camera or Files on iOS). */}
+    <button type="button" className="group relative flex-none cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
+      aria-label="Change photo" title="Change photo" disabled={photo.saving} onClick={photo.pick}>
+      <UserAvatar account={account} className="size-20" fontSize={30} />
+      <span aria-hidden className="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-background bg-foreground text-background"><Camera className="size-3.5" /></span>
+    </button>
+    <input {...photo.input} />
     <div className="w-full min-w-0 flex-1">
       <p className="truncate text-xl font-semibold">{account.user.name}</p>
       <p className="text-xs-plus text-muted-foreground">
@@ -107,6 +139,7 @@ function ProfileHero({ account, progress }: { account: Account; progress?: Progr
           <span>{level.xp.toLocaleString()} XP</span><span>{(level.next - level.xp).toLocaleString()} XP to level {level.level + 1}</span>
         </p>
       </div>}
+      {photo.error && <p role="alert" className="mt-2 text-xs-plus text-destructive">{photo.error}</p>}
     </div>
   </section>;
 }

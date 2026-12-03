@@ -98,7 +98,8 @@ export function TabBar({ browsing, onBrowse, onTab }: { browsing: boolean; onBro
   const lift = () => { setLifted(true); clearTimeout(settle.current); settle.current = setTimeout(() => setLifted(false), 340); };
   const open = (next: number) => { setPending(next); if (next === 3) onBrowse(); else { navigate(tabs[next][0]); onTab(); } };
   const choose = (next: number) => {
-    if (next === index) { if (next < 3) window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    // A page reached from Browse (Profile, a project) lights Browse too: tapping it goes back to Browse.
+    if (next === index && (next < 3 || browsing)) { if (next < 3) window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     nativeFeedback.play("tabChanged");
     lift();
     open(next);

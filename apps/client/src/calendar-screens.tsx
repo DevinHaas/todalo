@@ -10,6 +10,8 @@ import { GoogleButton } from "./google";
 import { streamNudge } from "./push";
 import { inlineError } from "./toasts";
 import { Button } from "./ui";
+import { RefreshCw } from "lucide-react";
+import { syncedAgo, type Sync } from "./sync";
 
 const none: CalendarEventDto[] = [];
 /** The user's visible provider events; a failed read just shows no events (tasks still render). */
@@ -39,6 +41,17 @@ export function useSyncReload(userId: string) {
     <img src="/bonsai-loader.svg" alt="" className="w-24 dark:invert" />
   </div>, document.body);
   return { sync, reload, splash };
+}
+
+/** The Sync row (the account menu; Settings on the phone): time since the last sync, ticking while shown. */
+export function SyncRow({ sync, onSync, inMenu = true }: { sync: Sync; onSync: () => void; inMenu?: boolean }) {
+  const state = useSyncExternalStore(sync.subscribe, () => sync.state);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const at = sync.lastSyncedAt;
+  return <button type="button" role={inMenu ? "menuitem" : undefined} className={inMenu ? "popover-item" : "settings-nav-item"} onClick={onSync}>
+    <RefreshCw /><span>Sync</span><span className="ml-auto pl-3 text-xs text-muted-foreground" aria-live="polite">{state === "syncing" ? "Syncing…" : at === null ? "Not yet" : syncedAgo(at, now)}</span>
+  </button>;
 }
 
 export function SyncStatus({ userId }: { userId: string }) {

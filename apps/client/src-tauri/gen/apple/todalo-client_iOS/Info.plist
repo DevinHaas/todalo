@@ -37,6 +37,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>todalo uses the camera only when you take a photo for your profile or a task attachment.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>todalo uses the microphone only while you record a Ramble or talk with Sprout, to transcribe what you say.</string>
 	<key>UIFileSharingEnabled</key>

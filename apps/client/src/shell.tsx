@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "reac
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines, CalendarClock, CalendarDays, ChevronDown, FlaskConical, Gift, HelpCircle, Inbox, Keyboard,
-  LineChart, ListFilter, LogOut, MessageSquare, MoreHorizontal, PanelLeft, Plus, RefreshCw, Search, Settings, UserRound,
+  LineChart, ListFilter, LogOut, MessageSquare, MoreHorizontal, PanelLeft, Plus, Search, Settings, UserRound,
 } from "lucide-react";
 import type { Account } from "./session";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
@@ -18,8 +18,7 @@ import { BoardScreen } from "./board-screens";
 import { TaskAttachmentsScreen } from "./attachment-screens";
 import { TaskOrganizerScreen, useOrganizationMutations } from "./organization-screens";
 import { Popover } from "./popover";
-import { LiveUpdates, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
-import { syncedAgo, type Sync } from "./sync";
+import { LiveUpdates, SyncRow, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
 import { appVersion, lastSeenKey, showWhatsNew } from "./releases";
 import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
 import { ShortcutKeys } from "./keyboard-views";
@@ -28,7 +27,7 @@ import { KeyboardCommands, taskNeighbour, useCommandBindings } from "./keyboard-
 import { TaskContextMenu } from "./task-menu";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { useOpenSettings } from "./settings-nav";
-import { LevelAvatar, ProfileMenuLevel, ProgressCelebrations, ProgressChip } from "./profile-screen";
+import { LevelAvatar, ProfileMenuLevel, ProfileSheet, ProgressCelebrations, ProgressChip } from "./profile-screen";
 import { PersonalizationSync, useSidebarLayout } from "./personalization-screens";
 import { sidebarViews, type SidebarEntry } from "./personalization";
 import { CriteriaConfirmHost, GoalsSidebar, SeasonsSidebar, useGoalsShown, useMilestoneTaskIds, useTaskGoalOf } from "./goal-screens";
@@ -215,6 +214,8 @@ function Content({ children }: { children: ReactNode }) {
 export function Shell({ account }: { account: Account }) {
   useWidgetSync(account.user.id);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The phone's Profile, as a sheet over Browse: pulled down, Browse is right there again.
+  const [profileOpen, setProfileOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [finding, setFinding] = useState<"find" | "sections" | null>(null);
@@ -251,7 +252,7 @@ export function Shell({ account }: { account: Account }) {
         onClick={() => { if (mobileOpen) setMobileOpen(false); else setCollapsed(closed => !closed); }}><PanelLeft /></button>
       {/* The phone's Browse tab: titled like the other tabs' pages (hidden wider, styles.css). */}
       <h1 className="page-title browse-title">Browse</h1>
-      <AccountMenu account={account} onNavigate={() => setMobileOpen(false)} />
+      <AccountMenu account={account} onNavigate={() => setMobileOpen(false)} onProfile={() => setProfileOpen(true)} />
       <div className="add-row">
         <button type="button" className="add-task" onClick={() => { setAdding(true); setMobileOpen(false); }}><Plus /><span>Add task</span></button>
         <Link to="/ramble" className="icon-button brand" aria-label="Open Ramble"><AudioLines /></Link>
@@ -304,6 +305,7 @@ export function Shell({ account }: { account: Account }) {
     <PersonalizationSync userId={account.user.id} />
     <CoachChatHost userId={account.user.id} />
     <PlanningHost userId={account.user.id} />
+    {profileOpen && <ProfileSheet account={account} onClose={() => setProfileOpen(false)} onLeave={() => { setProfileOpen(false); setMobileOpen(false); }} />}
     {adding && <QuickAdd userId={account.user.id} onClose={() => setAdding(false)} />}
     <LiveUpdates userId={account.user.id} />
     <CriteriaConfirmHost />
@@ -375,20 +377,10 @@ export function TaskScreen({ account }: { account: Account }) {
 
 const right = "ml-auto pl-3 text-xs text-muted-foreground";
 
-/** The Sync row: time since the last sync, ticking while the menu is open. */
-function SyncRow({ sync, onSync }: { sync: Sync; onSync: () => void }) {
-  const state = useSyncExternalStore(sync.subscribe, () => sync.state);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
-  const at = sync.lastSyncedAt;
-  return <button type="button" role="menuitem" className="popover-item" onClick={onSync}>
-    <RefreshCw /><span>Sync</span><span className={right} aria-live="polite">{state === "syncing" ? "Syncing…" : at === null ? "Not yet" : syncedAgo(at, now)}</span>
-  </button>;
-}
-
 /** Sidebar account menu (Todoist-style): Settings; What's new, Latest experiments and Send feedback; Sync; Log out; version and Changelog. */
-function AccountMenu({ account, onNavigate }: { account: Account; onNavigate: () => void }) {
+function AccountMenu({ account, onNavigate, onProfile }: { account: Account; onNavigate: () => void; onProfile: () => void }) {
   const userId = account.user.id;
+  const phone = usePhone();
   const openSettings = useOpenSettings();
   const settingsKeys = useCommandBindings(userId, "navigation.settings");
   const helpKeys = useCommandBindings(userId, "general.help");
@@ -403,7 +395,9 @@ function AccountMenu({ account, onNavigate }: { account: Account; onNavigate: ()
   }, [userId]);
   const divider = <div role="separator" className="mx-1 h-px bg-border" />;
   return <>
-    <Popover label="Account menu" role="menu" className="account-menu [&>.popover]:w-60" triggerClassName="account-trigger"
+    {/* The phone: the pill opens the Profile sheet; the menu's other items live in Settings (settings-dialog.tsx). */}
+    {phone ? <div className="account-menu"><button type="button" className="account-trigger" aria-label="Profile" onClick={onProfile}><LevelAvatar account={account} /><span>{account.user.name}</span></button></div>
+    : <Popover label="Account menu" role="menu" className="account-menu [&>.popover]:w-60" triggerClassName="account-trigger"
       trigger={<><LevelAvatar account={account} /><span>{account.user.name}</span><ChevronDown className="chevron" /></>}>
       {close => {
         const show = (kind: ReleaseDialogKind) => () => { close(false); onNavigate(); setDialog(kind); };
@@ -432,7 +426,7 @@ function AccountMenu({ account, onNavigate }: { account: Account; onNavigate: ()
           </p>
         </>;
       }}
-    </Popover>
+    </Popover>}
     <ReleaseDialog kind={dialog} onClose={() => setDialog(null)} />
     {splash}
   </>;

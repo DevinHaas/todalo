@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router";
-import { Blocks, Camera, CalendarDays, Sunrise, ChevronLeft, Keyboard, PanelLeft, Palette, Search, Settings, UserRound, X } from "lucide-react";
+import { Blocks, Camera, CalendarDays, Check, Sunrise, ChevronLeft, ChevronRight, FlaskConical, Gift, Keyboard, LogOut, MessageSquare, PanelLeft, Palette, Search, Settings, UserRound, X } from "lucide-react";
 import { Sprout } from "./sprout-face";
 import type { Account } from "./session";
 import { session } from "./runtime";
@@ -20,9 +20,15 @@ import { AgentSettingsScreen } from "./agent-screen";
 import { RitualSettingsScreen } from "./ritual-screens";
 import { CoachSettingsScreen } from "./coach-screens";
 import { BadgeCard, badgeSceneDefaults } from "@todalo/badge";
-import { saveProfilePhoto, squarePhoto } from "./profile-photo";
+import { useProfilePhoto } from "./profile-photo";
 import { playCue, SOUND_CHOICES, sounds, type SoundSlot } from "./sounds";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Field, FieldDescription, FieldLabel, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui";
+import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
+import { appVersion } from "./releases";
+import { SyncRow, useSyncReload } from "./calendar-screens";
+import { openFeedback } from "./feedback-board";
+import { usePhone } from "./mobile-nav";
+import { useSheetDrag } from "./sheet-drag";
 import "./badge-fonts";
 
 const icons: Record<SettingsSection, ReactNode> = {
@@ -31,27 +37,20 @@ const icons: Record<SettingsSection, ReactNode> = {
 
 function AccountSection({ account }: { account: Account }) {
   const [pending, setPending] = useState(false);
-  const [photo, setPhoto] = useState<{ saving: boolean; error: string | null }>({ saving: false, error: null });
-  const picker = useRef<HTMLInputElement>(null);
+  const photo = useProfilePhoto();
   const { name, email, image } = account.user;
   const member = account.member;
-  const savePhoto = async (next: () => Promise<string | null>) => {
-    setPhoto({ saving: true, error: null });
-    try { await saveProfilePhoto(await next()); await session.refresh(); setPhoto({ saving: false, error: null }); }
-    catch { setPhoto({ saving: false, error: "Your photo could not be saved. Try another image." }); }
-  };
   return <div className="account-settings">
     <section className="account-profile" aria-label="Profile">
-      <button type="button" className="account-photo-button" aria-label="Change photo" title="Change photo" disabled={photo.saving} onClick={() => picker.current?.click()}>
+      <button type="button" className="account-photo-button" aria-label="Change photo" title="Change photo" disabled={photo.saving} onClick={photo.pick}>
         {image ? <img className="account-photo" src={image} alt="" /> : <span className="account-photo avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
         <span className="account-photo-edit" aria-hidden="true"><Camera /></span>
       </button>
-      <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden
-        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void savePhoto(() => squarePhoto(file)); }} />
+      <input {...photo.input} />
       <div className="account-identity"><span className="account-name">{name}</span><span className="account-email">{email}</span>
         <span className="account-photo-actions">
-          <button type="button" className="text-link" disabled={photo.saving} onClick={() => picker.current?.click()}>{photo.saving ? "Saving photo…" : "Change photo"}</button>
-          {image && !photo.saving && <button type="button" className="text-link" onClick={() => void savePhoto(async () => null)}>Remove</button>}
+          <button type="button" className="text-link" disabled={photo.saving} onClick={photo.pick}>{photo.saving ? "Saving photo…" : "Change photo"}</button>
+          {image && !photo.saving && <button type="button" className="text-link" onClick={photo.remove}>Remove</button>}
         </span>
         {photo.error && <span className="account-photo-error" role="alert">{photo.error}</span>}
       </div>
@@ -183,7 +182,48 @@ function sectionBody(id: SettingsSection, account: Account): ReactNode {
   }
 }
 
-const sheet = () => matchMedia("(max-width: 767px)").matches;
+/** The phone's Settings list, grouped as iOS Settings is; Keyboard shortcuts stays on wider screens. */
+const phoneGroups: { title?: string; ids: SettingsSection[] }[] = [
+  { ids: ["account", "general", "calendars", "integrations"] },
+  { title: "Personalization", ids: ["theme", "sidebar"] },
+  { title: "Productivity", ids: ["rituals", "coach"] },
+];
+
+/**
+ * The phone's Settings list, which also holds the desktop account menu's items: What's new,
+ * Latest experiments, Send feedback, Sync, Log out, and the version with the Changelog.
+ */
+function PhoneSettingsList({ userId, state, onLeave }: { userId: string; state: unknown; onLeave: (then: () => void) => void }) {
+  const [release, setRelease] = useState<ReleaseDialogKind | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const { sync, reload, splash } = useSyncReload(userId);
+  const chevron = <ChevronRight className="settings-chevron" aria-hidden="true" />;
+  return <div className="settings-groups">
+    {phoneGroups.map(group => <section key={group.ids[0]} className="settings-group" aria-label={group.title}>
+      {group.title && <h3 className="settings-group-title">{group.title}</h3>}
+      <ul className="settings-nav-list">{group.ids.map(id => <li key={id}>
+        <Link to={`/settings/${id}`} replace state={state} className="settings-nav-item">{id === "coach" ? <Sprout size={24} still /> : icons[id]}<span>{settingsSections.find(section => section.id === id)!.name}</span>{chevron}</Link>
+      </li>)}</ul>
+    </section>)}
+    <section className="settings-group" aria-label="todalo">
+      <h3 className="settings-group-title">todalo</h3>
+      <ul className="settings-nav-list">
+        <li><button type="button" className="settings-nav-item" onClick={() => setRelease("whats-new")}><Gift /><span>What's new</span>{chevron}</button></li>
+        <li><button type="button" className="settings-nav-item" onClick={() => setRelease("experiments")}><FlaskConical /><span>Latest experiments</span>{chevron}</button></li>
+        <li><button type="button" className="settings-nav-item" onClick={() => onLeave(openFeedback)}><MessageSquare /><span>Send feedback</span>{chevron}</button></li>
+      </ul>
+    </section>
+    <section className="settings-group" aria-label="Sync"><ul className="settings-nav-list"><li><SyncRow sync={sync} onSync={reload} inMenu={false} /></li></ul></section>
+    <section className="settings-group" aria-label="Log out"><ul className="settings-nav-list"><li>
+      <button type="button" className="settings-nav-item settings-logout" disabled={leaving} onClick={async () => { setLeaving(true); await session.signOut(); setLeaving(false); }}>
+        <LogOut /><span>{leaving ? "Please wait…" : "Log out"}</span></button>
+    </li></ul></section>
+    <p className="settings-version"><span>v{appVersion}</span><span aria-hidden="true">·</span>
+      <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-medium text-brand hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => setRelease("changelog")}>Changelog</button></p>
+    <ReleaseDialog kind={release} onClose={() => setRelease(null)} />
+    {splash}
+  </div>;
+}
 
 /**
  * Settings modal (`/settings/:section`) over the screen it was opened from: a searchable
@@ -194,49 +234,15 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
   const { section: param } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const dialog = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
   const [query, setQuery] = useState("");
   const background = settingsBackground(location)!;
   const known = settingsSections.find((s) => s.id === param);
   const shown = known ?? settingsSections[0];
   const results = searchSettings(query);
   const go = (to: To) => navigate(to, { replace: true, state: location.state });
-  const drag = useRef<{ id: number; y: number; time: number; moved: boolean } | null>(null);
-  const closing = useRef(false);
-  // The phone's sheet drops (from wherever a swipe left it) and the dim fades before the route leaves.
-  const close = () => {
-    const el = dialog.current, backdrop = el?.parentElement;
-    if (closing.current) return;
-    if (!el || !backdrop || !sheet() || matchMedia("(prefers-reduced-motion: reduce)").matches) return navigate(background);
-    closing.current = true;
-    const ease = { duration: 280, easing: "cubic-bezier(.32, .72, 0, 1)", fill: "forwards" as const };
-    backdrop.animate([{ backgroundColor: getComputedStyle(backdrop).backgroundColor }, { backgroundColor: "transparent" }], ease);
-    el.animate([{ transform: el.style.transform || "none" }, { transform: "translateY(100%)" }], ease).onfinish = () => navigate(background);
-  };
-  // A finger on the handle or a header pulls the sheet down; far or fast enough closes it. The
-  // pointer is captured only once it moves, so taps on the header's buttons stay clicks.
-  const grab = (event: PointerEvent<HTMLDivElement>) => {
-    const target = event.target as Element;
-    if (sheet() && target.closest(".settings-grab, .settings-nav-head, .settings-pane-head") && !target.closest("button, a, input"))
-      drag.current = { id: event.pointerId, y: event.clientY, time: event.timeStamp, moved: false };
-  };
-  const pull = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current, el = dialog.current;
-    if (!start || !el || start.id !== event.pointerId) return;
-    const dy = Math.max(0, event.clientY - start.y);
-    if (!start.moved && dy < 6) return;
-    if (!start.moved) { start.moved = true; event.currentTarget.setPointerCapture(event.pointerId); }
-    el.style.transform = `translateY(${dy}px)`;
-  };
-  const release = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current, el = dialog.current;
-    drag.current = null;
-    if (!start?.moved || !el) return;
-    const dy = event.clientY - start.y;
-    if (dy > 120 || (dy > 30 && dy / (event.timeStamp - start.time) > .5)) return close();
-    el.animate([{ transform: el.style.transform }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" });
-    el.style.transform = "";
-  };
+  // The phone's sheet: a finger on the handle or a header pulls it down (sheet-drag.ts).
+  const { ref: dialog, close, handlers } = useSheetDrag<HTMLDivElement>(() => navigate(background), ".settings-grab, .settings-nav-head, .settings-pane-head");
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -253,24 +259,24 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
   return <div className="dialog-backdrop settings-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="settings-page-title" tabIndex={-1}
       className="settings-dialog" data-section={param ? "open" : undefined}
-      onPointerDown={grab} onPointerMove={pull} onPointerUp={release} onPointerCancel={release}
+      {...handlers}
       onKeyDown={(event) => { if (event.key === "Escape" && (event.target as Element).closest('[role="dialog"]') === dialog.current) close(); }} data-region="settings">
       <div className="settings-grab" aria-hidden="true" />
       <nav className="settings-nav" aria-label="Settings">
         <div className="settings-nav-head"><h2 className="settings-title">Settings</h2>
-          <button type="button" className="icon-button settings-close-narrow" aria-label="Close settings" onClick={close}><X /></button></div>
+          <button type="button" className="icon-button settings-close-narrow" aria-label="Done" onClick={close}><Check /></button></div>
         <form role="search" onSubmit={submit}>
           <label className="search-field settings-search"><Search aria-hidden="true" />
             <input type="search" aria-label="Search settings" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         </form>
-        <ul className="settings-nav-list">
+        {phone && !query ? <PhoneSettingsList userId={account.user.id} state={location.state} onLeave={(then) => { close(); then(); }} /> : <ul className="settings-nav-list">
           {results.map(({ section, matches }) => <li key={section.id}>
             <Link to={`/settings/${section.id}`} replace state={location.state} className="settings-nav-item"
               aria-current={section.id === shown.id ? "page" : undefined}>
               {icons[section.id]}<span>{section.name}{matches.length > 0 && <small className="settings-match">{matches.join(", ")}</small>}</span>
             </Link></li>)}
           {results.length === 0 && <li className="setting-hint settings-empty">No settings match “{query.trim()}”.</li>}
-        </ul>
+        </ul>}
       </nav>
       <section className="settings-pane" aria-labelledby="settings-page-title">
         <header className="settings-pane-head">
