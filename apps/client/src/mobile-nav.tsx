@@ -186,7 +186,11 @@ interface Slide { id: number; x: number; y: number; dragging: boolean; notch: nu
  * does nothing. The first few times the app opens, `teach` nudges it once so the slide can be found.
  * Keyboard and assistive tech get the tap (a click without a pointer).
  */
-export function useCoachSlide({ onTap, onCommit, enabled = true }: { onTap: () => void; onCommit: () => void; enabled?: boolean }) {
+export function useCoachSlide({ onTap, onCommit, onRelease, enabled = true }: {
+  onTap: () => void; onCommit: () => void;
+  /** After a committed slide, once the finger lets go (the Coach bar focuses its field here, so the keyboard waits for the slide to end). */
+  onRelease?: () => void; enabled?: boolean;
+}) {
   const [offset, setOffset] = useState(0);
   const [phase, setPhase] = useState<SlidePhase>("idle");
   const [teach, setTeach] = useState(false);
@@ -249,11 +253,11 @@ export function useCoachSlide({ onTap, onCommit, enabled = true }: { onTap: () =
         if (!current || current.id !== event.pointerId) return;
         slide.current = null;
         nativeFeedback.play("release");
-        if (current.done) return;
+        if (current.done) { onRelease?.(); return; }
         home();
         if (!current.dragging) onTap();
       },
-      onPointerCancel() { const current = slide.current; slide.current = null; if (!current?.done) home(); },
+      onPointerCancel() { const current = slide.current; slide.current = null; if (current?.done) onRelease?.(); else home(); },
       onClick(event: ReactMouseEvent) { if (event.detail === 0) onTap(); },
       onContextMenu(event: ReactMouseEvent) { event.preventDefault(); },
     },

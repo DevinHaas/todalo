@@ -292,7 +292,9 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   </div>;
   // Centred over the main column: a right sidebar inside the page (Plan, rituals; gap-4 beside it) is left out.
   return <LiquidCoach open={open} params={params} mood={mood} docked={!open ? (pill || offerPill || undefined) : undefined}
-    onOpenChange={(next) => { if (next) focusCoachBar(); else closeCoachBar(); }}>
+    // The phone's slide opens the bar at the end of the track; the field (and the keyboard) waits for the finger to let go.
+    onOpenChange={(next, slid) => { if (!next) closeCoachBar(); else if (slid) update({ open: true }); else focusCoachBar(); }}
+    onSlideRelease={() => update({ focus: state.focus + 1, prompt: null, send: false })}>
       {/* The reply, review and pill float above the composer, so they never take height from the page (the calendar). */}
       <div className="absolute inset-x-0 bottom-full flex flex-col gap-2 pb-2 empty:hidden">
       {replyOpen && (send.isPending || reply) && <section aria-label="Coach reply" aria-live="polite" data-coach-reply=""

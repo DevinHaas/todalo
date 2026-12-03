@@ -288,6 +288,8 @@ export function Shell({ account }: { account: Account }) {
           {/* A project page has its own Display (project-views DisplayPopover). */}
           {!projectPage && <LayoutSwitcher />}
         </div>
+        {/* The phone: the streak on the left, in its own glass capsule. */}
+        {phone && <div className="toolbar-streak"><ProgressChip userId={account.user.id} /></div>}
         {/* The phone: the page's name in the middle (Upcoming; Today and the rest show theirs large), and one glass group on the right. */}
         {pathname === "/upcoming" && <span className="toolbar-title" data-tauri-drag-region>Upcoming</span>}
         <div className="toolbar-start toolbar-actions" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <LayoutToggle />}{!projectPage && <DisplayMenu />}</div>
@@ -338,7 +340,7 @@ export function TodayScreen({ account }: { account: Account }) {
   const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
-    titleActions={<><ProgressChip userId={account.user.id} />{display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}</>}
+    titleActions={<>{!phone && <ProgressChip userId={account.user.id} />}{display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}</>}
     banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
     showCompleted={display.showCompleted} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />

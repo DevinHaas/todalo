@@ -99,11 +99,14 @@ const ride = (element: HTMLElement, sim: LiquidSim, to: Box, slot: Element | nul
   element.style.setProperty("--sprout-eye", red ? "var(--color-foreground)" : "#202020");
 };
 
-export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, mood = "idle", docked, children }: {
+export function LiquidCoach({ open, onOpenChange, onSlideRelease, params = liquidDefaults, mood = "idle", docked, children }: {
   open: boolean;
   /** What the Coach is doing: its face shows it. */
   mood?: SproutMood;
-  onOpenChange(open: boolean): void;
+  /** `slid`: the phone's slide opened it, with the finger still down. */
+  onOpenChange(open: boolean, slid?: boolean): void;
+  /** The phone: the finger let go after a slide opened the Coach. */
+  onSlideRelease?: () => void;
   params?: LiquidParams;
   /** Shown beside the blob while closed (the pending changes, so they are never hidden). */
   docked?: ReactNode;
@@ -124,7 +127,7 @@ export function LiquidCoach({ open, onOpenChange, params = liquidDefaults, mood 
   // The phone: the blob is the + button. A tap adds a task; sliding it left along its rail
   // turns the + into the Coach and the liquid buds out from where the finger let it go.
   // Open, it is the × (a tap closes). The liquid follows the button's box, so it rides along.
-  const slide = useCoachSlide({ onTap: () => open ? onOpenChange(false) : startCapture(), onCommit: () => onOpenChange(true), enabled: !open });
+  const slide = useCoachSlide({ onTap: () => open ? onOpenChange(false) : startCapture(), onCommit: () => onOpenChange(true, true), onRelease: onSlideRelease, enabled: !open });
 
   useEffect(() => {
     if (!active || !canvas.current || !host.current) return;
