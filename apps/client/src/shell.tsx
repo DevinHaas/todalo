@@ -40,7 +40,7 @@ import { openRitual, RitualHost, RitualsSidebar, TodayRituals, useRitualTaskIds 
 import { CoachChatButton, CoachChatHost } from "./coach-chat-screens";
 import { FavoritesSidebar } from "./metadata-screens";
 import { ProjectsSidebar } from "./project-screens";
-import { CoachBar } from "./coach-bar";
+import { CoachBar, useCoachBarOpen } from "./coach-bar";
 import { TabBar, useCaptureRequests, usePhone } from "./mobile-nav";
 import { PendingChangesContext, pendingChanges } from "./pending-changes";
 import { PlanningHost } from "./planning-screens";
@@ -158,10 +158,11 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
   useLayoutEffect(() => treeStore.set(all), [treeStore, all]);
   const milestones = useMilestoneTaskIds(userId);
   const goalOfTask = useTaskGoalOf(userId);
-  // Ticket 29: the Coach drafts' pending changes, shown in place in rows and the sheet.
+  // Ticket 29: the Coach drafts' pending changes, shown in place in rows and the sheet, only while the Coach bar is open.
   const coachConnected = Boolean(useQuery(coachReads.provider(userId)).data?.provider);
+  const coachOpen = useCoachBarOpen();
   const openDrafts = useQuery({ ...coachReads.drafts(userId), enabled: coachConnected }).data?.drafts;
-  const pending = useMemo(() => pendingChanges(coachConnected ? openDrafts ?? [] : []), [coachConnected, openDrafts]);
+  const pending = useMemo(() => pendingChanges(coachConnected && coachOpen ? openDrafts ?? [] : []), [coachConnected, coachOpen, openDrafts]);
   // Opening a ritual's item (Check-in, Evening review; list row, schedule block) starts that ritual instead.
   const ritualItems = useRitualTaskIds(userId);
   const { pathname } = useLocation();

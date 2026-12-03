@@ -72,6 +72,11 @@ export function useHiddenCoachBar() {
 }
 /** Renders nothing; the Coach bar is hidden while it is mounted. */
 export function HideCoachBar() { useHiddenCoachBar(); return null; }
+/**
+ * Whether the Coach bar is open (chatting or planning). The Coach's pending suggestions show in lists,
+ * the sheet and the calendar only then: left alone they go stale, so closing the bar puts them away.
+ */
+export const useCoachBarOpen = () => useSyncExternalStore(barState.subscribe, () => barState.get().open);
 /** Back to the button in the corner. */
 const closeCoachBar = () => update({ open: false });
 

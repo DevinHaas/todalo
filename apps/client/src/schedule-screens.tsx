@@ -3,6 +3,7 @@
 // Upcoming page loaded, so every task write already refreshes these views.
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { planOffer, type PlanOffer } from "./plan-offer";
+import { useCoachBarOpen } from "./coach-bar";
 import { CalendarDays } from "lucide-react";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { createPortal } from "react-dom";
@@ -288,10 +289,12 @@ function useCoachDraft(userId: string, enabled: boolean, scope: { kind: "day" | 
   // Ticket 23: and a planning session's timed tasks (its milestones have no time).
   // Ticket 29: only schedule changes are blocks (sub-tasks and attachments show in lists and the task sheet).
   // Every other open draft's timed changes show too (a day draft's item the Coach moved to Wednesday shows on Wednesday).
+  const coachOpen = useCoachBarOpen();
   const chatPending = drafts.data?.drafts.filter(item => item.id !== draft?.id).flatMap(item => item.items.filter(row => row.state === "pending" && (item.kind === "chat" || row.end))) ?? [];
   return {
     // Ticket 30: a move that only changes the project or section leaves the schedule as it is; ticket 31: so does a new horizon (ticket 32: and a Keep; coach actions: new projects, labels and edits).
-    blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => [...pending, ...chatPending].flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "horizon" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
+    // Only while the Coach bar is open (coach-bar useCoachBarOpen): left alone, suggestions go stale.
+    blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => (coachOpen ? [...pending, ...chatPending] : []).flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "horizon" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
       itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, start: new Date(item.start), end: item.end ? new Date(item.end) : null, color: color(item),
     }]),
     // 2026-12 Plan mode: drafting and deciding moved to the Coach bar (plan-offer.ts); the sidebar only lists tasks.
