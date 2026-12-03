@@ -79,7 +79,6 @@ const startOfToday = () => { const day = new Date(); day.setHours(0, 0, 0, 0); r
 /** Legacy sidebar quick add: an undated task goes to the Inbox. */
 function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { create } = useTaskWrites(userId);
-  const [added, setAdded] = useState<TaskDto | null>(null);
   const drag = useCommandDrag();
   // Phone: the sheet rises (styles.css .risen) the moment the keyboard starts up, or after a beat
   // when no on-screen keyboard comes (hardware keyboard, desktop). Set on the node: no render in the way.
@@ -97,8 +96,7 @@ function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) 
     {/* 40% from the top by default; ⌘-drag moves it (quick-add-drag.tsx). */}
     <div ref={sheet} role="dialog" aria-modal="true" aria-label="Add task" className={cn("dialog quick-add mt-[40vh]", drag.dragging && "cursor-grabbing select-none")}
       style={drag.style} onPointerDown={drag.onPointerDown} data-region="quick-add">
-      <Composer startOpen quick dueDate={() => null} onCancel={onClose} onCreate={async (task) => setAdded(await create.mutateAsync(task))} />
-      {added && <p role="status" className="state">Added “{added.title}”{added.projectId ? "" : " to Inbox"}. <Link to={`/tasks/${encodeURIComponent(added.id)}`} onClick={onClose}>View task</Link></p>}
+      <Composer startOpen quick dueDate={() => null} onCancel={onClose} onCreate={async (task) => { await create.mutateAsync(task); onClose(); }} />
     </div>
   </div>;
 }

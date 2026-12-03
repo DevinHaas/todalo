@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useEnergy } from "./energy-screens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commentReads, comments as commentTransport } from "./runtime";
+import { attachmentReads, attachments as attachmentTransport, commentReads, comments as commentTransport } from "./runtime";
+import { attachmentMutations } from "./attachments";
 import { commentMutations } from "./comments";
 import { operationId, type NewTask, type TaskDto } from "./tasks";
 import { useTaskWrites } from "./task-writes";
@@ -9,7 +10,7 @@ import { useOrganizationMutations } from "./organization-screens";
 import type { CommentSlots } from "./task-sheet";
 import type { Account } from "./session";
 import { useGoalSlots, useMilestoneSlots } from "./goal-screens";
-import { inlineError } from "./toasts";
+import { inlineError, toasts } from "./toasts";
 import { useBulkWrites } from "./bulk-screens";
 import type { Horizon } from "../../../packages/server/src/task-dto";
 
@@ -29,6 +30,8 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
   const add = useMutation(mutations.add);
   const remove = useMutation(mutations.remove);
   const list = useQuery({ ...commentReads.task(userId, task?.id ?? ""), enabled: Boolean(task) });
+  const files = useQuery({ ...attachmentReads.task(userId, task?.id ?? ""), enabled: Boolean(task) });
+  const fileWrites = useMemo(() => attachmentMutations(attachmentTransport, cache, userId), [cache, userId]);
   const goals = useGoalSlots(userId, "tasks", task?.id);
   const milestone = useMilestoneSlots(userId, task?.id);
   const energy = useEnergy(userId, Boolean(task));
@@ -39,6 +42,16 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
     add: (body) => add.mutateAsync({ taskId: task.id, body, id: operationId() }),
     remove: (comment) => remove.mutate({ taskId: task.id, id: comment.id }),
     error: inlineError(add.error ?? remove.error ?? undefined, ""),
+    files: {
+      state: files,
+      attach: (picked) => fileWrites.attach(task.id, picked),
+      remove: (attachment) => void fileWrites.remove(task.id, attachment.id).catch((error: Error) => toasts.add({ title: "Could not delete the file", description: error.message })),
+      bytes: attachmentTransport.bytes,
+      href: attachmentTransport.href,
+      save: attachmentTransport.save && ((attachment) => void attachmentTransport.save!(attachment).then(
+        saved => saved && toasts.add({ title: `Saved ${saved.name}`, description: saved.location }),
+        (error: Error) => toasts.add({ title: "Could not save the file", description: error.message }))),
+    },
   };
   return {
     onComplete: writes.actions.complete,

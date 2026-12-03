@@ -38,10 +38,10 @@ describe("task trees", () => {
 describe("Today read model", () => {
   it("groups open tasks into overdue and today in the viewer's local day, keeping subtasks under parents", () => {
     const tasks = [
-      task("child", { parentId: "parent", dueDate: local(4, 9) }),
+      task("child", { parentId: "parent", dueDate: local(4, 19) }),
       task("overdue", { dueDate: local(3, 23, 59) }),
       task("midnight", { dueDate: local(4) }),
-      task("parent", { dueDate: local(4, 8) }),
+      task("parent", { dueDate: local(4, 18) }),
       task("tomorrow", { dueDate: local(5) }),
       task("undated"),
       task("done-overdue", { dueDate: local(1), status: "done" }),
@@ -49,6 +49,18 @@ describe("Today read model", () => {
     const sections = todaySections(tasks, now);
     expect(sections.overdue.map(item => item.id)).toEqual(["overdue"]);
     expect(sections.today.map(item => item.id)).toEqual(["midnight", "parent", "child"]);
+  });
+
+  it("moves a timed task to overdue once its slot (or its time) has passed, as Todoist", () => {
+    const at = (hour: number) => new Date(local(4, hour));
+    const slot = task("slot", { dueDate: local(4, 9), dueDateEnd: local(4, 10) });
+    const timed = task("timed", { dueDate: local(4, 9) });
+    const allDay = task("all-day", { dueDate: local(4) });
+    expect(todaySections([slot, timed, allDay], at(8)).overdue).toEqual([]);
+    const midSlot = todaySections([slot, timed, allDay], new Date(local(4, 9, 30)));
+    expect(midSlot.overdue.map(item => item.id)).toEqual(["timed"]);
+    expect(midSlot.today.map(item => item.id)).toEqual(["slot", "all-day"]);
+    expect(todaySections([slot, timed, allDay], at(23)).overdue.map(item => item.id)).toEqual(["slot", "timed"]);
   });
 
   it("formats legacy date labels", () => {
@@ -316,11 +328,10 @@ describe("task write controls", () => {
     expect(live).toMatch(/<button type="button" class="composer">/);
   });
 
-  it("opens the composer with a title input and Add description filed to Today or the Inbox", () => {
+  it("opens the composer with a title input filed to Today or the Inbox", () => {
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const todayForm = render(createElement(Composer, { startOpen: true, dueDate: () => midnight.toISOString(), onCreate: async () => {} }));
     expect(todayForm).toContain('aria-label="Task name"');
-    expect(todayForm).toContain('>Add description<');
     expect(todayForm).toContain("Today");
     expect(render(createElement(Composer, { startOpen: true, dueDate: () => null, onCreate: async () => {} }))).toContain("Inbox");
   });

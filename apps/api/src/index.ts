@@ -382,6 +382,8 @@ const app = createApi(dependencies)
   allowedOrigins: dependencies.allowedOrigins,
   createFileTasks: attachments.createFileTasks,
   list: attachments.listTaskAttachments,
+  add: attachments.addTaskAttachments,
+  remove: attachments.deleteAttachment,
   read: attachments.readAttachment,
 })).use(createCommentRoutes({
   verify,

@@ -324,8 +324,14 @@ export function taskMutations(transport: TaskTransport, cache: QueryClient, user
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const startOfDay = (now: Date) => { const day = new Date(now); day.setHours(0, 0, 0, 0); return day; };
 export const isDueToday = (task: Pick<TaskDto, "dueDate">, now = new Date()) => task.dueDate !== null && sameDay(new Date(task.dueDate), now);
-export const isOverdue = (task: Pick<TaskDto, "dueDate">, now = new Date()) =>
-  task.dueDate !== null && new Date(task.dueDate) < startOfDay(now) && !isDueToday(task, now);
+/** A past day; or, today and timed (local midnight is all-day), once its slot's end, else its time, has passed (Todoist). */
+export const isOverdue = (task: Pick<TaskDto, "dueDate"> & { dueDateEnd?: string | null }, now = new Date()) => {
+  if (task.dueDate === null) return false;
+  const due = new Date(task.dueDate);
+  if (due < startOfDay(now)) return true;
+  if (!sameDay(due, now) || (!due.getHours() && !due.getMinutes())) return false;
+  return new Date(task.dueDateEnd ?? task.dueDate) < now;
+};
 
 /** Depth-first: every task follows its visible parent, at any depth (MAX_SUBTASK_DEPTH). */
 export function treeOrder<T extends { id: string; parentId: string | null }>(tasks: T[]): T[] {
@@ -366,7 +372,7 @@ export function treeDepths(tasks: readonly { id: string; parentId: string | null
 /** Today list groups; completed tasks are hidden unless Display shows them (legacy default off). */
 export function todaySections(tasks: TaskDto[], now = new Date(), showCompleted = false) {
   const open = showCompleted ? tasks : tasks.filter(task => task.status !== "done");
-  return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now))) };
+  return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))) };
 }
 
 const month = new Intl.DateTimeFormat("en-US", { month: "short" });

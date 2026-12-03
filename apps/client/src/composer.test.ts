@@ -37,7 +37,7 @@ describe("smart quick add composer", () => {
     expect(html).toContain('aria-label="More options"');
     expect(html).toContain('aria-label="Deadline: none"');
     expect(html).toContain('aria-label="Priority: Priority 4 — normal"');
-    expect(html).toContain(">Priority 4<");
+    expect(html).toContain(">Priority<");
     expect(html).toContain('aria-label="Position: bottom"');
     // An insert next to a task has no top/bottom toggle; projects still loading keep the composer's own.
     const insert = render(createElement(Composer, { startOpen: true, dueDate: () => null, projectId: "work", placement: { edge: "below", anchorId: "t" }, onCreate: async () => {} }));
@@ -45,14 +45,13 @@ describe("smart quick add composer", () => {
     expect(insert).toContain('aria-label="Project: This project"');
   });
 
-  it("hides the description behind Add description and shows the legacy disabled Reminders/Attachment pills as icons", () => {
+  it("inline: the compact Todoist row (title, one line of chips, close and send), description behind +", () => {
     const html = render(createElement(Composer, { startOpen: true, dueDate: () => null, onCreate: async () => {} }));
+    expect(html).toContain('class="dialog quick-add inline-quick-add"');
     expect(html).not.toContain('aria-label="Description"');
-    expect(html).toContain(">Add description</button>");
+    for (const gone of ["Add description", "Cancel", "Attachment", ">Add task<"]) expect(html).not.toContain(gone);
     expect(html).toContain('class="chip chip-icon" disabled="" aria-label="Reminders"');
-    expect(html).toContain('class="chip chip-icon" disabled="" aria-label="Attachment"');
-    // No divider line or text-less footer border: the footer is plain flex.
-    expect(html).toContain('class="composer-footer"');
+    expect(html).toContain('aria-label="Close"');
   });
 
   it("quick add: chips, Inbox chip, and Ramble (empty) with no description/Cancel/Add task text buttons", () => {

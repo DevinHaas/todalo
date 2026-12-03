@@ -1,6 +1,6 @@
 import { usePhone } from "./mobile-nav";
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type SetStateAction } from "react";
-import { AlarmClock, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, Goal, Hash, Inbox, Paperclip, Plus, Tag, X } from "lucide-react";
+import { AlarmClock, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, Goal, Hash, Inbox, Plus, Tag, X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router";
 import type { QuickAddMatch } from "@todalo/ramble/quick-add";
 import {
@@ -161,7 +161,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   useEffect(() => {
     if (!open || quick || editing || customRepeat) return;
     // A chip's menu may render on the body (popover.tsx, phone row): picking from it is not "elsewhere".
-    const outside = (event: PointerEvent) => { if (!form.current?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover")) closeNow.current(false); };
+    const outside = (event: PointerEvent) => { if (!(form.current?.closest(".inline-quick-add") ?? form.current)?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover")) closeNow.current(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, quick, editing, customRepeat]);
@@ -261,21 +261,23 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const deadline = fromDateValue(metadata.deadline);
   const projects: Option<string>[] = [{ value: "", label: "Inbox", icon: <Inbox /> },
     ...projectOptions(choices.projects, projectId).map(choice => ({ value: choice.id, label: choice.name, icon: <Hash /> }))];
-  const priorityName = metadata.priority === 4 && quick ? "Priority" : `Priority ${metadata.priority}`;
+  const priorityName = metadata.priority === 4 ? "Priority" : `Priority ${metadata.priority}`;
   const chips = <ComposerChips describing={describing} onDescribe={setDescribing} labels={choices.labels} metadata={metadata} setMetadata={setMetadata}
-    schedule={schedule} label={label} time={time} today={today} priorityName={priorityName} quick={quick} position={position} setPosition={setPosition}
+    schedule={schedule} label={label} time={time} today={today} priorityName={priorityName} position={position} setPosition={setPosition}
     onCustomRepeat={setCustomRepeat} actions={scheduleActions} />;
   // A sub-task's project is its parent's: shown, not picked.
   const projectPicker = parentId ? <span className="chip">{projectId ? <Hash /> : <Inbox />}{projectId ? choices.projects?.find(item => item.id === projectId)?.name ?? "Project" : "Inbox"}</span>
-    : <Dropdown label="Project" value={project ?? ""} options={projects} onChange={(value) => setProject(value || null)} className={quick ? "chip" : "chip project-picker"} chevron={!quick} />;
+    : <Dropdown label="Project" value={project ?? ""} options={projects} onChange={(value) => setProject(value || null)} className="chip" chevron={false} />;
   // Legacy composer waveform: Ramble with this draft's date as the default (ticket 21).
   const ramble = (className: string) => routed && <Link to={schedule.date ? `/ramble?date=${dateValue(schedule.date)}` : "/ramble"} className={className} aria-label="Open Ramble" onClick={() => close()}><AudioLines /></Link>;
   // Quick add's one action: save an edit, send a title, or (empty) open Ramble.
   const primary = editing ? <button type="submit" className="quick-primary" aria-label="Save task" disabled={pending || !title.trim()}><Check /></button>
     : title.trim() ? <button type="submit" className="quick-primary" aria-label="Add task" disabled={pending}><ArrowUp /></button>
     : ramble("quick-primary") || <button type="submit" className="quick-primary" aria-label="Add task" disabled><AudioLines /></button>;
-  return <>
-    <form ref={formRef} className={quick ? "composer-form quick" : "composer-form"} onSubmit={(event) => { event.stopPropagation(); void submit(event); }}
+  // Every composer has the quick add's layout; an inline one (lists, Upcoming days) is the
+  // compact Todoist row: title line, then one line of chips with close and send.
+  const body = <>
+    <form ref={formRef} className="composer-form quick" onSubmit={(event) => { event.stopPropagation(); void submit(event); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }} data-region="composer">
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="quick-add-title">
@@ -303,30 +305,23 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
           </div>)}
         </div>}
       </div>
-      {describing ? <input autoFocus aria-label="Description" placeholder="Description" value={description} onChange={(event) => setDescription(event.target.value)} />
-        : !quick && <button type="button" className="text-action add-description" onClick={() => setDescribing(true)}>Add description</button>}
-      {quick && phone ? <div className="composer-bar">
+      {describing && <input autoFocus aria-label="Description" placeholder="Description" value={description} onChange={(event) => setDescription(event.target.value)} />}
+      {phone ? <div className="composer-bar">
         {/* Phone, as Todoist: one row of chips (and the project) that scrolls sideways under a pinned Ramble / send button. */}
         <div className="composer-scroll" data-scroll-row="">{chips}{projectPicker}</div>
         {primary}
       </div> : chips}
-      {quick ? !phone && <div className="composer-footer">
+      {!phone && <div className="composer-footer">
         {projectPicker}
         <div className="composer-actions">
           <button type="button" className="icon-button quick-close" aria-label="Close" onClick={() => close()}><X /></button>
           {primary}
         </div>
-      </div> : <div className="composer-footer">
-        {projectPicker}
-        <div className="composer-actions">
-          {ramble("icon-button")}
-          <button type="button" className="button ghost" onClick={() => close()}>Cancel</button>
-          <button type="submit" className="button" disabled={!title.trim() || pending}>{pending ? "Adding…" : "Add task"}</button>
-        </div>
       </div>}
     </form>
     {customRepeat && <CustomRepeatDialog recurrence={schedule.recurrence} onClose={() => setCustomRepeat(false)} onConfirm={(recurrence) => { changeRepeat(recurrence); setCustomRepeat(false); }} />}
   </>;
+  return quick ? body : <div className="dialog quick-add inline-quick-add">{body}</div>;
 }
 
 // The composer's own project stays selectable while the list loads (or if it failed).
@@ -428,10 +423,10 @@ interface ScheduleActions { date(date: Date | undefined): void; start(time: stri
 type ComposerMetadata = { priority: number; deadline: string; labelIds: string[] };
 
 /** The composer's chips (labels, date, deadline, priority): memoised, so a title keystroke skips them. */
-const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labels, metadata, setMetadata, schedule, label, time, today, priorityName, quick, position, setPosition, onCustomRepeat, actions }: {
+const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labels, metadata, setMetadata, schedule, label, time, today, priorityName, position, setPosition, onCustomRepeat, actions }: {
   describing: boolean; onDescribe(value: boolean): void; labels: Choice[] | undefined;
   metadata: ComposerMetadata; setMetadata: Dispatch<SetStateAction<ComposerMetadata>>;
-  schedule: ReturnType<typeof scheduleOf>; label: string; time: string; today: boolean; priorityName: string; quick: boolean;
+  schedule: ReturnType<typeof scheduleOf>; label: string; time: string; today: boolean; priorityName: string;
   position: Placement | undefined; setPosition: Dispatch<SetStateAction<Placement | undefined>>; onCustomRepeat(value: boolean): void; actions: ScheduleActions;
 }) {
   const deadline = fromDateValue(metadata.deadline);
@@ -466,7 +461,6 @@ const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labe
       onChange={(priority) => setMetadata(current => ({ ...current, priority }))} triggerContent={<><Flag data-priority={metadata.priority} />{priorityName}</>} />
     {/* ponytail: legacy stub pills, no feature behind them yet. */}
     <button type="button" className="chip chip-icon" disabled aria-label="Reminders" title="Reminders"><AlarmClock /></button>
-    {!quick && <button type="button" className="chip chip-icon" disabled aria-label="Attachment" title="Attachment"><Paperclip /></button>}
     {(position?.edge === "top" || position?.edge === "bottom") && <button type="button" className="chip" aria-label={`Position: ${position.edge}`}
       onClick={() => setPosition({ edge: position.edge === "top" ? "bottom" : "top" })}>{position.edge === "top" ? "Add at top" : "Add at bottom"}</button>}
   </div>;

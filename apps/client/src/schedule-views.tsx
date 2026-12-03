@@ -493,7 +493,7 @@ export function TodaySchedule({ tasks, events = [], slots, now = new Date() }: {
   const { showCompleted } = useDisplay();
   const shown = tasks.filter(task => onCalendar(task, showCompleted));
   const today = shown.filter(task => isDueToday(task, now));
-  const allDay = [...shown.filter(task => isOverdue(task, now) && (showCompleted || task.status !== "done")), ...today.filter(task => !isTimed(task))];
+  const allDay = [...shown.filter(task => isOverdue(task, now) && !isDueToday(task, now) && (showCompleted || task.status !== "done")), ...today.filter(task => !isTimed(task))];
   const todayEvents = eventsByDay(events).get(dayKey(now)) ?? [];
   return <ScheduleGrid days={[startOfDay(now)]} byDay={new Map([[dayKey(now), today]])} eventDays={new Map([[dayKey(now), todayEvents]])} slots={slots} header={
     <div className="all-day single"><span className="all-day-label">All day</span><div className="all-day-cell">

@@ -19,6 +19,12 @@ export interface AttachmentTransport {
   href?(id: string): string;
   /** Native: Rust downloads with the Keychain bearer and saves to a user-visible folder. */
   save?(attachment: AttachmentDto): Promise<SavedFile | null>;
+  /** Adds the files to the task; null when the task is missing or not the user's. */
+  attach(taskId: string, files: File[]): Promise<AttachmentDto[] | null>;
+  /** false when the attachment is already gone. */
+  remove(id: string): Promise<boolean>;
+  /** The bytes, for an image preview (a blob URL). */
+  bytes(id: string): Promise<ArrayBuffer>;
 }
 
 export function browserAttachmentTransport(fetcher: typeof fetch = fetch): AttachmentTransport {
@@ -43,11 +49,32 @@ export function browserAttachmentTransport(fetcher: typeof fetch = fetch): Attac
     },
     list: async (taskId) => (await request<{ attachments: AttachmentDto[] }>(`/api/v1/tasks/${encodeURIComponent(taskId)}/attachments`))?.attachments ?? null,
     href: (id) => `/api/v1/attachments/${encodeURIComponent(id)}`,
+    attach: async (taskId, files) => {
+      const body = new FormData();
+      files.forEach(file => body.append("files", file));
+      return (await request<{ attachments: AttachmentDto[] }>(`/api/v1/tasks/${encodeURIComponent(taskId)}/attachments`, { method: "POST", body }))?.attachments ?? null;
+    },
+    remove: async (id) => Boolean(await request<{ ok: true }>(`/api/v1/attachments/${encodeURIComponent(id)}`, { method: "DELETE" })),
+    bytes: async (id) => {
+      let response: Response;
+      try { response = await fetcher(`/api/v1/attachments/${encodeURIComponent(id)}`, { credentials: "same-origin" }); }
+      catch { throw new AccountTransportError("CONNECTION_FAILED"); }
+      if (!response.ok) throw new AccountTransportError(response.status === 401 ? "UNAUTHENTICATED" : "DOWNLOAD_FAILED");
+      return response.arrayBuffer();
+    },
   };
 }
 
 /** Header-safe JSON: non-ASCII characters become \u escapes that serde decodes. */
 export const asciiJson = (value: unknown) => JSON.stringify(value).replace(/[\u007f-￿]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/** The files back to back plus their metadata: one raw IPC body Rust re-validates. */
+async function packFiles(files: File[]) {
+  const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
+  let offset = 0;
+  for (const file of files) { bytes.set(new Uint8Array(await file.arrayBuffer()), offset); offset += file.size; }
+  return { bytes, metadata: asciiJson(files.map(file => ({ name: file.name, type: file.type, size: file.size }))) };
+}
 
 export function attachmentTransport(): AttachmentTransport {
   if (!isTauri()) return browserAttachmentTransport();
@@ -59,12 +86,15 @@ export function attachmentTransport(): AttachmentTransport {
     // One raw IPC body (the files back to back) plus their metadata; Rust
     // re-validates the limits and builds the multipart request.
     async upload(projectId, files) {
-      const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
-      let offset = 0;
-      for (const file of files) { bytes.set(new Uint8Array(await file.arrayBuffer()), offset); offset += file.size; }
-      const metadata = asciiJson(files.map(file => ({ name: file.name, type: file.type, size: file.size })));
+      const { bytes, metadata } = await packFiles(files);
       return (await command<FileTasksDto | null>("upload_files", bytes, { headers: { "x-todalo-project": projectId, "x-todalo-files": metadata } }))?.tasks ?? null;
     },
+    async attach(taskId, files) {
+      const { bytes, metadata } = await packFiles(files);
+      return (await command<{ attachments: AttachmentDto[] } | null>("attach_files", bytes, { headers: { "x-todalo-task": taskId, "x-todalo-files": metadata } }))?.attachments ?? null;
+    },
+    remove: async (id) => Boolean(await command<unknown>("delete_attachment", { id })),
+    bytes: (id) => command<ArrayBuffer>("attachment_bytes", { id }),
     list: async (taskId) => (await command<{ attachments: AttachmentDto[] } | null>("attachments", { id: taskId }))?.attachments ?? null,
     save: (attachment) => command<SavedFile | null>("save_attachment", { id: attachment.id, name: attachment.name }),
   };
@@ -91,6 +121,17 @@ export function attachmentMutations(transport: AttachmentTransport, cache: Query
       // File tasks are undated, so only the project's task list changes.
       await cache.invalidateQueries({ queryKey: projectKeys.detail(userId, projectId) });
       return tasks;
+    },
+    async attach(taskId: string, files: File[]) {
+      validateAttachmentFiles(files);
+      const added = await transport.attach(taskId, files);
+      if (!added) throw new AccountTransportError("TASK_NOT_FOUND");
+      await cache.invalidateQueries({ queryKey: attachmentKeys.task(userId, taskId) });
+      return added;
+    },
+    async remove(taskId: string, id: string) {
+      await transport.remove(id);
+      await cache.invalidateQueries({ queryKey: attachmentKeys.task(userId, taskId) });
     },
   };
 }

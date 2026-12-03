@@ -84,7 +84,8 @@ describe("native attachment transport", () => {
 
 describe("attachment cache and uploads", () => {
   const transport = (tasks: { id: string; title: string }[] | null): AttachmentTransport & { uploads: number } => {
-    const result = { uploads: 0, upload: async () => { result.uploads += 1; return tasks; }, list: async () => [] };
+    const result = { uploads: 0, upload: async () => { result.uploads += 1; return tasks; }, list: async () => [],
+      attach: async () => null, remove: async () => true, bytes: async () => new ArrayBuffer(0) };
     return result;
   };
 

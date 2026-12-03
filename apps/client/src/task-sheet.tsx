@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useContext, useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
-  ArrowDown, ArrowUp, CalendarDays, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
+  ArrowDown, ArrowUp, CalendarDays, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Paperclip, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
 } from "lucide-react";
 import { MAX_SUBTASK_DEPTH } from "../../../packages/db/src/task-parent-validation";
 import type { CommentDto } from "../../../packages/server/src/comment-dto";
+import type { AttachmentDto } from "../../../packages/server/src/attachment-limits";
 import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
 import {
   dateInputValue, deadlineLabel, horizonNames, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
@@ -46,6 +47,19 @@ export interface CommentSlots {
   add(body: string): Promise<unknown>;
   remove(comment: CommentDto): void;
   error?: string | null;
+  /** The task's attachments, shown in the thread as Todoist's file comments (paperclip, paste). */
+  files?: FileSlots;
+}
+
+export interface FileSlots {
+  state: ReadState<AttachmentDto[] | null>;
+  attach(files: File[]): Promise<unknown>;
+  remove(attachment: AttachmentDto): void;
+  /** Bytes for an image preview. */
+  bytes(id: string): Promise<ArrayBuffer>;
+  /** Browser: a download link. Native: save the file instead. */
+  href?(id: string): string;
+  save?(attachment: AttachmentDto): void;
 }
 
 /**
@@ -455,34 +469,87 @@ function Avatar({ author }: { author: { name: string; image: string | null } }) 
     : <span className="avatar sheet-avatar" aria-hidden="true">{author.name.slice(0, 1).toUpperCase() || "?"}</span>;
 }
 
+/** An image attachment's preview: its bytes as a blob URL, freed on unmount. */
+function AttachmentImage({ attachment, bytes }: { attachment: AttachmentDto; bytes: FileSlots["bytes"] }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true, made: string | undefined;
+    bytes(attachment.id).then(data => {
+      if (!live) return;
+      made = URL.createObjectURL(new Blob([data], { type: attachment.mediaType }));
+      setUrl(made);
+    }, () => { if (live) setFailed(true); });
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [attachment.id, attachment.mediaType, bytes]);
+  if (failed) return <span className="comment-file"><Paperclip />{attachment.name}</span>;
+  return url ? <img className="comment-image" src={url} alt={attachment.name} /> : <span className="comment-image loading" aria-label={`Loading ${attachment.name}`} />;
+}
+
+function AttachmentBody({ attachment, files }: { attachment: AttachmentDto; files: FileSlots }) {
+  const image = attachment.mediaType.startsWith("image/");
+  const content = image ? <AttachmentImage attachment={attachment} bytes={files.bytes} />
+    : <span className="comment-file"><Paperclip />{attachment.name}<span className="muted-count">{Math.max(1, Math.ceil(attachment.byteSize / 1024))} KB</span></span>;
+  return files.href ? <a className="comment-attachment" href={files.href(attachment.id)} download={attachment.name}>{content}</a>
+    : <button type="button" className="comment-attachment" aria-label={`Save ${attachment.name}`} onClick={() => files.save?.(attachment)}>{content}</button>;
+}
+
 function Comments({ task, slots }: { task: TaskDto; slots: CommentSlots }) {
   const [open, setOpen] = useState(true);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  const list = slots.state.data ?? [];
-  const count = slots.state.data ? list.length : task.commentCount ?? 0;
+  const [uploading, setUploading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const files = slots.files;
+  // Comments and files in one thread, oldest first, as Todoist shows a file comment.
+  type Entry = { at: string; comment: CommentDto; attachment?: undefined } | { at: string; comment?: undefined; attachment: AttachmentDto };
+  const thread: Entry[] = [
+    ...(slots.state.data ?? []).map(comment => ({ at: comment.createdAt, comment })),
+    ...(files?.state.data ?? []).map(attachment => ({ at: attachment.createdAt ?? "", attachment })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const count = slots.state.data ? thread.length : task.commentCount ?? 0;
   async function add() {
     if (!body.trim() || busy) return;
     setBusy(true);
     try { await slots.add(body.trim()); setBody(""); } catch { /* shown through slots.error; the text is kept */ } finally { setBusy(false); }
+  }
+  async function attach(picked: File[]) {
+    if (!files || !picked.length || uploading) return;
+    setUploading(true); setFileError(null);
+    try { await files.attach(picked); } catch (reason) { setFileError(reason instanceof Error ? reason.message : "The files could not be attached. Try again."); } finally { setUploading(false); }
   }
   return <section className="sheet-section" aria-label="Comments">
     <SectionHeader title={<>Comments{count > 0 && <span className="muted-count">{count}</span>}</>} open={open} onToggle={() => setOpen(value => !value)} />
     {open && <>
       {slots.state.status === "pending" && <LinesSkeleton rows={2} label="Loading comments" />}
       {slots.state.status === "error" && <p className="state"><span role="alert">{slots.state.error?.message ?? "Comments could not be loaded."}</span> <button type="button" className="text-action" onClick={slots.onRetry}>Try again</button></p>}
-      {list.length > 0 && <ul className="comment-list">{list.map(comment => <li key={comment.id} className="comment">
-        <Avatar author={comment.author} />
+      {thread.length > 0 && <ul className="comment-list">{thread.map(item => item.comment ? <li key={item.comment.id} className="comment">
+        <Avatar author={item.comment.author} />
         <div className="comment-content">
-          <p className="comment-head"><strong>{comment.author.name}</strong><time dateTime={comment.createdAt}>{commentTime(comment.createdAt)}</time>
-            <button type="button" className="icon-button row-delete" aria-label="Delete comment" onClick={() => slots.remove(comment)}><X /></button></p>
-          <p className="comment-body">{linkify(comment.body)}</p>
+          <p className="comment-head"><strong>{item.comment.author.name}</strong><time dateTime={item.comment.createdAt}>{commentTime(item.comment.createdAt)}</time>
+            <button type="button" className="icon-button row-delete" aria-label="Delete comment" onClick={() => slots.remove(item.comment)}><X /></button></p>
+          <p className="comment-body">{linkify(item.comment.body)}</p>
+        </div>
+      </li> : files && <li key={item.attachment.id} className="comment">
+        <Avatar author={slots.author} />
+        <div className="comment-content">
+          <p className="comment-head"><strong>{slots.author.name}</strong>{item.at && <time dateTime={item.at}>{commentTime(item.at)}</time>}
+            <button type="button" className="icon-button row-delete" aria-label={`Delete ${item.attachment.name}`} onClick={() => files.remove(item.attachment)}><X /></button></p>
+          <AttachmentBody attachment={item.attachment} files={files} />
         </div>
       </li>)}</ul>}
       {slots.error && <p role="alert" className="form-error">{slots.error}</p>}
-      <div className="comment-composer">
+      {fileError && <p role="alert" className="form-error">{fileError}</p>}
+      {uploading && <p role="status" className="state">Attaching…</p>}
+      <div className="comment-composer" onPaste={(event) => { const pasted = Array.from(event.clipboardData.files); if (pasted.length && files) { event.preventDefault(); void attach(pasted); } }}>
         <Avatar author={slots.author} />
-        <AutoGrow aria-label="Comment" placeholder="Comment" value={body} onChange={setBody} onEnter={() => void add()} />
+        <div className="comment-field">
+          <AutoGrow aria-label="Comment" placeholder="Comment" value={body} onChange={setBody} onEnter={() => void add()} />
+          {/* A label keeps the picker a direct user gesture in WKWebView. */}
+          {files && <label className="icon-button comment-attach" aria-label="Attach files" title="Attach files" aria-disabled={uploading || undefined}><Paperclip />
+            <input className="file-input" type="file" multiple disabled={uploading} onChange={(event) => { const picked = Array.from(event.target.files ?? []); event.target.value = ""; void attach(picked); }} />
+          </label>}
+        </div>
       </div>
     </>}
   </section>;

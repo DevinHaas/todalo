@@ -8,6 +8,8 @@ import { writeUser, type ProjectStore } from "./project-routes";
 export interface AttachmentStore extends Pick<ProjectStore, "verify" | "allowedOrigins"> {
   createFileTasks(userId: string, projectId: string, files: UploadedFile[]): Promise<FileTasksDto["tasks"]>;
   list(userId: string, taskId: string): Promise<AttachmentDto[]>;
+  add(userId: string, taskId: string, files: UploadedFile[]): Promise<AttachmentDto[]>;
+  remove(userId: string, id: string): Promise<void>;
   read(userId: string, id: string): Promise<StoredAttachment>;
 }
 
@@ -42,6 +44,20 @@ export function createAttachmentRoutes(store: AttachmentStore) {
       if (!userId) return status(401, UNAUTHENTICATED);
       try { return { attachments: await store.list(userId, params.id) }; }
       catch (error) { return failure(error, "task", status); }
+    })
+    .post("/tasks/:id/attachments", async ({ request, params, status }) => {
+      const userId = await writeUser(store, request);
+      if (userId === "forbidden") return status(403, FORBIDDEN);
+      if (!userId) return status(401, UNAUTHENTICATED);
+      try { return status(201, { attachments: await store.add(userId, params.id, uploadedFiles(await readUploadForm(request))) }); }
+      catch (error) { return failure(error, "task", status); }
+    }, { parse: "none" })
+    .delete("/attachments/:id", async ({ request, params, status }) => {
+      const userId = await writeUser(store, request);
+      if (userId === "forbidden") return status(403, FORBIDDEN);
+      if (!userId) return status(401, UNAUTHENTICATED);
+      try { await store.remove(userId, params.id); return { ok: true }; }
+      catch (error) { return failure(error, "attachment", status); }
     })
     .get("/attachments/:id", async ({ request, params, status }) => {
       const userId = await store.verify(request.headers);

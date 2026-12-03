@@ -4,7 +4,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { tasks, taskAttachments } from "@todalo/db/schema";
-import { validateAttachmentFiles } from "./attachment-limits";
+import { validateAttachmentFiles, type AttachmentDto } from "./attachment-limits";
 import { AttachmentError, type UploadedFile } from "./attachment-http";
 import { getOwnedProject } from "./projects";
 import { fileContent, storeFile } from "./storage";
@@ -24,15 +24,31 @@ export async function createFileTasks(userId: string, projectId: string, files: 
   await requireOwnedProject(userId, projectId);
   try { validateAttachmentFiles(files); } catch (error) { throw new AttachmentError((error as Error).message, 400); }
   const newTasks = files.map(file => ({ id: crypto.randomUUID(), userId, projectId, title: file.name }));
-  const attachments = await Promise.all(files.map(async (file, index) => ({ id: crypto.randomUUID(), userId, taskId: newTasks[index].id, name: file.name, mediaType: file.type || "application/octet-stream", byteSize: file.size, content: await storeFile(new Uint8Array(await file.arrayBuffer())) })));
+  const attachments = await Promise.all(files.map(async (file, index) => ({ id: crypto.randomUUID(), userId, taskId: newTasks[index].id, name: file.name, mediaType: file.type || "application/octet-stream", byteSize: file.size, createdAt: new Date(), content: await storeFile(new Uint8Array(await file.arrayBuffer())) })));
   // Neon HTTP batch is one database transaction; a failed attachment insert
   // rolls back the task insertion as well.
   await db.batch([db.insert(tasks).values(newTasks), db.insert(taskAttachments).values(attachments)]);
   return newTasks.map(({ id, title }) => ({ id, title }));
 }
+const attachmentFields = { id: taskAttachments.id, name: taskAttachments.name, mediaType: taskAttachments.mediaType, byteSize: taskAttachments.byteSize, createdAt: taskAttachments.createdAt };
+
+const dto = (row: { createdAt: Date } & Omit<AttachmentDto, "createdAt">): AttachmentDto => ({ ...row, createdAt: row.createdAt.toISOString() });
+
+/** Files attached to an existing task (the sheet's comment paperclip). */
+export async function addTaskAttachments(userId: string, taskId: string, files: UploadedFile[]) {
+  await requireOwnedTask(userId, taskId);
+  try { validateAttachmentFiles(files); } catch (error) { throw new AttachmentError((error as Error).message, 400); }
+  const rows = await Promise.all(files.map(async file => ({ userId, taskId, name: file.name, mediaType: file.type || "application/octet-stream", byteSize: file.size, createdAt: new Date(), content: await storeFile(new Uint8Array(await file.arrayBuffer())) })));
+  return (await db.insert(taskAttachments).values(rows).returning(attachmentFields)).map(dto);
+}
+export async function deleteAttachment(userId: string, id: string) {
+  // ponytail: the R2 object stays, as with task deletes (storage.ts).
+  const deleted = await db.delete(taskAttachments).where(and(eq(taskAttachments.id, id), eq(taskAttachments.userId, userId))).returning({ id: taskAttachments.id });
+  if (!deleted.length) throw new AttachmentError("Attachment not found.", 404);
+}
 export async function listTaskAttachments(userId: string, taskId: string) {
   await requireOwnedTask(userId, taskId);
-  return db.select({ id: taskAttachments.id, name: taskAttachments.name, mediaType: taskAttachments.mediaType, byteSize: taskAttachments.byteSize }).from(taskAttachments).where(and(eq(taskAttachments.taskId, taskId), eq(taskAttachments.userId, userId))).orderBy(taskAttachments.createdAt);
+  return (await db.select(attachmentFields).from(taskAttachments).where(and(eq(taskAttachments.taskId, taskId), eq(taskAttachments.userId, userId))).orderBy(taskAttachments.createdAt)).map(dto);
 }
 export async function readAttachment(userId: string, id: string) {
   const [attachment] = await db.select().from(taskAttachments).where(and(eq(taskAttachments.id, id), eq(taskAttachments.userId, userId))).limit(1);

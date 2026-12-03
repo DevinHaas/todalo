@@ -151,6 +151,54 @@ pub async fn upload_files(
         .await?)
 }
 
+/// Raw body as `upload_files`; header `x-todalo-task` (ID). The files join the
+/// task (the sheet's comment paperclip). Ok(None) for missing and foreign tasks.
+#[tauri::command]
+pub async fn attach_files(
+    state: tauri::State<'_, NativeAuth>,
+    request: Request<'_>,
+) -> Result<Option<Value>, String> {
+    let task = header(&request, "x-todalo-task").unwrap_or_default();
+    if !valid_id(task) {
+        return Ok(None);
+    }
+    let (boundary, body) = multipart(&request)?;
+    Ok(state
+        .upload(&format!("/api/v1/tasks/{task}/attachments"), &boundary, body)
+        .await?)
+}
+
+/// Ok(None) for missing and foreign attachments alike.
+#[tauri::command]
+pub async fn delete_attachment(
+    state: tauri::State<'_, NativeAuth>,
+    id: String,
+) -> Result<Option<Value>, String> {
+    if !valid_id(&id) {
+        return Ok(None);
+    }
+    Ok(state
+        .write(reqwest::Method::DELETE, &format!("/api/v1/attachments/{id}"), None)
+        .await?)
+}
+
+/// An owned attachment's bytes as a raw IPC response, for the sheet's image
+/// previews (the webview makes a blob URL; no authenticated URL reaches it).
+#[tauri::command]
+pub async fn attachment_bytes(
+    state: tauri::State<'_, NativeAuth>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    if !valid_id(&id) {
+        return Err(INVALID.into());
+    }
+    let bytes = state
+        .download(&format!("/api/v1/attachments/{id}"), MAX_FILE_BYTES)
+        .await?
+        .ok_or("This attachment does not exist or you do not have access to it.")?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// The task's attachment metadata; Ok(None) for missing and foreign tasks alike.
 #[tauri::command]
 pub async fn attachments(

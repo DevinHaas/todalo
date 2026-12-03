@@ -6,7 +6,7 @@ export const MAX_PASTE_FILES = 5;
 export const ATTACHMENT_LIMIT_HINT = "Up to 5 files, 5 MB each and 10 MB per paste.";
 
 /** Allow-listed attachment metadata; the stored content and user ID never leave the server. */
-export interface AttachmentDto { id: string; name: string; mediaType: string; byteSize: number }
+export interface AttachmentDto { id: string; name: string; mediaType: string; byteSize: number; createdAt?: string }
 /** Each uploaded file becomes one task titled with the file name. */
 export interface FileTasksDto { tasks: { id: string; title: string }[] }
 

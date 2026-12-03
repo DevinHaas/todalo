@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFileTasks, listTaskAttachments, readAttachment } from "@todalo/server/attachments";
+import { addTaskAttachments, createFileTasks, deleteAttachment, listTaskAttachments, readAttachment } from "@todalo/server/attachments";
 import { createAttachmentRoutes } from "./attachment-routes";
 
 // The real shared operations run over an in-memory relational boundary, so
@@ -27,7 +27,7 @@ beforeEach(() => {
 const app = createAttachmentRoutes({
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
   allowedOrigins: new Set(["http://localhost:5173"]),
-  createFileTasks, list: listTaskAttachments, read: readAttachment,
+  createFileTasks, list: listTaskAttachments, read: readAttachment, add: addTaskAttachments, remove: deleteAttachment,
 });
 type Auth = { user?: string; cookie?: string; origin?: string };
 const headersFor = (auth: Auth) => {
@@ -59,14 +59,14 @@ describe("attachment API", () => {
     expect(tasks.map(task => task.title)).toEqual(["über's.bin", "two.txt"]);
     expect(boundary.rows.tasks.filter(task => tasks.some(created => created.id === task.id))).toEqual(expect.arrayContaining([expect.objectContaining({ userId: "alice", projectId: "work" })]));
     const { attachments } = await (await get(`/tasks/${tasks[0].id}/attachments`)).json() as { attachments: { id: string }[] };
-    expect(attachments).toEqual([{ id: expect.any(String), name: "über's.bin", mediaType: "application/octet-stream", byteSize: 4 }]);
+    expect(attachments).toEqual([{ id: expect.any(String), name: "über's.bin", mediaType: "application/octet-stream", byteSize: 4, createdAt: expect.any(String) }]);
     const download = await get(`/attachments/${attachments[0].id}`);
     expect([...new Uint8Array(await download.arrayBuffer())]).toEqual([0, 1, 254, 255]);
     expect(download.headers.get("content-disposition")).toBe(`attachment; filename="_ber_s.bin"; filename*=UTF-8''%C3%BCber%27s.bin`);
   });
 
   it("serves attachments created by the legacy app unchanged, as a sandboxed download", async () => {
-    expect(await (await get("/tasks/legacy-task/attachments")).json()).toEqual({ attachments: [{ id: "legacy", name: "scan (1).pdf", mediaType: "application/pdf", byteSize: 5 }] });
+    expect(await (await get("/tasks/legacy-task/attachments")).json()).toEqual({ attachments: [{ id: "legacy", name: "scan (1).pdf", mediaType: "application/pdf", byteSize: 5, createdAt: expect.any(String) }] });
     const download = await get("/attachments/legacy");
     expect([...new Uint8Array(await download.arrayBuffer())]).toEqual([...legacyBytes]);
     expect(Object.fromEntries(["content-type", "content-length", "x-content-type-options", "content-security-policy", "cache-control"].map(name => [name, download.headers.get(name)]))).toEqual({
@@ -74,6 +74,23 @@ describe("attachment API", () => {
       "content-security-policy": "default-src 'none'; sandbox", "cache-control": "private, no-store",
     });
     expect(download.headers.get("content-disposition")).toContain("filename*=UTF-8''scan%20%281%29.pdf");
+  });
+
+  it("attaches files to an owned task and deletes them, never a foreign one", async () => {
+    const attach = (task: string, auth: Auth = { user: "alice" }) => {
+      const body = new FormData(); body.append("files", file(new Uint8Array([1, 2, 3]), "photo.png", "image/png"));
+      return app.handle(new Request(`http://localhost/api/v1/tasks/${task}/attachments`, { method: "POST", headers: headersFor(auth), body }));
+    };
+    const remove = (id: string, user = "alice") => app.handle(new Request(`http://localhost/api/v1/attachments/${id}`, { method: "DELETE", headers: headersFor({ user }) }));
+    expect((await attach("bob-task")).status).toBe(404);
+    const response = await attach("legacy-task");
+    expect(response.status).toBe(201);
+    const { attachments } = await response.json() as { attachments: { id: string; name: string }[] };
+    expect(attachments).toEqual([expect.objectContaining({ name: "photo.png", mediaType: "image/png", byteSize: 3 })]);
+    expect(boundary.rows.tasks).toHaveLength(2);
+    expect((await remove("bob-file")).status).toBe(404);
+    expect((await remove(attachments[0].id)).status).toBe(200);
+    expect(boundary.rows.task_attachments.map(row => row.id)).toEqual(["legacy", "bob-file"]);
   });
 
   it("answers foreign and missing IDs identically at every boundary", async () => {
