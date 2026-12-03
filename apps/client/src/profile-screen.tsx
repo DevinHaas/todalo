@@ -1,5 +1,5 @@
 // Profile: who you are in todalo and how you are growing, as an overview with subpages
-// (like Duolingo's): the level ring around your avatar, the numbers at a glance, this
+// (like Duolingo's): your level and the bar toward the next, the numbers at a glance, this
 // week's streak, a row of your best badges and the ones you are closest to.
 // "See all" opens /profile/badges, the whole collection with filters.
 // The Today chip (ProgressChip) and the unlock moment (ProgressCelebrations) live here too.
@@ -62,29 +62,36 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
 const RANK = Object.fromEntries(RARITIES.map((rarity, at) => [rarity, at])) as Record<Rarity, number>;
 const rarityOf = (badge: BadgeDto) => badgeById(badge.id)?.rarity ?? "common";
 
-/** The avatar inside a ring that fills toward the next level, with the level on a pip. */
-export function LevelAvatar({ account, level, size = 80 }: { account: Account; level?: LevelDto; size?: number }) {
-  const box = size + 14, r = size / 2 + 5, round = 2 * Math.PI * r;
+function UserAvatar({ account, className, fontSize }: { account: Account; className?: string; fontSize: number }) {
+  return <Avatar className={className}>
+    {account.user.image && <AvatarImage src={account.user.image} alt="" />}
+    <AvatarFallback className="font-semibold" style={{ fontSize }}>{account.user.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+  </Avatar>;
+}
+
+/** The account menu's avatar, everywhere but the Profile: a ring that fills toward the next level, the level on a pip. */
+export function LevelAvatar({ account }: { account: Account }) {
+  const { data } = useQuery(progressQuery(account.user.id));
+  const level = data?.level;
+  const round = 2 * Math.PI * 14;
   const share = level ? (level.xp - level.floor) / (level.next - level.floor) : 0;
-  return <div className="relative flex-none" style={{ width: box, height: box }}>
-    <svg width={box} height={box} style={{ width: box, height: box }} className="absolute inset-0 -rotate-90" aria-hidden>
-      <circle cx={box / 2} cy={box / 2} r={r} fill="none" strokeWidth={3} className="stroke-muted" />
-      {level && <circle cx={box / 2} cy={box / 2} r={r} fill="none" strokeWidth={3} strokeLinecap="round" className="stroke-foreground transition-[stroke-dasharray] duration-700"
+  return <span className="level-avatar relative flex-none">
+    <svg viewBox="0 0 30 30" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+      <circle cx={15} cy={15} r={14} fill="none" strokeWidth={2} className="stroke-muted" />
+      {level && <circle cx={15} cy={15} r={14} fill="none" strokeWidth={2} strokeLinecap="round" className="stroke-foreground transition-[stroke-dasharray] duration-700"
         strokeDasharray={`${round * share} ${round}`} />}
     </svg>
-    <Avatar className="absolute inset-[7px] size-auto">
-      {account.user.image && <AvatarImage src={account.user.image} alt="" />}
-      <AvatarFallback className="font-semibold" style={{ fontSize: size * 0.38 }}>{account.user.name.slice(0, 1).toUpperCase()}</AvatarFallback>
-    </Avatar>
-    {level && <span className="absolute right-0 bottom-0 rounded-full border-2 border-background bg-foreground px-1.5 text-xs font-bold text-background tabular-nums" aria-hidden>{level.level}</span>}
-  </div>;
+    <UserAvatar account={account} className="absolute inset-[3px] size-auto" fontSize={12} />
+    {level && <span className="absolute -right-1 -bottom-1 rounded-full border border-sidebar bg-foreground px-1 text-[9px] leading-[13px] font-bold text-background tabular-nums"
+      aria-label={`Level ${level.level}`}>{level.level}</span>}
+  </span>;
 }
 
 function ProfileHero({ account, progress }: { account: Account; progress?: ProgressDto }) {
   const level = progress?.level;
   const share = level ? Math.round(((level.xp - level.floor) / (level.next - level.floor)) * 100) : 0;
   return <section className="mt-2 flex flex-col items-center gap-2 text-center sm:flex-row sm:gap-5 sm:text-left" aria-label="Level">
-    <LevelAvatar account={account} level={level} />
+    <UserAvatar account={account} className="size-20 flex-none" fontSize={30} />
     <div className="w-full min-w-0 flex-1">
       <p className="truncate text-xl font-semibold">{account.user.name}</p>
       <p className="text-xs-plus text-muted-foreground">
@@ -297,8 +304,22 @@ export function ProgressChip({ userId }: { userId: string }) {
     className="gap-1 text-muted-foreground tabular-nums">
     <StreakFlame state={flameState(data.streak)} size={16} className="size-4" />{current}
     <span className="mx-0.5 text-border" aria-hidden>·</span>
-    <span>Lv {data.level.level}</span>
+    <LevelRing level={data.level} />
   </Button>;
+}
+
+/** The level number inside a small ring that fills toward the next level. */
+function LevelRing({ level }: { level: LevelDto }) {
+  const round = 2 * Math.PI * 9;
+  const share = (level.xp - level.floor) / (level.next - level.floor);
+  return <span className="relative grid size-5 place-items-center text-[10px] font-semibold text-foreground">
+    <svg viewBox="0 0 20 20" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+      <circle cx={10} cy={10} r={9} fill="none" strokeWidth={1.75} className="stroke-muted" />
+      <circle cx={10} cy={10} r={9} fill="none" strokeWidth={1.75} strokeLinecap="round" className="stroke-foreground transition-[stroke-dasharray] duration-700"
+        strokeDasharray={`${round * share} ${round}`} />
+    </svg>
+    {level.level}
+  </span>;
 }
 
 /**

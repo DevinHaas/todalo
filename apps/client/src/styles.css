@@ -42,8 +42,9 @@ html[data-titlebar="overlay"] .sidebar-toggle { width: 2rem; height: 2rem; }
 .account-trigger { display: flex; align-items: center; gap: .5rem; padding: .25rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; font-size: .875rem; text-decoration: none; font-weight: 500; cursor: pointer; }
 .account-menu, .account-trigger { min-width: 0; max-width: 100%; }
 /* A long name ends in … on one line (the phone's Browse pill too). */
-.account-trigger > span:not(.avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-trigger > span:not(.avatar, .level-avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-trigger > .avatar { flex-shrink: 0; }
+.level-avatar { width: 1.875rem; height: 1.875rem; }
 .avatar { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: .875rem; }
 .account-trigger .chevron { width: .875rem; height: .875rem; color: var(--muted-foreground); }
 .add-row { display: flex; align-items: center; gap: .25rem; }
@@ -1215,7 +1216,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
     box-shadow: 0 4px 16px -6px rgb(0 0 0 / .18);
   }
   .sidebar .account-trigger { gap: .625rem; padding: 0 1.125rem 0 .4rem; font-size: 1.0625rem; font-weight: 600; }
-  .sidebar .account-trigger .avatar { width: 2.25rem; height: 2.25rem; font-size: .9375rem; }
+  .sidebar .account-trigger :is(.avatar, .level-avatar) { width: 2.25rem; height: 2.25rem; font-size: .9375rem; }
   .sidebar .account-trigger > svg { display: none; }
   .sidebar > .add-row { display: flex; gap: 0; padding: .25rem; }
   .sidebar > .add-row .add-task { display: none; }

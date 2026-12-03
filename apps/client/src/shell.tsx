@@ -28,7 +28,7 @@ import { KeyboardCommands, taskNeighbour, useCommandBindings } from "./keyboard-
 import { TaskContextMenu } from "./task-menu";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { useOpenSettings } from "./settings-nav";
-import { ProfileMenuLevel, ProgressCelebrations, ProgressChip } from "./profile-screen";
+import { LevelAvatar, ProfileMenuLevel, ProgressCelebrations, ProgressChip } from "./profile-screen";
 import { PersonalizationSync, useSidebarLayout } from "./personalization-screens";
 import { sidebarViews, type SidebarEntry } from "./personalization";
 import { CriteriaConfirmHost, GoalsSidebar, SeasonsSidebar, useGoalsShown, useMilestoneTaskIds, useTaskGoalOf } from "./goal-screens";
@@ -403,7 +403,7 @@ function AccountMenu({ account, onNavigate }: { account: Account; onNavigate: ()
   const divider = <div role="separator" className="mx-1 h-px bg-border" />;
   return <>
     <Popover label="Account menu" role="menu" className="account-menu [&>.popover]:w-60" triggerClassName="account-trigger"
-      trigger={<><span className="avatar">{account.user.name.slice(0, 1).toUpperCase()}</span><span>{account.user.name}</span><ChevronDown className="chevron" /></>}>
+      trigger={<><LevelAvatar account={account} /><span>{account.user.name}</span><ChevronDown className="chevron" /></>}>
       {close => {
         const show = (kind: ReleaseDialogKind) => () => { close(false); onNavigate(); setDialog(kind); };
         return <>
