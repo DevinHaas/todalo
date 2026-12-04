@@ -224,12 +224,13 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   titleActions?: ReactNode;
 }) {
   const [overdueOpen, setOverdueOpen] = useState(true);
+  const [doneOpen, setDoneOpen] = useState(false);
   const budget = useRowBudget();
   const header = <><div className="project-header"><h1 className="page-title">Today</h1><div className="ui" data-title-actions>{titleActions}</div></div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p>{banner}</>;
   if (state.status === "pending") return <div>{header}{calendar ? <CalendarSkeleton days={1} /> : <TaskListSkeleton />}</div>;
   if (!state.data) return <div>{header}<Failure error={state.error} onRetry={onRetry} /></div>;
   if (calendar) return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{calendar(state.data.tasks)}</div>;
-  const { overdue, today } = todaySections(state.data.tasks, now, showCompleted);
+  const { overdue, today, done } = todaySections(state.data.tasks, now, showCompleted);
   const tree = listTree([...overdue, ...today]);
   const todayEvents = events.filter(event => eventDayKey(event) === dayKey(now));
   // A failed refetch keeps the last list (and an open composer's draft) on screen.
@@ -248,6 +249,13 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       {today.length === 0 && overdue.length === 0 && todayEvents.length === 0 && <p className="state">Nothing is due today.</p>}
       {composer ?? <span className="composer" aria-disabled="true"><Plus />Add task</span>}
     </section>
+    {/* Completed today, like Overdue but closed until opened; a row's checkbox reopens it. */}
+    {done.length > 0 && <section>
+      <button type="button" className="section-toggle" aria-expanded={doneOpen} onClick={() => setDoneOpen(open => !open)}>
+        <ChevronDown className={doneOpen ? "" : "closed"} />Done<span className="muted-count">{done.length}</span>
+      </button>
+      {doneOpen && done.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} />)}
+    </section>}
   </div></div>;
 }
 

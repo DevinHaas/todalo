@@ -14,7 +14,7 @@ import { useBulkWrites } from "./bulk-screens";
 import { copyTaskLink } from "./links";
 import { inlineError } from "./toasts";
 import { durationOf, isTimed, nextSlot, scheduledDetails, unscheduledDetails } from "./schedule";
-import { horizonNames, operationId } from "./tasks";
+import { horizonNames } from "./tasks";
 import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
 import { calendarKeys, type CalendarEventDto } from "./calendar";
 import { energyChoices, useEnergy, type EnergySlots } from "./energy-screens";
@@ -94,7 +94,7 @@ export function TaskContextMenu({ userId, onOpen, children }: { userId: string; 
           <ContextMenuSubTrigger data-energy-menu=""><BatteryMedium />Energy</ContextMenuSubTrigger>
           <ContextMenuSubContent className="ui"><EnergyItems slots={taskEnergy} /></ContextMenuSubContent>
         </ContextMenuSub>}
-        {task.status !== "done" && <ContextMenuItem onClick={() => writes.complete.mutate({ task, operationId: operationId() })}><CircleCheck />Complete</ContextMenuItem>}
+        {task.status !== "done" && <ContextMenuItem onClick={() => writes.actions.complete(task)}><CircleCheck />Complete</ContextMenuItem>}
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onClick={() => writes.remove.mutate(task)}><Trash2 />Delete task</ContextMenuItem>
       </ContextMenuContent>}

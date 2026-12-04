@@ -1,11 +1,11 @@
-// todalo Pro's paywall (Duolingo-style): the member's own tree as the hero, the
+// todalo Pro's paywall in the onboarding's look (paper, ink, todalo red, Sanela, the footer shader's fog), the
 // landing page's plans and prices (packages/server/src/plans.ts), and what Pro adds.
 // Shown after onboarding, from Settings › Account, and when a Pro feature is tapped
 // while Free's limits are enforced (Membership.enforced, PREMIUM_ENFORCED on the API).
 // Buying comes next (StoreKit on iOS/Mac, Stripe on the web): the button says so.
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CalendarDays, Check, FolderOpen, Infinity as Forever, X } from "lucide-react";
-import { Sprout, onBrand } from "./sprout-face";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { footerShaderDefaults, mountFooterShader } from "../../web/components/landing/footer-shader";
+import { CalendarDays, FolderOpen, Infinity as Forever, Sparkles, X } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Account } from "./session";
 import { nativeFeedback } from "./feedback";
@@ -19,6 +19,8 @@ const OPEN = "todalo:paywall";
 let current: { plan: Plan; enforced: boolean } = { plan: "free", enforced: false };
 /** True when Free's limits apply to this account: the gate opens the paywall instead. */
 export const proLocked = () => current.enforced && !isPaid(current.plan);
+/** The same, from the account itself: for render-time reads (a saved calendar layout), which run before Paywall sets `current`. */
+export const planLocked = (member: Account["member"]) => (member?.enforced ?? false) && !isPaid(member?.plan ?? "free");
 export const openPaywall = (reason: PaywallReason) => window.dispatchEvent(new CustomEvent(OPEN, { detail: reason }));
 /** A Pro feature was tapped: shows the paywall and answers true when the action must stop. */
 export function blockedByPlan(reason: PaywallReason) {
@@ -28,17 +30,12 @@ export function blockedByPlan(reason: PaywallReason) {
 }
 export const projectLimitReached = (activeProjects: number) => proLocked() && activeProjects >= FREE_PROJECTS;
 
-// The member card brings three.js: its own chunk, loaded when the paywall opens.
-const MemberTree = lazy(() => import("@todalo/badge").then(({ BadgeCard, badgeSceneDefaults }) => ({
-  default: ({ member, name, since, founding }: { member: number; name: string; since: string; founding: boolean }) =>
-    <BadgeCard member={member} name={name} since={since} founding={founding} logo="/todalo-logo.svg" params={badgeSceneDefaults} width="100%" />,
-})));
-
-const headlines: Record<PaywallReason, string> = {
-  onboarding: "Plan every hour, not just the list",
-  settings: "Upgrade to todalo Pro",
-  projects: `Free holds ${FREE_PROJECTS} projects. Pro holds them all.`,
-  calendar: "The calendar is part of Pro",
+/** Bold line, then the thin one: the onboarding's two-weight Sanela titles. */
+const headlines: Record<PaywallReason, [string, string]> = {
+  onboarding: ["Plan every hour,", "not just the list"],
+  settings: ["Upgrade to", "todalo Pro"],
+  projects: [`Free holds ${FREE_PROJECTS} projects.`, "Pro holds them all."],
+  calendar: ["The calendar", "is part of Pro"],
 };
 type Choice = "yearly" | "monthly" | "lifetime";
 /** Native: Rust opens the fixed page in the browser (help.rs open_legal). */
@@ -64,9 +61,8 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
   const dialog = useRef<HTMLDialogElement>(null);
   const currency = useSyncExternalStore(() => () => {}, () => localCurrency(), () => "CHF" as const);
   const symbol = CURRENCY_SYMBOL[currency];
-  const member = account.member;
   const lifetime = LIFETIME_PRICE[currency];
-  const founding = member?.founding ?? false;
+  const founding = account.member?.founding ?? false;
   const [choice, setChoice] = useState<Choice>("yearly");
   const [asked, setAsked] = useState(false);
   useEffect(() => {
@@ -82,42 +78,51 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
   const label = choice === "lifetime" ? "Get Lifetime" : `Continue with ${choice === "yearly" ? "Yearly" : "Monthly"}`;
   return <dialog ref={dialog} tabIndex={-1} className="paywall" aria-labelledby="paywall-title" onCancel={(event) => { event.preventDefault(); onClose("dismissed"); }}>
     <div className="paywall-card">
-      <div className="paywall-hero">
-        <button type="button" className="paywall-close" aria-label="Not now" onClick={() => onClose("dismissed")}><X /></button>
-        <span className="paywall-chip">PRO</span>
-        <div className="paywall-stars" aria-hidden>{Array.from({ length: 14 }, (_, index) => <i key={index} />)}</div>
-        {member ? <div className="paywall-tree" aria-hidden>
-          <Suspense fallback={<div className="paywall-tree-placeholder" />}>
-            <MemberTree member={member.number} name={account.user.name} since={member.since} founding={founding} />
-          </Suspense>
-        </div> : <div className="paywall-orb" aria-hidden><Sprout size={60} style={onBrand} /></div>}
-        <div className="paywall-clouds" aria-hidden />
-      </div>
+      <Fog />
+      <header className="paywall-header">
+        <span className="paywall-eyebrow">todalo Pro</span>
+        <button type="button" className="paywall-close" aria-label="Close" onClick={() => onClose("dismissed")}><X /></button>
+      </header>
       <div className="paywall-body">
-        <h2 id="paywall-title">{headlines[reason]}</h2>
+        <h2 id="paywall-title">{headlines[reason][0]}<span className="paywall-thin">{headlines[reason][1]}</span></h2>
         <ul className="paywall-benefits">
-          <li><span><FolderOpen /></span>Unlimited projects</li>
-          <li><span><CalendarDays /></span>Calendar view and time blocking</li>
-          <li><span><Sprout size={16} still /></span>The full AI allowance for Ramble and the Coach</li>
-          {choice === "lifetime" && <li><span><Forever /></span>Everything in Pro, paid once</li>}
+          <li><FolderOpen aria-hidden />Unlimited projects</li>
+          <li><CalendarDays aria-hidden />Calendar view and time blocking</li>
+          <li><Sparkles aria-hidden />The full AI allowance for Ramble and the Coach</li>
+          {choice === "lifetime" && <li><Forever aria-hidden />Everything in Pro, paid once</li>}
         </ul>
         <div className="paywall-plans" role="radiogroup" aria-label="Plan">
           {plans.map(plan => <button key={plan.id} type="button" role="radio" aria-checked={choice === plan.id}
             onClick={() => { nativeFeedback.play("tabChanged"); setChoice(plan.id); setAsked(false); }}>
-            <span className="paywall-plan-mark" aria-hidden>{choice === plan.id && <Check />}</span>
-            <span className="paywall-plan-text"><strong>{plan.title}</strong><small>{plan.note}</small></span>
+            <span className="paywall-plan-mark" aria-hidden />
+            <span className="paywall-plan-text">
+              <span className="paywall-plan-title">{plan.title}{plan.badge && <span className="paywall-plan-badge">{plan.badge}</span>}</span>
+              <small>{plan.note}</small>
+            </span>
             <span className="paywall-plan-price">{plan.price}</span>
-            {plan.badge && <span className="paywall-plan-badge">{plan.badge}</span>}
           </button>)}
         </div>
         {asked && <p className="paywall-soon" role="status">Purchases open very soon. We'll let you know the moment Pro is ready.</p>}
+      </div>
+      <footer className="paywall-footer">
         <button type="button" className="paywall-cta" onClick={() => { nativeFeedback.play("press"); setAsked(true); track("paywall_cta", { reason, choice }); }}>{label}</button>
         <button type="button" className="paywall-later" onClick={() => onClose("not_now")}>Not now</button>
         <p className="paywall-fine">
           {choice === "lifetime" ? "One payment, no subscription." : "Renews automatically until cancelled. Cancel anytime."}{" "}
           <button type="button" onClick={() => openLegal("terms")}>Terms</button> · <button type="button" onClick={() => openLegal("privacy")}>Privacy</button>
         </p>
-      </div>
+      </footer>
     </div>
   </dialog>;
+}
+
+/** The onboarding's fog (the landing footer's shader, as its Backdrop sets it up) rising behind the plans; inverted in dark mode. */
+function Fog() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const params = { ...footerShaderDefaults, height: 0, edge: 0.78, softness: 0.3, scale: 1.6, pull: 0.5, radius: 220, grain: 0.6, invert: 0 };
+    return mountFooterShader(canvas.current!, () => { params.invert = root.classList.contains("dark") ? 1 : 0; return params; });
+  }, []);
+  return <div className="paywall-fog" aria-hidden><canvas ref={canvas} /></div>;
 }

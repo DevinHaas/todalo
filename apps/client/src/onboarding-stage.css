@@ -1,27 +1,13 @@
 /* The onboarding stage (onboarding-stage.tsx). Landing palette: off-white page, near-black ink,
    todalo red only on small details. Dark swaps page and ink, like the shader's invert. */
 
-@font-face { font-family: "Sanela"; src: url("./assets/fonts/SANELA-Thin.woff2") format("woff2"); font-weight: 100; font-display: swap; }
-@font-face { font-family: "Sanela"; src: url("./assets/fonts/SANELA-Black.woff2") format("woff2"); font-weight: 900; font-display: swap; }
+/* Palette and Sanela: styles.css (shared with the paywall). */
 
 .ob-stage {
-  --ob-page: #f5f4f1;
-  --ob-ink: #121211;
-  --ob-soft: color-mix(in oklch, var(--ob-ink) 55%, var(--ob-page));
-  --ob-faint: color-mix(in oklch, var(--ob-ink) 9%, transparent);
-  --ob-card: color-mix(in oklch, #fff 78%, var(--ob-page));
-  --ob-red: var(--color-brand);
-  --ob-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 18px 50px -24px rgb(18 18 17 / .35), 0 2px 6px -2px rgb(18 18 17 / .08);
   position: fixed; inset: 0; z-index: 50; overflow: hidden;
   display: grid; grid-template-rows: auto 1fr;
   background: var(--ob-page); color: var(--ob-ink);
   font-family: "Geist Variable", var(--font-sans); -webkit-font-smoothing: antialiased;
-}
-.dark .ob-stage, .ob-stage.dark {
-  --ob-page: #0a0b0e;
-  --ob-ink: #ededee;
-  --ob-card: color-mix(in oklch, #fff 5%, var(--ob-page));
-  --ob-shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 18px 50px -20px rgb(0 0 0 / .7);
 }
 
 /* Backdrop: the shader, faded by the tuning's intensity. */

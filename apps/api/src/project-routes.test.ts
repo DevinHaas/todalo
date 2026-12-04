@@ -91,6 +91,16 @@ describe("project API", () => {
     expect((await response.json() as { code: string }).code).toBe("PLAN_LIMIT");
   });
 
+  it("refuses unarchiving past Free's cap, but archiving and renaming still work", async () => {
+    projects[0].archivedAt = new Date();
+    capped.add("alice");
+    const unarchive = await call("PATCH", "/projects/alice-work", { user: "alice", body: { archived: false } });
+    expect(unarchive.status).toBe(403);
+    expect((await unarchive.json() as { code: string }).code).toBe("PLAN_LIMIT");
+    expect(projects[0].archivedAt).not.toBeNull();
+    expect((await call("PATCH", "/projects/alice-work", { user: "alice", body: { name: "Job" } })).status).toBe(200);
+  });
+
   it("creates and renames with trimmed, validated names", async () => {
     const created = await call("POST", "/projects", { user: "alice", body: { name: "  Errands ", userId: "bob" } });
     expect(created.status).toBe(201);

@@ -116,6 +116,8 @@ export function createProjectRoutes(store: ProjectStore) {
       // Edit, favorite, archive/unarchive, description and Display settings.
       const input = projectUpdateInput.safeParse(body);
       if (!input.success) return status(400, INVALID);
+      // Unarchiving brings a project back into Free's count, like creating one.
+      if (input.data.archived === false && store.allowed && !await store.allowed(userId)) return status(403, PLAN_LIMIT);
       const project = await store.update(userId, params.id, input.data);
       return project ? { project: toProjectDto(project) satisfies ProjectDto } : status(404, NOT_FOUND);
     })

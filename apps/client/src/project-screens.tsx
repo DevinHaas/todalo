@@ -11,6 +11,7 @@ import { useOrganizationMutations } from "./organization-screens";
 import { useBulkSelection, useReorder } from "./bulk-screens";
 import { treeOrder, type TaskDto } from "./tasks";
 import { DisplayOverride } from "./schedule-views";
+import { blockedByPlan, planLocked } from "./paywall";
 import { ProjectCalendar } from "./schedule-screens";
 import { useTaskWrites } from "./task-writes";
 import { ProjectGoals } from "./goal-screens";
@@ -106,11 +107,16 @@ function SavedProjectScreen({ account }: { account: Account }) {
   const tasks = useTaskWrites(userId);
   const labels = useContext(ComposerChoices).labels ?? [];
   const [deleted, setDeleted] = useState(false);
-  const display: ProjectDisplay = query.data?.project.display ?? defaultProjectDisplay;
+  const saved: ProjectDisplay = query.data?.project.display ?? defaultProjectDisplay;
+  // The calendar layout is Pro: on Free a saved one shows as the list, and choosing it opens the paywall.
+  const display: ProjectDisplay = saved.layout === "calendar" && planLocked(account.member) ? { ...saved, layout: "list" } : saved;
   const shown = (list: TaskDto[]) => display.showCompleted ? list : list.filter(task => task.status !== "done");
   const selection = useBulkSelection(userId, query.data ? treeOrder(shown(query.data.tasks)) : []);
   const project: ProjectActions = {
-    update: (change) => writes.update.mutateAsync({ id, change }),
+    update: async (change) => {
+      if (change.display?.layout === "calendar" && blockedByPlan("calendar")) return;
+      return writes.update.mutateAsync({ id, change });
+    },
     // Legacy: its tasks move to the Inbox, which opens.
     remove: () => { setDeleted(true); writes.remove.mutate(id, { onSuccess: () => navigate("/inbox", { replace: true }), onError: () => setDeleted(false) }); },
     copyLink: () => { copyProjectLink(id).then(() => toasts.add({ title: "Link copied to clipboard" }), (reason: unknown) => toasts.add({ title: "Could not copy the link", description: inlineError(reason) })); },

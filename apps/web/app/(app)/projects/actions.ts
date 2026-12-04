@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import * as projects from "@todalo/server/projects";
+import { projectAllowed } from "@todalo/server/members";
 import { requireUserId } from "@/lib/auth";
 
 const projectInput = z.object({
@@ -12,6 +13,7 @@ const projectInput = z.object({
 
 export async function createProject(input: z.infer<typeof projectInput>) {
   const userId = await requireUserId();
+  if (!await projectAllowed(userId)) throw new Error("Free includes 5 projects. Upgrade to Pro for unlimited projects.");
   await projects.createProject(userId, projectInput.parse(input));
   revalidatePath("/", "layout");
 }

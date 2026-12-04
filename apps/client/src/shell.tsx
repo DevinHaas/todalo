@@ -13,6 +13,7 @@ import { Composer, TaskDialogs, TaskEditor, TaskTree, TaskView, TodayView, type 
 import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
 import { DisplayMenu, DisplayProvider, LayoutSwitcher, LayoutToggle, useDisplay, useShownTasks } from "./schedule-views";
+import { planLocked } from "./paywall";
 import { PlanEntryElsewhere, TodayCalendar } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
 import { TaskAttachmentsScreen } from "./attachment-screens";
@@ -244,7 +245,7 @@ export function Shell({ account }: { account: Account }) {
   const phone = usePhone();
   const openSettings = useOpenSettings();
 
-  return <DisplayProvider><div className="app-shell" data-collapsed={collapsed} data-mobile-open={mobileOpen} data-region="app">
+  return <DisplayProvider locked={planLocked(account.member)}><div className="app-shell" data-collapsed={collapsed} data-mobile-open={mobileOpen} data-region="app">
     <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
     <aside className="sidebar" data-tauri-drag-region aria-label="Sidebar" onClick={(event) => { if ((event.target as Element).closest("a")) setMobileOpen(false); }} data-region="sidebar">
       {/* Desktop: the one toggle, open and collapsed (it stays visible, styles.css). Mobile: closes the drawer. */}

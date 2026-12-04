@@ -37,7 +37,8 @@ const savedDisplays = (): Record<string, Partial<DisplaySettings>> => {
 /** The calendar layout is Pro (plans.ts): on Free, choosing it opens the paywall instead. */
 const calendarAllowed = (change: Partial<DisplaySettings>) => change.layout !== "calendar" || !blockedByPlan("calendar");
 
-export function DisplayProvider({ children }: { children: ReactNode }) {
+/** `locked` (Free, limits enforced): a calendar layout saved earlier shows as the list. */
+export function DisplayProvider({ locked, children }: { locked: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
   const [pages, setPages] = useState(savedDisplays);
   const set = (change: Partial<DisplaySettings>) => calendarAllowed(change) && setPages(current => {
@@ -45,7 +46,8 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(next)); } catch { /* private mode: in memory only */ }
     return next;
   });
-  return <DisplayContext.Provider value={{ ...defaultDisplay, ...pages[pathname], set }}>{children}</DisplayContext.Provider>;
+  const page = { ...defaultDisplay, ...pages[pathname] };
+  return <DisplayContext.Provider value={{ ...page, ...locked && page.layout === "calendar" ? { layout: defaultDisplay.layout } : {}, set }}>{children}</DisplayContext.Provider>;
 }
 export const useDisplay = () => useContext(DisplayContext);
 /** Display's Sort and Filter on a page's tasks; the views keep this order (and filter Completed tasks themselves). */

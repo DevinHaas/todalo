@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { metadataReads, tasks } from "./runtime";
 import { taskUrl } from "./links";
-import { operationId, taskMutations } from "./tasks";
+import { operationId, taskKeys, taskMutations, type TaskDto, type TodayDto } from "./tasks";
+import { datedDetails, detailsOf } from "./schedule";
+import { toasts } from "./toasts";
 import { nativeFeedback } from "./feedback";
 import { markStep } from "./onboarding";
 import type { RowActions } from "./views";
@@ -19,8 +21,32 @@ export function useTaskWrites(userId: string) {
   const remove = useMutation(writes.remove);
   const update = useMutation(writes.update);
   // Stable (TanStack's mutate is), so memoised rows keep it between renders.
-  const { mutate: completeTask } = complete, { mutate: removeTask } = remove;
-  const actions = useMemo<RowActions>(() => ({ complete: (task) => completeTask({ task, operationId: operationId() }), remove: (task) => removeTask(task) }), [completeTask, removeTask]);
+  const { mutateAsync: completeTask } = complete, { mutate: removeTask } = remove, { mutate: updateTask } = update;
+  const actions = useMemo<RowActions>(() => {
+    const current = (id: string) => cache.getQueryData<TodayDto>(taskKeys.today(userId))?.tasks.find(task => task.id === id);
+    // Back to open on its current version: a one-off task's status, or the date a repeating
+    // one had before completing moved it on to the next occurrence.
+    const reopen = (before: TaskDto) => {
+      const task = current(before.id);
+      if (task?.status === "done") updateTask({ id: task.id, details: { ...detailsOf(task), status: "todo" } });
+      else if (task && task.dueDate !== before.dueDate) updateTask({ id: task.id, details: datedDetails(task, before) });
+    };
+    return {
+      // A done row's checkbox reopens it. Completing shows a toast whose Undo reopens it once the
+      // completion has saved (it then has the saved version to edit); a failed completion has its own toast.
+      complete: (task) => {
+        if (task.status === "done") return reopen(task);
+        const completion = completeTask({ task, operationId: operationId() });
+        const id = `completed-`;
+        toasts.add({ id, title: "Task completed", description: task.title, actionProps: { children: "Undo", onClick: () => {
+          toasts.close(id);
+          completion.then(() => reopen(task), () => {});
+        } } });
+        completion.catch(() => toasts.close(id));
+      },
+      remove: (task) => removeTask(task),
+    };
+  }, [cache, userId, completeTask, removeTask, updateTask]);
   // Failures are toasted (toasts.ts); screens show no inline write banner.
   return { create, complete, remove, update, actions };
 }

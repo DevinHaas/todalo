@@ -84,6 +84,9 @@ export const taskDetailsInput = z.object({
   // Ticket 14: the dialog's label checkboxes (the full set; [] clears). Optional
   // so older clients keep labels; deleted or foreign IDs answer 400.
   labelIds: z.array(z.string().min(1).max(200)).max(50).optional(),
+  // Reopens a completed task (the completion toast's Undo, a done row's checkbox). Completing goes
+  // through POST /complete instead, which applies recurrence and milestone rules.
+  status: z.literal("todo").optional(),
 }).strict().refine(details => details.dueDate !== null || details.dueDateEnd === null, { path: ["dueDateEnd"], message: "An end time needs a due date" });
 export type TaskDetailsInput = z.infer<typeof taskDetailsInput>;
 

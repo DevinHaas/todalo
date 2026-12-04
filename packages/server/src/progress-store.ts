@@ -1,5 +1,5 @@
 // Progress events in the database, scoped to the caller's userId (see progress.ts).
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { progressEvents } from "@todalo/db/schema";
 import type { ProgressEvent } from "./progress";
@@ -20,6 +20,13 @@ export async function recordTaskProgress(userId: string, task: { id: string; due
         ${ref})
       on conflict do nothing`);
   } catch (error) { console.error("progress: task event not recorded", error); }
+}
+
+/** A reopened task (Undo, unchecking it) takes back what its completion earned. Never throws. */
+export async function forgetTaskProgress(userId: string, taskId: string) {
+  try {
+    await db.delete(progressEvents).where(and(eq(progressEvents.userId, userId), eq(progressEvents.ref, taskId), inArray(progressEvents.kind, ["task", "milestone"])));
+  } catch (error) { console.error("progress: task event not removed", error); }
 }
 
 /** Records a completed ritual run (one per run). Never throws. */

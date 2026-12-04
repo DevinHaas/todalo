@@ -195,7 +195,7 @@ export function placeTask(tasks: TaskDto[], task: TaskDto, placement?: Placement
 }
 
 /** An edit's fields on the task (the version stays until the server answers). */
-export const editedTask = (task: TaskDto, { updatedAt: _version, ...details }: TaskDetails): TaskDto => ({ ...task, ...details, recurrence: details.recurrence && { ...details.recurrence, until: details.recurrence.until ?? null }, labelIds: details.labelIds ?? task.labelIds });
+export const editedTask = (task: TaskDto, { updatedAt: _version, ...details }: TaskDetails): TaskDto => ({ ...task, ...details, ...details.status === "todo" && { completedAt: null }, recurrence: details.recurrence && { ...details.recurrence, until: details.recurrence.until ?? null }, labelIds: details.labelIds ?? task.labelIds });
 
 /** What an edit did, for its failure toast: `move "Buy milk" to Tuesday`. */
 export function editAction(before: TaskDto | undefined, details: TaskDetails, now = new Date()) {
@@ -372,7 +372,11 @@ export function treeDepths(tasks: readonly { id: string; parentId: string | null
 /** Today list groups; completed tasks are hidden unless Display shows them (legacy default off). */
 export function todaySections(tasks: TaskDto[], now = new Date(), showCompleted = false) {
   const open = showCompleted ? tasks : tasks.filter(task => task.status !== "done");
-  return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))) };
+  // Done: what was completed today, latest first (with Show completed on, done rows stay in place instead).
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const done = showCompleted ? [] : tasks.filter(task => task.status === "done" && task.completedAt && new Date(task.completedAt).getTime() >= midnight)
+    .sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
+  return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))), done };
 }
 
 const month = new Intl.DateTimeFormat("en-US", { month: "short" });

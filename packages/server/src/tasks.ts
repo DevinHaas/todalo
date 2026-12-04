@@ -13,7 +13,7 @@ import { assertOwnedLabels, replaceTaskLabels } from "./task-labels";
 import { createTaskInput, updateTaskInput, type CreateTaskInput, type UpdateTaskInput } from "./task-input";
 import { editConflicts, planCompletion, type CompletionRequest } from "./task-rules";
 import { criteriaAllowDone, tasksWithOpenCriteria, tickAllCriteria } from "./milestones";
-import { recordTaskProgress } from "./progress-store";
+import { forgetTaskProgress, recordTaskProgress } from "./progress-store";
 
 /** A client-chosen task ID that already belongs to a different user. */
 export class TaskIdConflictError extends Error {
@@ -196,8 +196,10 @@ export async function updateTask(userId: string, input: UpdateTaskInput, options
     await assertTaskParent({ userId, taskId: id, parentId: data.parentId });
   }
   // The row and its labels are independent writes (never one transaction on neon-http): together.
+  // Reopened (Undo, unchecking): not completed any more, and its completion's progress goes with it.
+  const reopened = data.status !== undefined && data.status !== "done" && owned.status === "done";
   const [[row]] = await Promise.all([
-    db.update(tasks).set({ ...data, updatedAt: new Date() }).where(and(eq(tasks.id, id), eq(tasks.userId, userId))).returning(),
+    db.update(tasks).set({ ...data, ...reopened ? { completedAt: null } : {}, updatedAt: new Date() }).where(and(eq(tasks.id, id), eq(tasks.userId, userId))).returning(),
     labelIds !== undefined ? replaceTaskLabels(userId, id, labelIds) : null,
   ]);
   // The whole subtree follows its root into the new project and section.
@@ -209,5 +211,6 @@ export async function updateTask(userId: string, input: UpdateTaskInput, options
   if (["dueDate", "dueDateEnd", "title", "description"].some(field => field in data) && (owned.dueDate || owned.googleCalendarEventId || data.dueDate)) syncToCalendarLater(userId, id);
   if (row) written?.(row);
   if (row && data.status === "done" && owned.status !== "done") await recordTaskProgress(userId, owned);
+  if (row && reopened) await forgetTaskProgress(userId, id);
   return "updated";
 }

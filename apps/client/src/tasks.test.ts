@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { AccountTransportError } from "./errors";
 import {
-  browserTaskTransport, dueLabel, operationId, taskKeys, taskMutations, todayHeading, todaySections,
+  browserTaskTransport, dueLabel, editedTask, operationId, taskKeys, taskMutations, todayHeading, todaySections,
   type NewTask, type TaskDetails, type TaskDto, type TaskTransport, type TodayDto,
 } from "./tasks";
 import { Composer, TaskEditor, TaskView, TodayView } from "./views";
@@ -49,6 +49,22 @@ describe("Today read model", () => {
     const sections = todaySections(tasks, now);
     expect(sections.overdue.map(item => item.id)).toEqual(["overdue"]);
     expect(sections.today.map(item => item.id)).toEqual(["midnight", "parent", "child"]);
+  });
+
+  it("lists what was completed today in Done, latest first, whatever its date; none with Show completed on", () => {
+    const tasks = [
+      task("early", { status: "done", completedAt: local(4, 8), dueDate: local(4) }),
+      task("late", { status: "done", completedAt: local(4, 9, 30), dueDate: local(9) }),
+      task("yesterday", { status: "done", completedAt: local(3, 23, 59) }),
+      task("open", { dueDate: local(4) }),
+    ];
+    expect(todaySections(tasks, now).done.map(item => item.id)).toEqual(["late", "early"]);
+    expect(todaySections(tasks, now, true).done).toEqual([]);
+  });
+
+  it("reopens optimistically: back to todo with no completion time", () => {
+    const reopened = editedTask(task("t", { status: "done", completedAt: local(4, 8) }), { ...details, status: "todo" });
+    expect([reopened.status, reopened.completedAt]).toEqual(["todo", null]);
   });
 
   it("moves a timed task to overdue once its slot (or its time) has passed, as Todoist", () => {

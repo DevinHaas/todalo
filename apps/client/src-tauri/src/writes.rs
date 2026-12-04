@@ -186,6 +186,9 @@ pub struct TaskDetails {
     /// The dialog's full label set (ticket 14); omitted keeps the task's labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     label_ids: Option<Vec<String>>,
+    /// "todo" reopens a completed task (the completion toast's Undo); omitted leaves the status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
 }
 
 fn invalid_labels(ids: &[String]) -> bool {
@@ -204,6 +207,7 @@ fn details_body(details: &TaskDetails) -> Result<Value, &'static str> {
         || !(1..=4).contains(&details.priority)
         || details.recurrence.as_ref().is_some_and(invalid_recurrence)
         || details.label_ids.as_deref().is_some_and(invalid_labels)
+        || details.status.as_deref().is_some_and(|status| status != "todo")
     {
         return Err(INVALID);
     }

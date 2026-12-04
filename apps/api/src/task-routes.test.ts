@@ -220,11 +220,16 @@ describe("task edit API", () => {
     expect(task).not.toHaveProperty("googleCalendarEventId");
   });
 
+  it("passes a reopen (status todo, the completion toast's Undo) through to the edit", async () => {
+    expect((await send("PATCH", "/api/v1/tasks/alice-task", { user: "alice", body: { ...details, status: "todo" } })).status).toBe(200);
+    expect(edits.at(-1)).toMatchObject({ status: "todo" });
+  });
+
   it("validates the edit body without reaching the task", async () => {
     for (const body of [
       { ...details, title: " " }, { ...details, priority: 5 }, { ...details, dueDate: "tomorrow" }, { ...details, updatedAt: undefined },
       { ...details, dueDate: null }, { ...details, recurrence: { n: 0, unit: "day", basedOn: "scheduled" } },
-      { ...details, recurrence: { n: 1, unit: "fortnight", basedOn: "scheduled" } }, { ...details, userId: "bob" }, { ...details, projectId: "p" }, "not json",
+      { ...details, recurrence: { n: 1, unit: "fortnight", basedOn: "scheduled" } }, { ...details, userId: "bob" }, { ...details, projectId: "p" }, { ...details, status: "done" }, "not json",
     ]) {
       const response = await send("PATCH", "/api/v1/tasks/alice-task", { user: "alice", body });
       expect(response.status, JSON.stringify(body)).toBe(400);
