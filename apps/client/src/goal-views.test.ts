@@ -21,7 +21,7 @@ const page = (detail: Partial<GoalDetailDto>, season: { tier: "primary" | "secon
   onRetry: () => undefined, onSave: async () => undefined, onArchive: () => undefined, onUnlink: () => undefined, write: { pending: false, error: null }, rows,
 }));
 const rows: GoalTaskSlots = { actions: { complete: () => undefined, remove: () => undefined }, projectNames: {}, onCreate: async () => undefined };
-const slots = (extra: Partial<MilestoneSlots> = {}): MilestoneSlots => ({ goals: [goal()], milestone: null, onChange: () => undefined, error: null, ...extra });
+const slots = (extra: Partial<MilestoneSlots> = {}): MilestoneSlots => ({ goals: [goal()], all: [goal()], milestone: null, onChange: () => undefined, error: null, ...extra });
 
 describe("goal page", () => {
   // The user's report: a text typed as the season target showed under the goal on the
@@ -64,10 +64,17 @@ describe("goal page", () => {
 });
 
 describe("milestone in the task sheet", () => {
-  it("explains that a milestone needs a goal link first", () => {
-    const html = render(createElement(MilestoneToggle, { slots: slots({ goals: [] }) }));
+  it("explains that a milestone needs a goal when there is none", () => {
+    const html = render(createElement(MilestoneToggle, { slots: slots({ goals: [], all: [] }) }));
     expect(html).toMatch(/role="switch"[^>]*disabled/);
-    expect(html).toContain("Link this task to a goal first");
+    expect(html).toContain("Create a goal first");
+  });
+
+  // The user's report: with no goal linked the switch was dead. It now links a goal itself.
+  it("stays a working switch when no goal is linked yet", () => {
+    const html = render(createElement(MilestoneToggle, { slots: slots({ goals: [] }) }));
+    expect(html).not.toContain("data-disabled=");
+    expect(html).not.toContain("Create a goal first");
   });
 
   it("is a switch for the only linked goal", () => {

@@ -141,14 +141,16 @@ export const GoalChip = ({ goal }: { goal: Pick<GoalDto, "color" | "icon" | "tit
  * Checkboxes over the active goals; each tick links or unlinks at once.
  * `property` is the task sheet's chip row, `button` the project header's button.
  */
-export function GoalPicker({ slots, variant, data }: { slots: GoalSlots; variant: "property" | "button"; data?: Partial<Record<`data-${string}`, string>> }) {
+export function GoalPicker({ slots, variant, data }: { slots: GoalSlots; variant: "property" | "button" | "chip"; data?: Partial<Record<`data-${string}`, string>> }) {
   const chosen = slots.goals.filter(goal => slots.linked.includes(goal.id));
   const label = chosen.length ? `Goals: ${chosen.map(goal => goal.title).join(", ")}` : "Link goals";
   const trigger = variant === "button"
     ? <Button variant="outline" aria-label={label} {...data}><Target />{chosen.length ? `Goals · ${chosen.length}` : "Goals"}</Button>
+    // The phone sheet's chip row: the same chip as Priority, Labels and the rest.
+    : variant === "chip" ? <button type="button" aria-label={label} className={chosen.length ? "property-value" : "property-value property-empty"} {...data}><Target /><span>{chosen.length ? `Goals · ${chosen.length}` : "Goals"}</span></button>
     : chosen.length
       ? <button type="button" aria-label={label} className="ui flex min-w-0 flex-wrap gap-1 rounded-lg p-0.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" {...data}>{chosen.map(goal => <GoalChip key={goal.id} goal={goal} />)}</button>
-      : <Button variant="ghost" size="icon-sm" aria-label={label} {...data}><Plus /></Button>;
+      : <button type="button" aria-label={label} className="icon-button property-add" {...data}><Plus /></button>;
   return <>
     <Popover>
       <PopoverTrigger render={trigger} />
@@ -166,8 +168,8 @@ export function GoalPicker({ slots, variant, data }: { slots: GoalSlots; variant
 
 /** Ticket 06: the task sheet's milestone, for one of the task's linked goals. Every change saves at once. */
 export interface MilestoneSlots {
-  /** The task's linked, active goals (a milestone needs a link); empty explains that. */
-  goals: GoalDto[]; milestone: MilestoneDto | null; onChange(milestone: MilestoneDto | null): void; error: string | null;
+  /** The task's linked, active goals, and every active goal: with none linked, switching on links one of `all`. */
+  goals: GoalDto[]; all: GoalDto[]; milestone: MilestoneDto | null; onChange(milestone: MilestoneDto | null): void; error: string | null;
 }
 
 /**
@@ -176,16 +178,25 @@ export interface MilestoneSlots {
  * sheet's Done criteria section.
  */
 export function MilestoneToggle({ slots }: { slots: MilestoneSlots }) {
-  const { goals, milestone } = slots;
+  const { goals, all, milestone } = slots;
   const goal = milestone && goals.find(item => item.id === milestone.goalId);
-  const unlinked = !goals.length && !milestone;
+  // With no goal linked, switching on links one: the only goal at once, else the one picked below.
+  const [picking, setPicking] = useState(false);
+  const none = !goals.length && !all.length && !milestone;
+  const pick = !milestone && !goals.length && all.length > 1;
+  const start = (goalId: string) => { setPicking(false); slots.onChange({ goalId, criteria: [] }); };
   return <div className="ui flex flex-col items-start gap-1.5">
-    <Label className={cn("flex min-h-control-sm cursor-pointer items-center gap-2 font-normal", unlinked && "cursor-default text-muted-foreground")}>
-      <Switch data-field="milestone" checked={Boolean(milestone)} disabled={unlinked}
-        onCheckedChange={(checked) => slots.onChange(checked ? { goalId: goals[0]!.id, criteria: [] } : null)} />
+    <Label className={cn("flex min-h-control-sm cursor-pointer items-center gap-2 font-normal", none && "cursor-default text-muted-foreground")}>
+      <Switch data-field="milestone" checked={Boolean(milestone) || (pick && picking)} disabled={none}
+        onCheckedChange={(checked) => { if (!checked) { setPicking(false); if (milestone) slots.onChange(null); } else if (pick) setPicking(true); else start((goals[0] ?? all[0])!.id); }} />
       <span>{milestone ? "Milestone" : "Not a milestone"}</span>
     </Label>
-    {unlinked && <Hint>Link this task to a goal first; a milestone marks progress toward one.</Hint>}
+    {none && <Hint>Create a goal first; a milestone marks progress toward one.</Hint>}
+    {pick && picking && <Select items={all.map(item => ({ value: item.id, label: item.title }))} value={null}
+      onValueChange={(goalId) => { if (goalId) start(goalId as string); }}>
+      <SelectTrigger size="sm" aria-label="Milestone for" className="max-w-full"><SelectValue placeholder="Which goal?" /></SelectTrigger>
+      <SelectContent>{all.map(item => <SelectItem key={item.id} value={item.id}><GoalIcon color={item.color} icon={item.icon} />{item.title}</SelectItem>)}</SelectContent>
+    </Select>}
     {milestone && goals.length > 1 && <Select items={goals.map(item => ({ value: item.id, label: item.title }))} value={milestone.goalId}
       onValueChange={(goalId) => { if (goalId) slots.onChange({ ...milestone, goalId: goalId as string }); }}>
       <SelectTrigger size="sm" aria-label="Milestone for" className="max-w-full"><SelectValue /></SelectTrigger>

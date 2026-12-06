@@ -20,6 +20,7 @@ import { MilestoneTasks, TaskGoals, subtasksOf, treeIndex, useTaskTree, type Tas
 import { GoalIcon } from "./goal-views";
 import { CoachMark, PendingAttachments, PendingChip, PendingNewTasks, PendingSubtaskRows, changesDate, pendingRowClass, usePendingChanges } from "./pending-changes";
 import { CalendarSkeleton, TaskDetailSkeleton, TaskListSkeleton } from "./skeletons";
+import { TodayEmpty } from "./today-empty";
 
 // Pure screen views: no runtime/transport imports, so they render in tests.
 export type ReadState<T> = { status: "pending" | "error" | "success"; data?: T; error: Error | null };
@@ -209,11 +210,13 @@ export function useRowBudget() {
   return budget;
 }
 
-export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, calendar, events = [], selection, banner, titleActions }: {
+export function TodayView({ state, onRetry, now = new Date(), projectNames = {}, actions, composer, showCompleted = false, showDone = true, calendar, events = [], selection, banner, titleActions }: {
   state: ReadState<TodayDto>; onRetry: () => void; now?: Date; projectNames?: Record<string, string>;
   actions?: RowActions; composer?: ReactNode;
   /** Display settings (ticket 16): completed tasks, and the Calendar layout in place of the list. */
   showCompleted?: boolean; calendar?: (tasks: TaskDto[]) => ReactNode;
+  /** Settings › General: the Done section (completed today). Reporting lists every completed task either way. */
+  showDone?: boolean;
   /** Ticket 20: provider events; today's render first in the Today section (legacy TodayView). */
   events?: CalendarEventDto[];
   /** Ticket 15: Select button, toolbar and row checkboxes (list layout only). */
@@ -246,11 +249,11 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       {todayEvents.map(event => <EventRow key={event.id} event={event} />)}
       {today.slice(0, Math.max(0, budget - (overdueOpen ? overdue.length : 0))).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} inToday {...tree(task)} />)}
       <PendingNewTasks day={dayKey(now)} />
-      {today.length === 0 && overdue.length === 0 && todayEvents.length === 0 && <p className="state">Nothing is due today.</p>}
+      {today.length === 0 && overdue.length === 0 && todayEvents.length === 0 && <TodayEmpty finished={done.length > 0} />}
       {composer ?? <span className="composer" aria-disabled="true"><Plus />Add task</span>}
     </section>
     {/* Completed today, like Overdue but closed until opened; a row's checkbox reopens it. */}
-    {done.length > 0 && <section>
+    {showDone && done.length > 0 && <section>
       <button type="button" className="section-toggle" aria-expanded={doneOpen} onClick={() => setDoneOpen(open => !open)}>
         <ChevronDown className={doneOpen ? "" : "closed"} />Done<span className="muted-count">{done.length}</span>
       </button>

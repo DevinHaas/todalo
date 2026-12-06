@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import type { TaskDto } from "./tasks";
-import { Failure, type ReadState } from "./views";
+import { completedByDay, type TaskDto } from "./tasks";
+import { Failure, TaskRow, type ReadState, type RowActions } from "./views";
 import { CollectionBody, type CollectionSlots } from "./metadata-views";
 import { matchFindItems, type FindItem, type SearchDto } from "./search";
 import { releaseFocus } from "./software-keyboard";
@@ -68,4 +68,28 @@ export function revealHash(href: string, doc: Document = document, until = Date.
   const target = doc.getElementById(id);
   if (target) { target.focus(); return; }
   if (Date.now() < until) setTimeout(() => revealHash(href, doc, until), 50);
+}
+
+/** /reporting: every completed task by the day it was completed, latest first. A row's checkbox reopens it. */
+export function ReportingView({ status, error, tasks, more, onMore, onRetry, projectNames = {}, actions, now = new Date() }: {
+  status: "pending" | "error" | "success"; error: Error | null; tasks: TaskDto[];
+  /** More pages exist ("idle"), one is loading, or this is everything (undefined). */
+  more?: "idle" | "loading"; onMore: () => void; onRetry: () => void;
+  projectNames?: Record<string, string>; actions?: RowActions; now?: Date;
+}) {
+  const days = completedByDay(tasks, now);
+  return <div className="collection">
+    <div className="project-header"><h1 className="page-title">Reporting</h1></div>
+    {status === "pending" ? <TaskListSkeleton heading={false} label="Loading completed tasks" />
+      : status === "error" && !tasks.length ? <Failure error={error} onRetry={onRetry} />
+      : <div className="sections" data-region="task-list">
+        {status === "error" && <Failure error={error} onRetry={onRetry} />}
+        {!days.length && <p className="state" role="status">Tasks you complete show up here.</p>}
+        {days.map(day => <section key={day.heading}>
+          <h2 className="section-heading">{day.heading} <span className="muted-count">{day.tasks.length}</span></h2>
+          {day.tasks.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} />)}
+        </section>)}
+        {more && <button type="button" className="button outline" disabled={more === "loading"} onClick={onMore}>{more === "loading" ? "Loading…" : "Show earlier"}</button>}
+      </div>}
+  </div>;
 }

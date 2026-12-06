@@ -16,7 +16,7 @@ describe("sound cues", () => {
   it("plays each cue from public/sounds, unless the device turned sounds off", async () => {
     const { playCue, sounds } = await load();
     playCue("complete"); playCue("coach"); playCue("ramble-ready");
-    expect(played).toEqual(["/sounds/complete/plop.mp3", "/sounds/coach/magic.mp3", "/sounds/ramble-ready.mp3"]);
+    expect(played).toEqual(["/sounds/complete/suction-pop.mp3", "/sounds/coach/magic.mp3", "/sounds/ramble-ready.mp3"]);
     sounds.set(false);
     playCue("complete");
     expect(played).toHaveLength(3);

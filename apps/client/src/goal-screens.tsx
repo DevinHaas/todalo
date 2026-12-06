@@ -222,11 +222,15 @@ export function useMilestoneSlots(userId: string, taskId: string | null | undefi
   const links = useQuery({ ...goalReads.links(userId), enabled: shown });
   const milestone = useQuery({ ...goalReads.milestone(userId, taskId ?? ""), enabled: shown });
   const writes = useGoalMutations(userId);
-  const change = useMutation({ mutationFn: (next: MilestoneDto | null) => writes.setMilestone(taskId!, next), meta: { action: (next: MilestoneDto | null) => next ? "save the milestone" : "remove the milestone" } });
+  // A milestone needs its goal linked: switching it on for an unlinked task links the goal first.
+  const change = useMutation({ mutationFn: async (next: MilestoneDto | null) => {
+    if (next && !(links.data ? linkedGoalIds(links.data, "tasks", taskId!) : []).includes(next.goalId)) await writes.link(next.goalId, "tasks", taskId!, true);
+    return writes.setMilestone(taskId!, next);
+  }, meta: { action: (next: MilestoneDto | null) => next ? "save the milestone" : "remove the milestone" } });
   if (!taskId || !shown || !list.data || !links.data || milestone.data === undefined) return undefined;
   const linked = linkedGoalIds(links.data, "tasks", taskId);
   const goals = list.data.goals.filter(goal => linked.includes(goal.id));
-  return { goals, milestone: milestone.data, onChange: (next) => change.mutate(next), error: change.error?.message ?? null };
+  return { goals, all: list.data.goals, milestone: milestone.data, onChange: (next) => change.mutate(next), error: change.error?.message ?? null };
 }
 
 /**

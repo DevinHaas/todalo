@@ -5,7 +5,7 @@
 import { blockedByPlan } from "./paywall";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, X } from "lucide-react";
 import { isDueToday, isOverdue, type TaskDto } from "./tasks";
 import {
   DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate,
@@ -23,6 +23,8 @@ import { Calendar, Popover } from "./popover";
 import { startTaskSelection } from "./bulk-views";
 import { useRowBudget } from "./views";
 import { CoachMark } from "./pending-changes";
+import { usePhone } from "./mobile-nav";
+import { DisplaySheet, type DisplaySheetRow } from "./display-sheet";
 
 type Display = DisplaySettings & { set(change: Partial<DisplaySettings>): void };
 const DisplayContext = createContext<Display>({ ...defaultDisplay, set() {} });
@@ -79,15 +81,6 @@ type Choice = readonly (readonly [string, string])[];
 const sortChoices: Choice = [["manual", "Smart"], ["date", "Date"], ["deadline", "Deadline"], ["added", "Date added"], ["priority", "Priority"], ["name", "Name"]];
 const deadlineChoices: Choice = [["all", "All"], ["week", "This week"], ["overdue", "Overdue"], ["any", "Has deadline"], ["none", "No deadline"]];
 const priorityChoices: Choice = [["all", "All"], ["1", "Priority 1"], ["2", "Priority 2"], ["3", "Priority 3"], ["4", "Priority 4"]];
-const layoutIcons = { list: List, board: Columns3, calendar: CalendarDays } as const;
-/** The phone's layout control (styles.css hides it wider): one button showing the layout it switches to. */
-export function LayoutToggle() {
-  const display = useDisplay();
-  const next = nextLayout(display.layout);
-  const Icon = layoutIcons[next];
-  return <button type="button" className="icon-button layout-toggle" aria-label={`${layoutNames[next]} layout`} title={`${layoutNames[next]} layout`}
-    onClick={() => display.set({ layout: next })}><Icon /></button>;
-}
 
 export function DisplayMenu() {
   const display = useDisplay();
@@ -103,10 +96,20 @@ export function DisplayMenu() {
         <SelectContent>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
       </Select></div>;
   };
+  const phone = usePhone();
+  const sheetRow = (key: "sorting" | "deadline" | "priority" | "label", title: string, choices: Choice): DisplaySheetRow =>
+    ({ title, value: display[key], choices, onChange: (value) => display.set({ [key]: value } as Partial<DisplaySettings>) });
   return <>
     <button type="button" className="display-button" aria-haspopup="dialog" aria-label="Display" onClick={() => setOpen(true)}><List /><Ellipsis className="phone-icon" /><span>Display</span></button>
+    {/* The phone: Todoist's Display sheet (layouts as little screens, rows opening the system picker). */}
+    {open && phone && <DisplaySheet layouts={Object.entries(layoutNames)} layout={display.layout} onLayout={(layout) => display.set({ layout: layout as DisplaySettings["layout"] })}
+      layoutRows={display.layout === "calendar" ? [{ title: "Calendar range", value: display.calendarRange, choices: [["week", "Week"], ["month", "Month"]], onChange: (range) => display.set({ calendarRange: range as DisplaySettings["calendarRange"] }) }] : []}
+      showCompleted={display.showCompleted} onShowCompleted={(showCompleted) => display.set({ showCompleted })}
+      sort={[sheetRow("sorting", "Sorting", sortChoices)]}
+      filter={[sheetRow("deadline", "Deadline", deadlineChoices), sheetRow("priority", "Priority", priorityChoices), sheetRow("label", "Label", [["all", "All"], ...labels.map(item => [item.id, item.name] as const)])]}
+      onSelectTasks={display.layout === "list" ? startTaskSelection : undefined} onClose={close} />}
     {/* In the body: the phone's toolbar group is glass (backdrop-filter), which would trap a fixed dialog inside it. */}
-    {open && createPortal(<div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
+    {open && !phone && createPortal(<div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="display-title" className="dialog display-dialog" data-region="dialog">
         <div className="display-heading"><h2 id="display-title" className="dialog-title">Layout</h2><HelpCircle aria-hidden="true" /><button type="button" className="icon-button" aria-label="Close" autoFocus onClick={close}><X /></button></div>
         {/* Todoist keeps Select in this menu, not on the page. */}

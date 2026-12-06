@@ -12,6 +12,7 @@ const tasks = [
   task("alice-call", "alice", { title: "Call", description: "About the REPORT" }),
   task("bob-report", "bob", { title: "Bob's secret report" }),
 ];
+const done = [task("alice-done", "alice", { status: "done", completedAt: new Date("2026-12-01T10:00:00Z") }), task("bob-done", "bob", { status: "done", completedAt: new Date("2026-12-02T10:00:00Z") })];
 const projects = [{ id: "work", userId: "alice", name: "Reports" }, { id: "bob-work", userId: "bob", name: "Bob reports" }];
 const sections = [{ id: "doing", userId: "alice", projectId: "work", name: "Report drafts" }, { id: "bob-doing", userId: "bob", projectId: "bob-work", name: "Bob report section" }];
 const app = createSearchRoutes({
@@ -20,11 +21,20 @@ const app = createSearchRoutes({
   titles: async (userId) => tasks.filter(item => item.userId === userId).map(({ id, title }) => ({ id, title })),
   projects: async (userId) => projects.filter(item => item.userId === userId),
   sections: async (userId) => sections.filter(item => item.userId === userId),
+  completed: async (userId, before) => done.filter(item => item.userId === userId && (!before || item.completedAt! < before)),
 });
 const get = (path: string, user?: string) => app.handle(new Request(`http://api.test/api/v1${path}`, { headers: user ? { authorization: `Bearer ${user}` } : {} }));
 const search = async (path: string, user: string) => await (await get(path, user)).json() as SearchDto;
 
 describe("search routes", () => {
+  it("lists only the session user's completed tasks, paged by `before`", async () => {
+    expect((await get("/completed")).status).toBe(401);
+    const body = await (await get("/completed", "alice")).json() as { tasks: { id: string }[]; next: string | null };
+    expect(body.tasks.map(item => item.id)).toEqual(["alice-done"]);
+    expect(body.next).toBeNull();
+    expect((await (await get("/completed?before=2026-12-01T00:00:00Z", "alice")).json() as { tasks: unknown[] }).tasks).toHaveLength(0);
+  });
+
   it("require a session", async () => {
     for (const path of ["/search?q=report", "/find"]) {
       const response = await get(path);

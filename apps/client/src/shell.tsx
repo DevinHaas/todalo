@@ -7,12 +7,12 @@ import {
 } from "lucide-react";
 import type { Account } from "./session";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
-import { taskKeys, todaySections, type NewTask, type TaskDto, type TodayDto } from "./tasks";
+import { taskKeys, todayDone, todaySections, type NewTask, type TaskDto, type TodayDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
 import { Composer, TaskDialogs, TaskEditor, TaskTree, TaskView, TodayView, type RowActions, type TaskDialog } from "./views";
 import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
-import { DisplayMenu, DisplayProvider, LayoutSwitcher, LayoutToggle, useDisplay, useShownTasks } from "./schedule-views";
+import { DisplayMenu, DisplayProvider, LayoutSwitcher, useDisplay, useShownTasks } from "./schedule-views";
 import { planLocked } from "./paywall";
 import { PlanEntryElsewhere, TodayCalendar } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
@@ -274,7 +274,7 @@ export function Shell({ account }: { account: Account }) {
           case "today": return <li key={entry}><NavLink to="/today" className="nav-item"><CalendarClock /><span>Today</span>{count > 0 && <span className="nav-badge">{count}</span>}</NavLink></li>;
           case "upcoming": return <li key={entry}><NavLink to="/upcoming" className="nav-item"><CalendarDays /><span>Upcoming</span></NavLink></li>;
           case "filters": return <li key={entry}><NavLink to="/filters" className={({ isActive }) => isActive || pathname.startsWith("/labels") ? "nav-item active" : "nav-item"}><ListFilter /><span>Filters & Labels</span></NavLink></li>;
-          case "reporting": return <Inert key={entry} icon={<LineChart />} label="Reporting" muted />;
+          case "reporting": return <li key={entry}><NavLink to="/reporting" className="nav-item"><LineChart /><span>Reporting</span></NavLink></li>;
           case "more": return <Inert key={entry} icon={<MoreHorizontal />} label="More" muted />;
         }
       })}</nav>
@@ -292,7 +292,7 @@ export function Shell({ account }: { account: Account }) {
         {phone && <div className="toolbar-streak"><ProgressChip userId={account.user.id} /></div>}
         {/* The phone: the page's name in the middle (Upcoming; Today and the rest show theirs large), and one glass group on the right. */}
         {pathname === "/upcoming" && <span className="toolbar-title" data-tauri-drag-region>Upcoming</span>}
-        <div className="toolbar-start toolbar-actions" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <LayoutToggle />}{!projectPage && <DisplayMenu />}</div>
+        <div className="toolbar-start toolbar-actions" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <DisplayMenu />}</div>
       </div>
       <ConnectionStatus />
       {/* Ticket 29: the Coach bar floats at the bottom of every main view. */}
@@ -340,11 +340,12 @@ export function TodayScreen({ account }: { account: Account }) {
   const state = useMemo(() => base.data && shown ? { status: base.status, error: base.error, data: { ...base.data, tasks: shown } } : base, [base, shown]);
   const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
+  const showDone = useSyncExternalStore(todayDone.subscribe, () => todayDone.enabled);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
     titleActions={<>{!phone && <ProgressChip userId={account.user.id} />}{display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}</>}
     banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
-    showCompleted={display.showCompleted} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />
+    showCompleted={display.showCompleted} showDone={showDone} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />
       : display.layout === "board" ? (tasks) => <BoardScreen account={account} tasks={tasks} /> : undefined}
     composer={<Composer dueDate={startOfToday} onCreate={(task) => writes.create.mutateAsync(task)} />} />;
 }

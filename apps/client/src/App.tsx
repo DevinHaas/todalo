@@ -10,7 +10,7 @@ import { ProjectScreen, ProjectsScreen } from "./project-screens";
 import { GoalScreen, PastSeasonScreen, SeasonScreen } from "./goal-screens";
 import { FilterScreen, InboxScreen, LabelScreen, MetadataScreen } from "./metadata-screens";
 import { ComposerChoicesProvider, SmartDatesProvider } from "./settings-screen";
-import { SearchScreen } from "./search-screens";
+import { ReportingScreen, SearchScreen } from "./search-screens";
 import { Onboarding } from "./onboarding-screen";
 import { BadgesScreen, ProfileScreen } from "./profile-screen";
 import { Paywall } from "./paywall";
@@ -154,6 +154,7 @@ function SignedIn({ account, error }: { account: Account; error: string | null }
         <Route path="/account" element={<Navigate to={legacySettingsPath(location.hash)} replace />} />
         <Route path="/ramble" element={<RambleScreen />} />
         <Route path="/search" element={<SearchScreen account={account} />} />
+        <Route path="/reporting" element={<ReportingScreen account={account} />} />
         <Route path="/ui" element={<Suspense fallback={null}><UiGallery /></Suspense>} />
         {/* /home and unknown routes redirect to Today. */}
         <Route path="*" element={<Navigate to="/today" replace />} />

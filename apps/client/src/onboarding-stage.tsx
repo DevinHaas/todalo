@@ -9,7 +9,8 @@ import { useGSAP } from "@gsap/react";
 import { Bot, CalendarDays, Check, Hash, Inbox, Mic, Moon, Search, Sun } from "lucide-react";
 // ponytail: like footer-lab, the stage reaches into apps/web for the one shader both sides share.
 import { footerShaderDefaults, mountFooterShader, type FooterShaderParams, type FooterVariant } from "../../web/components/landing/footer-shader";
-import type { LineArt } from "./onboarding-art";
+import { growthPlan, type LineArt } from "./onboarding-art";
+export { growthPlan };
 import "./onboarding-stage.css";
 
 gsap.registerPlugin(DrawSVGPlugin, useGSAP);
@@ -51,36 +52,7 @@ export function Backdrop({ index, tuning = backdropDefaults, visible = true }: {
 
 // --- Line art (logo, bonsai) ---------------------------------------------------------------
 
-interface Growth { from: number; start: number; dur: number }
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-
-/**
- * How each slice grows, like a tree rather than a reveal: the pot settles first (each slice from
- * its middle), then the trunk climbs row by row and every slice grows out from where the trunk
- * crosses its row, at a steady pace, so far branches finish last. Starts and durations in seconds.
- */
-export function growthPlan(art: LineArt): Growth[] {
-  const rows = [...new Set(art.lines.map(([, , y]) => y))].sort((a, b) => b - a); // bottom first
-  const isPot = (y: number) => art.lines.some(([x1, x2, ly]) => ly === y && x2 - x1 > art.w * 0.45);
-  const potRows = rows.findIndex((y) => !isPot(y));
-  const pot = potRows < 0 ? rows.length : potRows;
-  const away = ([x1, x2]: [number, number, number], x: number) => x < x1 ? x1 - x : x > x2 ? x - x2 : 0;
-  const plan: Growth[] = art.lines.map(() => ({ from: 0.5, start: 0, dur: 0.3 }));
-  let trunk = art.w / 2;
-  rows.forEach((y, row) => {
-    const slices = art.lines.map((line, index) => ({ line, index })).filter(({ line }) => line[2] === y);
-    if (row < pot) { slices.forEach(({ index }) => (plan[index] = { from: 0.5, start: row * 0.05, dur: 0.32 })); return; }
-    // The trunk follows the nearest narrow slice upward; in the canopy it holds its line.
-    const nearest = slices.reduce((best, each) => away(each.line, trunk) < away(best.line, trunk) ? each : best);
-    if (nearest.line[1] - nearest.line[0] < art.w * 0.3) trunk += ((nearest.line[0] + nearest.line[1]) / 2 - trunk) * 0.8;
-    const climb = pot * 0.05 + 0.12 + (row - pot) * 0.075;
-    slices.forEach(({ line: [x1, x2], index }) => {
-      const reach = Math.max(trunk - x1, x2 - trunk, 0) / art.w;
-      plan[index] = { from: clamp01((trunk - x1) / Math.max(1, x2 - x1)), start: climb + (away([x1, x2, y], trunk) / art.w) * 0.9, dur: 0.22 + reach * 1.1 };
-    });
-  });
-  return plan;
-}
 
 /** A LineArt as SVG: every slice is its own <line> (with its growth), so it can be drawn in with DrawSVG. */
 export function LineArtSvg({ art, className, label, style, ...rest }: { art: LineArt; className?: string; label?: string; style?: CSSProperties } & Record<`data-${string}`, string | boolean | undefined>) {

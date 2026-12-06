@@ -27,6 +27,30 @@ pub async fn search_tasks(
         .ok_or_else(|| UNAVAILABLE.to_owned())
 }
 
+/// Reporting's page of completed tasks; `before` is only ever a URL-encoded query value.
+fn completed_path(before: Option<&str>) -> String {
+    let mut url = Url::parse("http://api.invalid/api/v1/completed").expect("static URL");
+    if let Some(before) = before {
+        url.query_pairs_mut()
+            .append_pair("before", &before.chars().take(40).collect::<String>());
+    }
+    match url.query() {
+        Some(query) => format!("{}?{}", url.path(), query),
+        None => url.path().to_owned(),
+    }
+}
+
+#[tauri::command]
+pub async fn completed_tasks(
+    state: tauri::State<'_, NativeAuth>,
+    before: Option<String>,
+) -> Result<serde_json::Value, String> {
+    state
+        .read(&completed_path(before.as_deref()))
+        .await?
+        .ok_or_else(|| UNAVAILABLE.to_owned())
+}
+
 #[tauri::command]
 pub async fn quick_find(state: tauri::State<'_, NativeAuth>) -> Result<serde_json::Value, String> {
     state
@@ -37,7 +61,16 @@ pub async fn quick_find(state: tauri::State<'_, NativeAuth>) -> Result<serde_jso
 
 #[cfg(test)]
 mod tests {
-    use super::search_path;
+    use super::{completed_path, search_path};
+
+    #[test]
+    fn completed_before_is_only_a_query_value() {
+        assert_eq!(completed_path(None), "/api/v1/completed");
+        assert_eq!(
+            completed_path(Some("2026-12-01T10:00:00.000Z&x=1")),
+            "/api/v1/completed?before=2026-12-01T10%3A00%3A00.000Z%26x%3D1"
+        );
+    }
 
     #[test]
     fn the_query_cannot_leave_the_q_parameter() {

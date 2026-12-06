@@ -811,7 +811,7 @@ button.property-value:hover { background: var(--accent); }
 .label-chip svg { width: .875rem; height: .875rem; }
 /* The title's card and the phone's property rows only take shape on the phone (task-sheet.tsx). */
 .sheet-card { display: contents; }
-.task-sheet-grab { display: none; }
+.task-sheet-grab, .sheet-edit-bar { display: none; }
 @media (max-width: 767px) {
   /* The task sheet, after Todoist's: it rises from the bottom, clear of the status bar, with round
      Close and More buttons; the title, Project and Date share a card with a row of property chips;
@@ -829,6 +829,71 @@ button.property-value:hover { background: var(--accent); }
   /* (!important: More is a ui Button, whose Tailwind utilities outrank this layer.) */
   .sheet-tools :is(.icon-button, [data-sheet-action="more"]) { width: 2.75rem !important; height: 2.75rem !important; border-radius: 999px !important; background: var(--sheet-card) !important; color: var(--foreground); }
   .sheet-tools [data-sheet-action="more"] svg { width: 1.375rem !important; height: 1.375rem !important; }
+  /* Editing the text (Todoist's Edit Task): × · Edit Task · ✓ above the title's card, everything else out of the way. */
+  .sheet-edit-bar { flex: 1; display: grid; grid-template-columns: 2.75rem 1fr 2.75rem; align-items: center; }
+  .sheet-edit-title { text-align: center; font-size: 1.0625rem; font-weight: 700; }
+  .sheet-round { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 999px; background: var(--sheet-card); color: var(--foreground);
+    -webkit-tap-highlight-color: transparent; transition: background-color .2s, color .2s, scale .2s cubic-bezier(.3, 1.6, .5, 1); }
+  .sheet-round:active { scale: .92; }
+  .sheet-round svg { width: 1.375rem !important; height: 1.375rem !important; }
+  .sheet-confirm { color: var(--muted-foreground); }
+  .sheet-confirm[data-ready] { background: var(--color-brand); color: #fff; }
+  .sheet-confirm:disabled { opacity: .4; }
+  .task-sheet[data-writing] :is(.sheet-header > :not(.sheet-edit-bar), .sheet-main > :not(.sheet-card), .sheet-card > :not(.sheet-title-row), .comment-composer) { display: none !important; }
+  .task-sheet[data-writing] .sheet-text { border-color: transparent; }
+  .task-sheet[data-writing] .sheet-title { font-size: 1.375rem; line-height: 1.875rem; font-weight: 600; }
+  .sheet-chips > button { flex: none; }
+  /* Picker sheets (phone-sheet.tsx: Move To…, Display): a second sheet that rises over the page or the
+     task sheet, its rows grouped in rounded cards with hairlines from where the text starts. */
+  .dialog-backdrop.phone-sheet-backdrop { z-index: 31; padding: calc(env(safe-area-inset-top) + 2.5rem) 0 0; align-items: stretch; overflow: hidden; animation: sheet-dim .35s ease-out backwards; }
+  .phone-sheet { position: relative; display: flex; flex-direction: column; width: 100%; min-height: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--background);
+    box-shadow: 0 -8px 30px rgb(0 0 0 / .15); animation: sheet-rise .45s cubic-bezier(.32, .72, 0, 1) backwards; --sheet-card: color-mix(in srgb, var(--foreground) 5.5%, var(--background)); }
+  html.dark .phone-sheet { background: color-mix(in oklch, var(--sidebar), var(--muted)); --sheet-card: var(--muted); }
+  .phone-sheet:focus { outline: none; }
+  .phone-sheet-grab { position: absolute; top: 0; left: 50%; width: 5rem; height: 1rem; transform: translateX(-50%); touch-action: none; }
+  .phone-sheet-grab::before { content: ""; position: absolute; top: .5rem; left: 50%; width: 2.25rem; height: .3125rem; transform: translateX(-50%); border-radius: 999px; background: color-mix(in oklch, var(--muted-foreground) 35%, transparent); }
+  .phone-sheet-head { display: grid; grid-template-columns: 2.75rem 1fr 2.75rem; align-items: center; padding: 1.25rem 1rem .75rem; touch-action: none; }
+  .phone-sheet-head h2 { margin: 0; text-align: center; font-size: 1.0625rem; font-weight: 700; }
+  .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
+  .sheet-group-title { display: flex; align-items: center; gap: .625rem; margin: .5rem .25rem .5rem; font-size: .9375rem; font-weight: 700; }
+  .sheet-group-title .avatar { width: 1.5rem; height: 1.5rem; object-fit: cover; }
+  .sheet-group { margin: 0 0 1rem; padding: 0; list-style: none; border-radius: 1.25rem; background: var(--sheet-card); overflow: hidden; }
+  .sheet-row { position: relative; display: flex; align-items: center; gap: .875rem; width: 100%; min-height: 3.25rem; margin: 0; padding: 0 1rem; border: 0; background: none; color: var(--foreground);
+    font: inherit; font-size: 1rem; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .sheet-row:active { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+  .sheet-row[data-nested] { padding-left: 2.75rem; }
+  .sheet-row > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--muted-foreground); }
+  .sheet-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-row-value { color: var(--muted-foreground); white-space: nowrap; }
+  .sheet-row > .sheet-row-chevron { width: 1.125rem; height: 1.125rem; margin-left: -.5rem; }
+  /* Rows with a value: the system picker opens from a transparent <select> laid over the row. */
+  .sheet-row-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
+  .sheet-group > li + li > .sheet-row::before { content: ""; position: absolute; top: 0; right: 0; left: 1rem; border-top: 1px solid var(--border); }
+  .sheet-group > li + li > .sheet-row:has(> svg:first-child)::before { left: 3.125rem; }
+  .sheet-group > li + li > .sheet-row[data-nested]::before { left: 4.875rem; }
+  .sheet-row > .move-tick { color: var(--color-brand); }
+  .move-search { display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; padding: 0 .875rem; min-height: 2.75rem; border-radius: 999px; background: var(--sheet-card); color: var(--muted-foreground); }
+  .move-search svg { width: 1.125rem; height: 1.125rem; flex: none; }
+  .move-search input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; font-size: 1rem; outline: none; box-shadow: none; }
+  .move-search input::-webkit-search-cancel-button { display: none; }
+  .move-empty { padding: 2rem 0; text-align: center; color: var(--muted-foreground); }
+  /* Display: the layouts as little phone screens; the chosen one in the accent with a pill under it. */
+  .layout-picks { display: flex; justify-content: space-around; padding: 1rem .5rem .875rem; }
+  .layout-pick { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 500;
+    -webkit-tap-highlight-color: transparent; cursor: pointer; }
+  .layout-pick svg { width: 2.25rem; height: auto; transition: color .2s, scale .25s cubic-bezier(.3, 1.6, .5, 1); }
+  .layout-pick:active svg { scale: .92; }
+  .layout-pick span { padding: .125rem .625rem; border-radius: 999px; transition: background-color .2s, color .2s; }
+  .layout-pick[aria-checked="true"] { color: var(--color-brand); }
+  .layout-pick[aria-checked="true"] span { background: var(--color-brand); color: #fff; }
+  .layout-pick[aria-checked="true"] .layout-glyph-content { fill: currentColor; fill-opacity: .18; }
+  /* An iOS switch. */
+  .sheet-switch { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 3.1875rem; height: 1.9375rem; margin: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 16%, transparent); cursor: pointer; transition: background-color .25s; }
+  .sheet-switch::after { content: ""; position: absolute; top: .125rem; left: .125rem; width: 1.6875rem; height: 1.6875rem; border-radius: 999px; background: #fff;
+    box-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16); transition: translate .25s cubic-bezier(.3, 1.3, .5, 1); }
+  .sheet-switch:checked { background: var(--color-brand); }
+  .sheet-switch:checked::after { translate: 1.25rem 0; }
   .sheet-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; overflow-y: auto; }
   /* Room for the comment field pinned below. */
   .sheet-body:has(.comment-composer) { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
@@ -1064,7 +1129,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
    view (the sidebar), and the + button above the bar. --dock-bottom is where bottom-docked
    things rest: the + button and the Coach bar (liquid-coach.tsx), and the page's end. */
 :root { --dock-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
-.tab-bar, .add-fab, .week-month, .weekday-initial, .layout-toggle, .phone-icon, .toolbar-title, .browse-title, .browse-settings { display: none; }
+.tab-bar, .add-fab, .week-month, .weekday-initial, .phone-icon, .toolbar-title, .browse-title, .browse-settings { display: none; }
 @media (max-width: 767px) {
   :root {
     --tabbar-height: 4rem;
@@ -1089,37 +1154,69 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
     display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; z-index: 24;
     left: max(1rem, env(safe-area-inset-left)); right: max(1rem, env(safe-area-inset-right)); bottom: var(--tabbar-bottom);
     height: var(--tabbar-height); padding: .375rem; border-radius: 999px;
-    background: color-mix(in srgb, var(--background) 72%, transparent);
-    -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
-    box-shadow: 0 12px 32px -10px rgb(0 0 0 / .3), 0 2px 6px rgb(0 0 0 / .08), inset 0 1px 0 rgb(255 255 255 / .07);
-    transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .2s;
+    background: color-mix(in srgb, var(--background) 62%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(190%); backdrop-filter: blur(20px) saturate(190%);
+    border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+    /* Glass: a lift off the page, light catching the top rim, a faint inner edge at the bottom. */
+    box-shadow: 0 12px 32px -10px rgb(0 0 0 / .3), 0 2px 6px rgb(0 0 0 / .08), inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -1px 1px rgb(0 0 0 / .04);
+    transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .2s, scale .4s cubic-bezier(.3, 1.5, .5, 1);
   }
+  /* The whole bar answers the touch: it swells a touch while the lens is lifted. */
+  .tab-bar[data-lifted] { scale: 1.035; }
+  /* ...and lightens (iOS's glass does on touch); glass-lens.tsx reads --tab-press to show the same bar through the lens. */
+  .tab-bar { --tab-press: .03; }
+  html.dark .tab-bar { --tab-press: .1; background: color-mix(in srgb, color-mix(in srgb, var(--background) 93%, var(--foreground)) 70%, transparent); }
+  .tab-bar::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; background: var(--foreground); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .tab-bar[data-lifted]::before { opacity: var(--tab-press); }
+  html.dark .tab-bar { box-shadow: 0 12px 32px -10px rgb(0 0 0 / .6), inset 0 1px 0 rgb(255 255 255 / .1), inset 0 -1px 1px rgb(0 0 0 / .2); }
   html[data-keyboard] .tab-bar { transform: translateY(calc(100% + var(--tabbar-bottom) + 1rem)); opacity: 0; pointer-events: none; }
-  /* The lit capsule: it glides to the chosen tab with a little overshoot; lifted (a tap, a drag)
-     it swells past the bar into a clear glass lens, then settles back (mobile-nav.tsx). */
+  /* The lens (mobile-nav.tsx): a capsule that glides to the chosen tab with a little overshoot. Inside it
+     the tabs again, in the accent, shifted back by exactly as much (same curve, same moment), so they hold
+     still over the real ones and only what the lens covers lights up. It is always its lifted size, clipped
+     down to the capsule at rest; lifted (a tap, a drag) it opens past the bar into a thick glass pill: clear
+     in the middle, its rim drawing in what lies just outside it, with a thin colour split (glass-lens.tsx). */
   .tab-bar { touch-action: none; -webkit-user-select: none; user-select: none; }
   .tab-indicator {
-    position: absolute; z-index: 0; inset-block: .375rem; left: .375rem; width: calc((100% - .75rem) / 4); pointer-events: none;
-    transform: translateX(calc(var(--tab-index, 1) * 100%)); transition: transform .5s cubic-bezier(.34, 1.3, .5, 1);
+    /* Lifted, iOS's lens is a quarter wider than its tab and a tenth taller than the bar. */
+    --lens-ox: 12cqw; --lens-oy: calc(.375rem + 1px + var(--tabbar-height) * .0525); container-type: inline-size;
+    position: absolute; z-index: 2; inset-block: .375rem; left: .375rem; width: calc((100% - .75rem) / 4); pointer-events: none;
+    transform: translateX(calc(var(--tab-index, 1) * 100%)); transition: transform .5s cubic-bezier(.34, 1.3, .5, 1), filter .25s;
   }
-  .tab-bar[data-dragging] .tab-indicator { transform: translateX(var(--lens-x)); transition: none; }
-  .tab-indicator::before {
-    content: ""; position: absolute; inset: 0; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 8%, transparent);
-    transition: transform .38s cubic-bezier(.3, 1.5, .5, 1), background-color .25s, box-shadow .25s;
+  .tab-lens {
+    /* Lifted, the bar's own surface, so the real tabs behind don't show twice; the glass is in the bending. */
+    --lens-glass: color-mix(in srgb, var(--background) 94%, var(--foreground));
+    position: absolute; inset: calc(var(--lens-oy) * -1) calc(var(--lens-ox) * -1); overflow: hidden; border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    clip-path: inset(var(--lens-oy) var(--lens-ox) round 999px);
+    transition: clip-path .38s cubic-bezier(.3, 1.5, .5, 1), background-color .2s;
   }
-  html.dark .tab-indicator::before { background: rgb(0 0 0 / .42); }
-  .tab-bar[data-lifted] .tab-indicator::before {
-    transform: scale(1.18, 1.34);
-    background: color-mix(in srgb, var(--background) 30%, transparent);
-    -webkit-backdrop-filter: blur(1.5px) saturate(160%); backdrop-filter: blur(1.5px) saturate(160%);
-    /* A bright rim, light from above, and a faint prism at the left and right edges. */
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / .07), inset 0 1.5px 1px rgb(255 255 255 / .9), inset 2px 0 3px rgb(255 90 90 / .2),
-      inset -2px 0 3px rgb(90 170 255 / .22), 0 0 0 .5px rgb(0 0 0 / .06), 0 8px 26px rgb(0 0 0 / .16);
+  html.dark .tab-lens { background: rgb(0 0 0 / .42); }
+  /* The glass's shading, over the view: a thin bright rim lit from above, darker bands along top and bottom. */
+  .tab-lens::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: box-shadow .2s; }
+  .tab-lens-view { position: absolute; inset: 0; }
+  .tab-lens-tabs {
+    position: absolute; inset-block: var(--lens-oy); width: calc((100% - var(--lens-ox) * 2) * 4);
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    left: calc(var(--lens-ox) - var(--tab-index, 1) * (100% - var(--lens-ox) * 2)); transition: left .5s cubic-bezier(.34, 1.3, .5, 1);
   }
-  html.dark .tab-bar[data-lifted] .tab-indicator::before {
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3), inset 0 1.5px 1px rgb(255 255 255 / .45), inset 2px 0 2px rgb(255 90 90 / .22),
-      inset -2px 0 2px rgb(90 170 255 / .22), 0 8px 24px rgb(0 0 0 / .3);
+  .tab-lens-tabs .tab { color: var(--color-brand); }
+  /* The glass (glass-lens.tsx): drawn over the lens, reaching a little past it so the pill can stretch;
+     while it draws, the CSS lens under it is hidden. */
+  .tab-lens-glass { position: absolute; inset: calc(var(--lens-oy) * -1 - .25rem) calc(var(--lens-ox) * -1 - .5rem); width: calc(100% + var(--lens-ox) * 2 + 1rem); height: calc(100% + var(--lens-oy) * 2 + .5rem); display: none; pointer-events: none; }
+  .tab-indicator[data-glass] > .tab-lens-glass { display: block; }
+  .tab-indicator[data-glass] > .tab-lens { visibility: hidden; }
+  .tab-bar[data-dragging] :is(.tab-indicator, .tab-lens-tabs) { transition: none; }
+  .tab-bar[data-dragging] .tab-indicator { transform: translateX(var(--lens-x)); }
+  .tab-bar[data-dragging] .tab-lens-tabs { left: calc(var(--lens-ox) - var(--lens-x)); }
+  .tab-bar[data-lifted] .tab-indicator { filter: drop-shadow(0 6px 14px rgb(0 0 0 / .16)); }
+  .tab-bar[data-lifted] .tab-lens { clip-path: inset(0 round 999px); }
+  /* Without the WebGL glass (or before it draws), the lifted lens is a plain glass body with CSS shading. */
+  .tab-bar[data-lifted] .tab-lens { background: var(--lens-glass); }
+  .tab-bar[data-lifted] .tab-lens::after {
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08), inset 0 1.5px 1px rgb(255 255 255 / .9), inset 0 8px 7px -6px rgb(0 0 0 / .14), inset 0 -8px 7px -6px rgb(0 0 0 / .12);
+  }
+  html.dark .tab-bar[data-lifted] .tab-lens::after {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), inset 0 1.5px 1px rgb(255 255 255 / .22), inset 0 9px 8px -6px rgb(0 0 0 / .45), inset 0 -9px 8px -6px rgb(0 0 0 / .4);
   }
   .tab {
     position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .125rem; min-width: 0;
@@ -1129,17 +1226,11 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   }
   .tab svg { width: 1.5rem; height: 1.5rem; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
   .tab:active svg { transform: scale(.86); transition-duration: .1s; }
-  .tab[data-active] { color: var(--color-brand); }
   .tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  /* What the lens shows while dragged: the tabs in the accent, magnified, over the lens's glass. */
-  .tab-tint {
-    position: absolute; z-index: 2; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: inherit; border-radius: inherit; pointer-events: none;
-    background: color-mix(in srgb, var(--background) 88%, transparent);
-  }
-  .tab-tint .tab { color: var(--color-brand); }
-  .tab-tint .tab > * { transform: scale(1.14); }
 
   /* The + without a Coach (with one, the liquid blob is the button), in its corner above the bar. */
+  /* Toasts (Undo) rest beside the corner button, as Todoist's do: 52px is its size (liquid-coach.tsx). */
+  .ui[data-slot="toast-viewport"] { left: max(1rem, env(safe-area-inset-left)) !important; bottom: var(--dock-bottom) !important; width: calc(100vw - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right)) - 52px - .75rem) !important; }
   .add-fab-dock { position: fixed; z-index: 25; right: max(1rem, env(safe-area-inset-right)); bottom: var(--dock-bottom); display: flex; }
   .add-fab {
     display: flex; position: relative; width: 3.25rem; height: 3.25rem; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 999px;
@@ -1148,9 +1239,10 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
     -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; touch-action: none;
   }
   .add-fab svg { width: 1.5rem; height: 1.5rem; }
-  /* The + (both kinds) while sliding: a squeeze as the finger lands, a spring home on release. */
-  :is(.add-fab, .coach-slide-button) { transition: transform .5s cubic-bezier(.3, 1.35, .5, 1), scale .2s cubic-bezier(.3, 1.6, .5, 1); }
-  :is(.add-fab, .coach-slide-button):is([data-phase="pressed"], [data-phase="dragging"]) { scale: .92; }
+  /* The + (both kinds): held, it swells a little like iOS 26's glass buttons (the liquid follows its box); a spring home on release. */
+  :is(.add-fab, .coach-slide-button) { transition: transform .5s cubic-bezier(.3, 1.35, .5, 1), scale .3s cubic-bezier(.3, 1.6, .5, 1); }
+  :is(.add-fab, .coach-slide-button)[data-phase="pressed"] { scale: 1.12; }
+  :is(.add-fab, .coach-slide-button)[data-phase="dragging"] { scale: 1.06; }
   :is(.add-fab, .coach-slide-button)[data-phase="committed"] { scale: 1.08; }
   :is(.add-fab, .coach-slide-button)[data-teach] { animation: coach-teach-button 1.6s cubic-bezier(.45, 0, .2, 1); }
   @keyframes coach-teach-button { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(-18px); } }
@@ -1158,9 +1250,10 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   /* The cue, only while a finger is on the +: a faint glass track opens to its left, the Coach's
      sparkle at the far end and chevrons drifting toward it. At rest it hides behind the + (only
      the first-launch nudge shows it unasked). */
+  /* padding !important: inside the Coach's .ui scope its reset outranks this layer's padding. */
   .coach-rail {
     position: absolute; z-index: -1; right: 0; top: 50%; display: flex; align-items: center; gap: .375rem; overflow: hidden; pointer-events: none;
-    width: var(--rail-size); height: calc(var(--rail-size) - .75rem); padding-left: 1.875rem; transform: translateY(-50%); border-radius: 999px; opacity: 0;
+    width: var(--rail-size); height: calc(var(--rail-size) - .75rem); padding-left: 1.5rem !important; transform: translateY(-50%); border-radius: 999px; opacity: 0;
     background: color-mix(in srgb, var(--background) 55%, transparent); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent);
     transition: width .45s cubic-bezier(.3, 1.3, .5, 1), height .3s cubic-bezier(.3, 1.3, .5, 1), opacity .2s;
@@ -1228,7 +1321,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   .toolbar-actions [data-sync-state]:not([data-sync-state="syncing"]) { display: none !important; }
   .toolbar-actions > button:not([data-sync-state]) { display: inline-flex; align-items: center; width: 2.75rem !important; height: 2.5rem !important; justify-content: center; padding: 0 !important; border-radius: 999px !important; }
   .toolbar-actions svg { width: 1.375rem; height: 1.375rem; }
-  .layout-toggle, .phone-icon { display: inline-flex; }
+  .phone-icon { display: inline-flex; }
   .display-button > :is(span, svg:not(.phone-icon)) { display: none; }
   .toolbar-title { display: block; position: absolute; left: 50%; transform: translateX(-50%); font-size: 1rem; font-weight: 700; pointer-events: none; }
 
@@ -1324,7 +1417,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   /* The Coach bar docks to the viewport, above the tab bar (the page column is the whole width). */
   [data-coach-bar] { position: fixed !important; inset: auto 0 0 0; margin: 0 !important; padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)) !important; }
 }
-@media (max-width: 767px) and (prefers-reduced-motion: reduce) { .tab-bar, .tab-indicator, .tab-indicator::before, .tab svg, .add-fab, .coach-slide-button, .coach-rail { transition: none; } :is(.add-fab, .coach-slide-button, .coach-rail)[data-teach], .coach-rail-chevrons svg { animation: none; } }
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) { .tab-bar, .tab-indicator, .tab-lens, .tab-lens-tabs, .tab svg, .add-fab, .coach-slide-button, .coach-rail { transition: none; } :is(.add-fab, .coach-slide-button, .coach-rail)[data-teach], .coach-rail-chevrons svg { animation: none; } }
 
 /* Onboarding (onboarding-screen.tsx): a sheet over the live app, full screen on phones. */
 .onboarding { --ob-accent: var(--color-primary); position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 1.5rem; border: 0; background: transparent; color: var(--foreground); display: grid; place-items: center; overflow: auto; }
@@ -1736,3 +1829,22 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
   .profile-sheet > .settings-nav-head { margin: 1.5rem 1rem .5rem; touch-action: none; }
   .profile-sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem calc(env(safe-area-inset-bottom) + 1rem); }
 }
+
+/* Today with nothing due (today-empty.tsx): the seedling grows in, each slice from where the trunk
+   crosses it (growthPlan's --from, --start, --dur); then the red check pops in and both drift for good. */
+.today-empty { display: flex; flex-direction: column; align-items: center; gap: .375rem; padding: 2.5rem 1rem 1.5rem; text-align: center; }
+.today-empty-art { width: 8.5rem; height: auto; margin-bottom: .75rem; overflow: visible; color: color-mix(in srgb, var(--foreground) 82%, transparent); }
+.today-empty-art line { transform-box: fill-box; transform-origin: var(--from) 50%; animation: today-grow var(--dur) cubic-bezier(.2, .7, .3, 1) var(--start) backwards; }
+@keyframes today-grow { from { scale: 0 1; } }
+.today-empty-plant { transform-box: fill-box; transform-origin: 50% 100%; animation: today-sway 5.5s ease-in-out calc(var(--grown) + .4s) infinite; }
+@keyframes today-sway { 0%, 100% { rotate: 0deg; } 30% { rotate: -2.5deg; } 70% { rotate: 1.75deg; } }
+.today-empty-check { transform-box: fill-box; transform-origin: 50% 50%;
+  animation: today-pop .55s cubic-bezier(.3, 1.6, .5, 1) calc(var(--grown) - .2s) backwards, today-float 4.5s ease-in-out calc(var(--grown) + .6s) infinite; }
+.today-empty-check circle { fill: var(--color-brand); }
+.today-empty-check path { stroke: #fff; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: today-tick .35s ease-out calc(var(--grown) + .1s) backwards; }
+@keyframes today-pop { from { scale: 0; opacity: 0; } }
+@keyframes today-tick { from { stroke-dashoffset: 1; } }
+@keyframes today-float { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -9px; rotate: 6deg; } }
+.today-empty h3 { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.today-empty p { margin: 0; max-width: 18rem; color: var(--muted-foreground); font-size: .9375rem; }
+@media (prefers-reduced-motion: reduce) { .today-empty-art :is(line, .today-empty-plant, .today-empty-check, path) { animation: none; } }

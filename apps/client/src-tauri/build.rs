@@ -194,6 +194,7 @@ fn main() {
             "task_link",
             "search_tasks",
             "quick_find",
+            "completed_tasks",
         ]));
     tauri_build::try_build(attributes).expect("Cannot configure native command permissions");
 }

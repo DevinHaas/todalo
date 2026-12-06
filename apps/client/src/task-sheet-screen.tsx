@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useEnergy } from "./energy-screens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { attachmentReads, attachments as attachmentTransport, commentReads, comments as commentTransport } from "./runtime";
+import { attachmentReads, attachments as attachmentTransport, commentReads, comments as commentTransport, organizationReads } from "./runtime";
 import { attachmentMutations } from "./attachments";
 import { commentMutations } from "./comments";
 import { operationId, type NewTask, type TaskDto } from "./tasks";
@@ -35,6 +35,8 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
   const goals = useGoalSlots(userId, "tasks", task?.id);
   const milestone = useMilestoneSlots(userId, task?.id);
   const energy = useEnergy(userId, Boolean(task));
+  // The phone's Move To… sheet lists sections too.
+  const destinations = useQuery({ ...organizationReads.destinations(userId), enabled: Boolean(task) });
   if (!task) return {};
   const comments: CommentSlots = {
     state: list, onRetry: () => void list.refetch(),
@@ -56,7 +58,8 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
   return {
     onComplete: writes.actions.complete,
     onRemove: () => { writes.remove.mutate(task); onRemoved(); },
-    onMove: (projectId: string | null) => organize.mutateAsync({ task, change: { projectId, sectionId: null } }),
+    onMove: (projectId: string | null, sectionId: string | null = null) => organize.mutateAsync({ task, change: { projectId, sectionId } }),
+    moveTo: { sections: destinations.data?.sections ?? [], owner: { name: account.user.name, image: account.user.image } },
     // Goals ticket 31: failures toast (toasts.ts).
     onHorizon: (horizon: Horizon | null) => metadata.mutate({ tasks: [task], change: { horizon } }),
     onAddSubtask: (subtask: NewTask) => writes.create.mutateAsync(subtask),

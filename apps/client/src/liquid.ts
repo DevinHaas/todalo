@@ -155,6 +155,12 @@ export class LiquidSim {
     this.blob = targets.blob; this.bar = targets.bar;
   }
 
+  /** Shown again after being hidden: the button lands in place instead of flowing in from where the hidden box collapsed. */
+  snap(targets: Targets) {
+    this.setTargets(targets);
+    if (!this.body) Object.assign(this.home, makeBody(this.blob, 0, this.home.seed));
+  }
+
   setOpen(open: boolean) {
     if (open === (this.phase === "opening" || this.phase === "open")) return;
     const p = this.params;

@@ -31,6 +31,8 @@ import { CHARCOAL } from "./metadata";
 import { ColorField, EditorDialog, FavoriteSwitch, NameField } from "./metadata-views";
 import { FormError } from "./goal-views";
 import { releaseFocus } from "./software-keyboard";
+import { usePhone } from "./mobile-nav";
+import { DisplaySheet, type DisplaySheetRow } from "./display-sheet";
 import { LinesSkeleton, PageHeaderSkeleton, TaskListSkeleton } from "./skeletons";
 
 // Pure screen views (Todoist's My Projects page and project page with its
@@ -161,6 +163,20 @@ type Option = keyof typeof options | "label";
 /** Todoist's Display popover: layout, completed tasks, Sort and Filter, saved on the project. */
 export function DisplayPopover({ display, labels, onChange }: { display: ProjectDisplay; labels: { id: string; name: string }[]; onChange: (change: Partial<ProjectDisplay>) => void }) {
   const changed = displayChanges(display);
+  const phone = usePhone();
+  const [sheet, setSheet] = useState(false);
+  const choicesOf = (key: Option) => key === "label" ? [["all", "All"], ...labels.map(label => [label.id, label.name] as const)] as const : options[key];
+  const sheetRow = (key: Option, title: string): DisplaySheetRow => ({ title, value: display[key], choices: choicesOf(key), onChange: (value) => onChange({ [key]: value } as Partial<ProjectDisplay>) });
+  // The phone: Todoist's Display sheet instead of the popover.
+  if (phone) return <>
+    <Button variant="ghost" size="icon" data-project-action="display" aria-label={changed ? `Display: ${changed} changed` : "Display"} onClick={() => setSheet(true)}><SlidersHorizontal /></Button>
+    {sheet && <DisplaySheet layouts={layouts.map(([value, label]) => [value, label] as const)} layout={display.layout} onLayout={(layout) => onChange({ layout: layout as ProjectDisplay["layout"] })}
+      layoutRows={display.layout === "calendar" ? [{ title: "Calendar range", value: display.calendarRange, choices: [["week", "Week"], ["month", "Month"]], onChange: (range) => onChange({ calendarRange: range as ProjectDisplay["calendarRange"] }) }] : []}
+      showCompleted={display.showCompleted} onShowCompleted={(showCompleted) => onChange({ showCompleted })}
+      sort={[sheetRow("grouping", "Grouping"), sheetRow("sorting", "Sorting")]}
+      filter={[sheetRow("date", "Date"), sheetRow("deadline", "Deadline"), sheetRow("created", "Created"), sheetRow("priority", "Priority"), sheetRow("label", "Label")]}
+      onSelectTasks={display.layout === "list" ? startTaskSelection : undefined} onClose={() => setSheet(false)} />}
+  </>;
   const row = (key: Option, title: string) => {
     const items = key === "label" ? [{ value: "all", label: "All" }, ...labels.map(label => ({ value: label.id, label: label.name }))] : options[key].map(([value, label]) => ({ value: value as string, label }));
     return <div className="flex min-h-control items-center justify-between gap-3">

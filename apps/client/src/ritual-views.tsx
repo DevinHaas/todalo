@@ -87,10 +87,10 @@ const ritualNames = { checkIn: "Check-in", eveningReview: "Evening review", week
  */
 export function DueRitualsNav({ due, onStart }: { due: readonly RitualKind[]; onStart: (kind: RitualKind) => void }) {
   if (!due.length) return null;
-  return <section className="ui flex flex-col gap-0.5" aria-label="Due rituals">
+  return <section className="ui my-2 flex flex-col gap-1.5" aria-label="Due rituals">
     {due.map(kind => { const Icon = ritualIcons[kind]; return <button key={kind} type="button" data-ritual-start={kind} onClick={() => onStart(kind)}
-      className={cn(sidebarItemClassName, "bg-brand-tint/60 text-left text-brand-tint-foreground hover:bg-brand-tint [&_svg]:text-brand-tint-foreground")}>
-      <Icon /><span className="flex-1 truncate">{ritualNames[kind]}</span><span className="text-xs font-medium">Ready</span>
+      className={cn(sidebarItemClassName, "h-auto! min-h-11 flex-none! gap-3! rounded-xl! px-3.5! py-2.5! bg-brand-tint/60 text-left text-brand-tint-foreground hover:bg-brand-tint [&_svg]:text-brand-tint-foreground")}>
+      <Icon /><span className="flex-1 truncate">{ritualNames[kind]}</span><span className="pl-3 text-xs font-medium">Ready</span>
     </button>; })}
   </section>;
 }
@@ -113,7 +113,7 @@ export function ReadyRituals({ due, onStart, onDismiss }: { due: readonly Ritual
             <Icon className="size-3.5" />
           </span>
           <span className="flex-1 truncate text-[0.9375rem] font-semibold">{ritualNames[kind]}</span>
-          <span className="text-xs font-semibold text-brand">Ready</span>
+          <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">Ready</span>
         </button>
         <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Dismiss ${ritualNames[kind]}`} data-ritual-dismiss={kind} onClick={() => onDismiss(kind)}><X /></Button>
       </div>;

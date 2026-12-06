@@ -328,6 +328,7 @@ pub fn run() {
             links::task_link,
             search::search_tasks,
             search::quick_find,
+            search::completed_tasks,
         ])
         .run(tauri::generate_context!())
         .expect("Cannot launch todalo");

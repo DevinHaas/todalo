@@ -27,7 +27,8 @@ export function useTaskWrites(userId: string) {
     // Back to open on its current version: a one-off task's status, or the date a repeating
     // one had before completing moved it on to the next occurrence.
     const reopen = (before: TaskDto) => {
-      const task = current(before.id);
+      // Outside Today's list (a project, a label, search) the row itself is the current version.
+      const task = current(before.id) ?? before;
       if (task?.status === "done") updateTask({ id: task.id, details: { ...detailsOf(task), status: "todo" } });
       else if (task && task.dueDate !== before.dueDate) updateTask({ id: task.id, details: datedDetails(task, before) });
     };

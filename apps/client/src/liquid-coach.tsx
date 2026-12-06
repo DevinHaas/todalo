@@ -147,7 +147,7 @@ export function LiquidCoach({ open, onOpenChange, onSlideRelease, params = liqui
     const retheme = new MutationObserver(() => { tokens = themeTokens(); });
     retheme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
     retheme.observe(document.head, { childList: true, subtree: true, characterData: true });
-    let last = performance.now(), time = 0, frame = 0, lap = 0;
+    let last = performance.now(), time = 0, frame = 0, lap = 0, hidden = false;
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 1 / 20);
       last = now;
@@ -157,6 +157,10 @@ export function LiquidCoach({ open, onOpenChange, onSlideRelease, params = liqui
       if (key !== colorKey) { colors = themeColors(params.blobColor, tokens); colorKey = key; }
       sim.params = params;
       const boxes = targets();
+      // Hidden (the phone's task sheet sets display: none): the boxes collapse to the screen's
+      // corner. Hold still, and land in place when it shows again instead of flowing in from there.
+      if (!boxes.blob.w) { hidden = true; frame = requestAnimationFrame(tick); return; }
+      if (hidden) { hidden = false; sim.snap(boxes); }
       sim.setTargets(boxes);
       sim.setOpen(open);
       // Speed scales simulated time, so everything stays in proportion (the shine keeps real time).

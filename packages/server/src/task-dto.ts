@@ -96,3 +96,6 @@ export function toTaskDto(task: TaskRecord): TaskDto {
     horizon: task.horizon ?? null, createdAt: iso(task.createdAt), reviewedAt: iso(task.reviewedAt),
   };
 }
+
+/** Reporting's read: a page of completed tasks, latest first; `next` is the `before` of the following page, null at the end. */
+export interface CompletedDto { tasks: TaskDto[]; next: string | null }

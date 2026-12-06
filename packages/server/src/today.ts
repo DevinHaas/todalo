@@ -1,6 +1,6 @@
 // Server-only query boundary. Transports authenticate before supplying userId.
 // Do not import this package into client components except through type imports.
-import { and, asc, count, eq, getTableColumns, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { taskComments, tasks, taskLabels } from "@todalo/db/schema";
 
@@ -159,6 +159,20 @@ async function taskList(userId: string, parts: number, where?: SQL) {
   const rows = parts > 1 ? chunks.flat().sort(byManualOrder) : chunks[0];
   const labels = labelsByTask(associations);
   return rows.map(({ sortOrder: _order, createdText: _created, ...task }) => ({ ...task, labelIds: labels.get(task.id) ?? [] }));
+}
+
+/** Reporting's page size: completed tasks arrive this many at a time, latest first. */
+export const COMPLETED_PAGE = 200;
+
+/** Reporting: the user's completed tasks, latest first; a page of those completed before `before`. */
+export async function getCompletedTasks(userId: string, before: Date | null, limit = COMPLETED_PAGE) {
+  const rows = await db.select(listColumns).from(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.status, "done"), isNotNull(tasks.completedAt), before ? lt(tasks.completedAt, before) : undefined))
+    .orderBy(desc(tasks.completedAt), asc(tasks.id)).limit(limit);
+  const associations = rows.length ? await db.select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId }).from(taskLabels)
+    .where(and(eq(taskLabels.userId, userId), inArray(taskLabels.taskId, rows.map(row => row.id)))) : [];
+  const labels = labelsByTask(associations);
+  return rows.map(task => ({ ...task, labelIds: labels.get(task.id) ?? [] }));
 }
 
 /** Call after all parallel page reads finish to preserve legacy count timing. */

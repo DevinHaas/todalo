@@ -10,6 +10,7 @@ import { AppearanceSettingsScreen, SidebarSettingsScreen } from "./personalizati
 import { SmartDatesSettingScreen } from "./settings-screen";
 import { GoalsHiddenSettingScreen } from "./goal-screens";
 import { SettingSwitch } from "./settings-views";
+import { todayDone } from "./tasks";
 import { openSetup } from "./onboarding";
 import { openPaywall } from "./paywall";
 import { isPaid } from "../../../packages/server/src/plans";
@@ -148,9 +149,12 @@ function GeneralSection({ userId }: { userId: string }) {
   const location = useLocation();
   const [feel, setFeel] = useState(haptics.enabled);
   const [audible, setAudible] = useState(sounds.enabled);
+  const [doneList, setDoneList] = useState(todayDone.enabled);
   return <div className="settings-general">
     <SmartDatesSettingScreen userId={userId} />
     <GoalsHiddenSettingScreen userId={userId} />
+    <SettingSwitch title="Done list on Today" hint="Show what you completed today at the end of Today. Reporting lists every completed task either way." checked={doneList}
+      onChange={(on) => { todayDone.set(on); setDoneList(on); }} />
     <SettingSwitch title="Sound effects" hint="Soft sounds when you complete a task, open the Coach and use Ramble." checked={audible}
       onChange={(on) => { sounds.set(on); setAudible(on); if (on) playCue("complete"); }} />
     {audible && <>

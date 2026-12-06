@@ -116,7 +116,7 @@ describe("Today and task screens", () => {
     expect(failed).toContain("Cannot reach todalo.");
     expect(failed).toContain("Try again");
     expect(render(createElement(TodayView, { state: { status: "success", data: { tasks: [], openCount: 0 }, error: null }, onRetry: noop, now })))
-      .toContain("Nothing is due today.");
+      .toContain("A clear day ahead");
     const full = render(createElement(TodayView, { state: { status: "success", error: null, data: { openCount: 2, tasks: [
       task("late", { title: "Review the migration checklist", dueDate: local(3, 12), priority: 2 }),
       task("now", { title: "Plan the first shared screen", dueDate: local(4, 14, 30), labelIds: ["l"] }),
@@ -125,7 +125,7 @@ describe("Today and task screens", () => {
     expect(full).toContain("Overdue");
     expect(full).toContain('href="/tasks/now"');
     expect(full).toContain("P2");
-    expect(full).not.toContain("Nothing is due today.");
+    expect(full).not.toContain("A clear day ahead");
   });
 
   it("renders a read-only task and a not-found state for inaccessible IDs", () => {
@@ -417,5 +417,16 @@ describe("treeOrder matches the previous (quadratic) definition", () => {
       list.sort(() => random() - 0.5);
       expect(treeOrder(list).map(task => task.id)).toEqual(reference(list).map(task => task.id));
     }
+  });
+});
+
+describe("completedByDay", () => {
+  it("groups completed tasks by local day, latest first, and names today", async () => {
+    const { completedByDay } = await import("./tasks");
+    const at = (iso: string, id: string) => ({ id, completedAt: iso, status: "done" }) as never;
+    const now = new Date(2026, 11, 6, 20);
+    const days = completedByDay([at(new Date(2026, 11, 1, 9).toISOString(), "a"), at(new Date(2026, 11, 6, 9).toISOString(), "b"), at(new Date(2026, 11, 6, 18).toISOString(), "c"), { id: "open", completedAt: null } as never], now);
+    expect(days.map(day => day.heading)).toEqual(["6 Dec · Today · Sunday", "1 Dec · Tuesday"]);
+    expect(days[0]!.tasks.map(task => task.id)).toEqual(["c", "b"]);
   });
 });

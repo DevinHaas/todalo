@@ -453,3 +453,25 @@ export function repeatLabel({ n, unit, basedOn, until }: RecurrenceDto) {
   const every = n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
   return `${every}${basedOn === "completed" ? " after completion" : ""}${until ? ` until ${deadlineLabel(until)}` : ""}`;
 }
+
+/** Settings › General: whether Today lists what was completed today. Per device. ponytail: localStorage; move into the account's settings if it should sync. */
+const doneListeners = new Set<() => void>();
+export const todayDone = {
+  get enabled() { try { return localStorage.getItem("todalo:today-done") !== "false"; } catch { return true; } },
+  set(on: boolean) { try { localStorage.setItem("todalo:today-done", String(on)); } catch { /* private mode: unchanged */ } doneListeners.forEach(listener => listener()); },
+  subscribe(listener: () => void) { doneListeners.add(listener); return () => { doneListeners.delete(listener); }; },
+};
+
+/** Reporting: completed tasks by the local day they were completed, latest day and latest task first. */
+export function completedByDay(tasks: readonly TaskDto[], now = new Date()) {
+  const days = new Map<string, { heading: string; tasks: TaskDto[] }>();
+  const today = now.toDateString();
+  for (const task of [...tasks].filter(item => item.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))) {
+    const at = new Date(task.completedAt!), key = at.toDateString();
+    const year = at.getFullYear() === now.getFullYear() ? "" : ` ${at.getFullYear()}`;
+    const day = days.get(key) ?? { heading: `${at.getDate()} ${month.format(at)}${year} · ${key === today ? "Today · " : ""}${weekday.format(at)}`, tasks: [] };
+    day.tasks.push(task);
+    days.set(key, day);
+  }
+  return [...days.values()];
+}

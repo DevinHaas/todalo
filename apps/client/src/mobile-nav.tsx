@@ -1,12 +1,13 @@
 // The phone layout (max-width 767px): a bottom tab bar (Inbox, Today, Upcoming, Browse),
 // Browse showing the sidebar as its page, and the + button that adds a
 // task on a tap and opens the Coach when slid left (liquid-coach.tsx).
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { CalendarDays, ChevronLeft, Inbox, LayoutGrid, Plus } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { ChevronLeft, Plus } from "lucide-react";
 import { nativeFeedback } from "./feedback";
 import { useOpenSettings } from "./settings-nav";
 import { Sprout, onBrand } from "./sprout-face";
+import { LensGlass } from "./glass-lens";
 
 const PHONE = "(max-width: 767px)";
 const phone = {
@@ -57,18 +58,34 @@ export function activeTab(pathname: string, browsing: boolean) {
 /** The tab under a dragged lens whose left edge is `x` (cells are `cell` wide). */
 export const nearestTab = (x: number, cell: number) => Math.max(0, Math.min(TABS - 1, Math.round(x / cell)));
 
-/** Today's tab icon: a calendar showing today's date, as on iOS. */
+// The tab icons: solid shapes with their detail cut out (a mask), so they read at a glance and
+// the lens has a body of colour to bend. The bar and the lens copy share the mask ids; both define the same mask.
+const solid = { viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": true } as const;
+const cut = { fill: "none", stroke: "#000", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+function Cut({ id, children }: { id: string; children: ReactNode }) {
+  return <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff" />{children}</mask>;
+}
+const calendar = <><rect x="3" y="4.5" width="18" height="16.5" rx="4.5" /><path d="M8 2.5v3M16 2.5v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></>;
+function InboxIcon() {
+  return <svg {...solid}><Cut id="tab-cut-inbox"><path d="M3 13.5h5l1.2 2.4h5.6l1.2-2.4h5" {...cut} /></Cut>
+    <path mask="url(#tab-cut-inbox)" d="M5.3 5.6A2.2 2.2 0 0 1 7.4 4h9.2a2.2 2.2 0 0 1 2.1 1.6L21 13v4.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5V13z" /></svg>;
+}
+/** A calendar showing today's date, as on iOS. */
 function TodayIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="4.5" width="18" height="16.5" rx="3" /><path d="M8 2.5v4M16 2.5v4" />
-    <text x="12" y="18.25" textAnchor="middle" fontSize="9" fontWeight="700" fill="currentColor" stroke="none" fontFamily="system-ui, sans-serif">{new Date().getDate()}</text>
-  </svg>;
+  return <svg {...solid}><Cut id="tab-cut-today"><text x="12" y="17.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#000" fontFamily="system-ui, sans-serif">{new Date().getDate()}</text></Cut>
+    <g mask="url(#tab-cut-today)">{calendar}</g></svg>;
+}
+function UpcomingIcon() {
+  return <svg {...solid}><Cut id="tab-cut-upcoming">{[11.5, 16].flatMap(y => [7.75, 12, 16.25].map(x => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" fill="#000" />))}</Cut>
+    <g mask="url(#tab-cut-upcoming)">{calendar}</g></svg>;
+}
+function BrowseIcon() {
+  return <svg {...solid}>{[3, 13.25].flatMap(y => [3, 13.25].map(x => <rect key={`${x}-${y}`} x={x} y={y} width="7.75" height="7.75" rx="2.25" />))}</svg>;
 }
 
-const items = [["Inbox", <Inbox key="inbox" />], ["Today", <TodayIcon key="today" />], ["Upcoming", <CalendarDays key="upcoming" />], ["Browse", <LayoutGrid key="browse" />]] as const;
+const items = [["Inbox", <InboxIcon key="inbox" />], ["Today", <TodayIcon key="today" />], ["Upcoming", <UpcomingIcon key="upcoming" />], ["Browse", <BrowseIcon key="browse" />]] as const;
+const lensTabs = items.map(([label, icon]) => <span key={label} className="tab">{icon}<span>{label}</span></span>);
 
-/** How far the lifted lens reaches past its cell on each side (its scale, tab-bar CSS). */
-const LENS_REACH = 0.09;
 interface Gesture { id: number; startX: number; offset: number; left: number; pad: number; cell: number; moved: boolean; over: number }
 
 /**
@@ -90,7 +107,7 @@ export function TabBar({ browsing, onBrowse, onTab }: { browsing: boolean; onBro
   const bar = useRef<HTMLElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const dragged = useRef(false);
-  const [drag, setDrag] = useState<{ x: number; cell: number; pad: number } | null>(null);
+  const [drag, setDrag] = useState<{ x: number } | null>(null);
   const [lifted, setLifted] = useState(false);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -113,7 +130,6 @@ export function TabBar({ browsing, onBrowse, onTab }: { browsing: boolean; onBro
     lift();
     if (!cancel && current.over !== index) open(current.over);
   };
-  const lens = drag && { left: drag.pad + drag.x - drag.cell * LENS_REACH, right: drag.pad + drag.x + drag.cell * (1 + LENS_REACH) };
   return <nav ref={bar} className="tab-bar" aria-label="Tabs" data-region="tab-bar" data-lifted={lifted || drag ? "" : undefined} data-dragging={drag ? "" : undefined}
     style={{ "--tab-index": index, ...drag ? { "--lens-x": `${drag.x}px` } : {} } as CSSProperties}
     onPointerDown={(event) => {
@@ -138,24 +154,28 @@ export function TabBar({ browsing, onBrowse, onTab }: { browsing: boolean; onBro
       const { cell, pad } = current;
       // A little give past either end, like a rubber band.
       const x = Math.max(-cell * 0.12, Math.min(cell * (TABS - 1 + 0.12), event.clientX - current.left - pad - current.offset));
-      setDrag({ x, cell, pad });
+      setDrag({ x });
       const over = nearestTab(x, cell);
       if (over !== current.over) { current.over = over; nativeFeedback.play("tabChanged"); }
     }}
     onPointerUp={(event) => end(event, false)}
     onPointerCancel={(event) => end(event, true)}>
-    <span className="tab-indicator" aria-hidden="true" />
+    {/* The lens: the tabs again in the accent, held in place while it moves (counter-shifted, styles.css), so only
+        what sits under it lights up; lifted, it swells past the bar and magnifies them like the glass it is. */}
+    <span className="tab-indicator" aria-hidden="true">
+      <span className="tab-lens">
+        <span className="tab-lens-view"><span className="tab-lens-tabs">{lensTabs}</span></span>
+      </span>
+      {/* Lifted, the lens turns to liquid glass, drawn pixel by pixel over it (glass-lens.tsx). */}
+      <LensGlass lifted={lifted || drag !== null} />
+    </span>
     {items.map(([label, icon], at) => {
       const active = at === index;
       const click = (event: ReactMouseEvent) => { event.preventDefault(); if (!dragged.current) choose(at); };
-      return at < 3
-        ? <Link key={label} to={tabs[at][0]} className="tab" data-active={active || undefined} aria-current={active ? "page" : undefined} onClick={click}>{icon}<span>{label}</span></Link>
-        : <button key={label} type="button" className="tab" data-active={active || undefined} aria-expanded={browsing} onClick={click}>{icon}<span>{label}</span></button>;
+      // Buttons, not links: iOS previews a link held down, which a slow drag along the bar would set off.
+      return <button key={label} type="button" className="tab" data-active={active || undefined} onClick={click}
+        {...at < 3 ? { "aria-current": active ? "page" as const : undefined } : { "aria-expanded": browsing }}>{icon}<span>{label}</span></button>;
     })}
-    {/* Under the dragged lens: the tabs again, in the accent and magnified, clipped to the lens. */}
-    {lens && <div aria-hidden="true" className="tab-tint" style={{ clipPath: `inset(-30% calc(100% - ${lens.right - 2}px) -30% ${lens.left + 2}px round 999px)` }}>
-      {items.map(([label, icon]) => <span key={label} className="tab">{icon}<span>{label}</span></span>)}
-    </div>}
   </nav>;
 }
 

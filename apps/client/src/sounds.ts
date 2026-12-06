@@ -13,9 +13,9 @@ export const NONE = "none";
 /** The choices per slot, the first being the default. Files are levelled to the same loudness. */
 export const SOUND_CHOICES: Record<SoundSlot, readonly { id: string; label: string }[]> = {
   complete: [
-    { id: "plop", label: "Bubble plop" }, { id: "double-plop", label: "Double bubble" }, { id: "bright-plop", label: "Bright plop" },
-    { id: "soft-pop", label: "Soft pop" }, { id: "pop", label: "Pop" }, { id: "ringing-pop", label: "Ringing pop" },
-    { id: "suction-pop", label: "Suction pop" }, { id: "can-open", label: "Can opening" }, { id: "click", label: "Click" },
+    { id: "suction-pop", label: "Suction pop" }, { id: "plop", label: "Bubble plop" }, { id: "double-plop", label: "Double bubble" },
+    { id: "bright-plop", label: "Bright plop" }, { id: "soft-pop", label: "Soft pop" }, { id: "pop", label: "Pop" },
+    { id: "ringing-pop", label: "Ringing pop" }, { id: "can-open", label: "Can opening" }, { id: "click", label: "Click" },
     { id: "fizz-pop", label: "Fizz pop" }, { id: "glass", label: "Glass chime" }, { id: "completed", label: "Completed" },
     { id: "chime-1", label: "Chime 1" }, { id: "chime-2", label: "Chime 2" }, { id: "chime-3", label: "Chime 3" },
     { id: "fanfare-1", label: "Mission complete 1" }, { id: "fanfare-2", label: "Mission complete 2" }, { id: "fanfare-3", label: "Mission complete 3" },

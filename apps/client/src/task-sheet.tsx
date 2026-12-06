@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useContext, useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
-  ArrowDown, ArrowUp, CalendarDays, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
+  ArrowDown, ArrowUp, CalendarDays, Check, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, FolderInput, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
 } from "lucide-react";
 import { MAX_SUBTASK_DEPTH } from "../../../packages/db/src/task-parent-validation";
 import type { CommentDto } from "../../../packages/server/src/comment-dto";
@@ -26,6 +26,7 @@ import { Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, 
 import { LinesSkeleton } from "./skeletons";
 import { usePhone } from "./mobile-nav";
 import { useSheetDrag } from "./sheet-drag";
+import { MoveSheet, type MoveSlots } from "./move-sheet";
 
 type ReadState<T> = { status: "pending" | "error" | "success"; data?: T; error: Error | null };
 
@@ -76,7 +77,7 @@ export interface FileSlots {
  * are kept. Keyboard commands press its controls (`.task-editor .sheet-form`,
  * `data-field`, `data-navigate`, `data-insert`, the submit button).
  */
-export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, onHorizon, onOpen, onAddSubtask, comments, goals, milestone, energy }: {
+export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, moveTo, onHorizon, onOpen, onAddSubtask, comments, goals, milestone, energy }: {
   task: TaskDto; labels?: { id: string; name: string }[];
   /** The resolved https task link (ticket 18); "Copy link" shows once known. */
   shareUrl?: string;
@@ -89,7 +90,9 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   onComplete?: (task: TaskDto) => void;
   onRemove?: () => void;
   /** Project picker: resolves with the moved copy (the draft keeps its text). */
-  onMove?: (projectId: string | null) => Promise<TaskDto>;
+  onMove?: (projectId: string | null, sectionId?: string | null) => Promise<TaskDto>;
+  /** The phone's Move To… sheet (sections and the owner's avatar); with onMove, a "Move to" chip ends the chip row. */
+  moveTo?: MoveSlots;
   /** Goals ticket 31: the horizon picker (saved at once, as the project is; null: unsorted). */
   onHorizon?: (horizon: Horizon | null) => void;
   /** Opens a sub-task or parent in the sheet. */
@@ -115,6 +118,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [error, setError] = useState<Error | null>(null);
   const [copied, setCopied] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [moving, setMoving] = useState(false);
   const textChanged = draft.title !== base.title || draft.description !== (base.description ?? "");
   const load = (copy: TaskDto) => { setBase(copy); setDraft(draftOf(copy)); setDirty(false); setError(null); };
   useEffect(() => { if (!dirty && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, base.updatedAt]);
@@ -135,6 +139,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         recurrence: next.recurrence,
         ...(labels && { labelIds: next.labelIds.filter(id => labels.some(label => label.id === id)) }),
       });
+      setDirty(false);
       if (after === "above" || after === "below") onInsert?.(after);
       else if (after) navigation?.go(after);
       return true;
@@ -145,11 +150,11 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   }
   /** Another task in the sheet: a draft is saved first, never dropped. */
   const openOther = onOpen ? async (id: string) => { if (!dirty || await save()) onOpen(id); } : undefined;
-  async function move(projectId: string | null) {
-    if (!onMove || projectId === task.projectId) return;
+  async function move(projectId: string | null, sectionId: string | null = null) {
+    if (!onMove || projectId === task.projectId && sectionId === (task.sectionId ?? null)) return;
     setError(null);
     // The move changes the version, not the draft's fields: rebase so a later save is not refused.
-    try { const moved = await onMove(projectId); setBase(current => ({ ...current, ...moved })); if (!dirty) setDraft(draftOf(moved)); }
+    try { const moved = await onMove(projectId, sectionId); setBase(current => ({ ...current, ...moved })); if (!dirty) setDraft(draftOf(moved)); }
     catch (reason) { setError(reason instanceof Error ? reason : new Error("The task could not be moved. Try again.")); }
   }
 
@@ -163,6 +168,12 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const phone = usePhone();
   const { ref: sheet, close: dismiss, handlers } = useSheetDrag<HTMLDivElement>(onClose, ".task-sheet-grab, .sheet-header");
   const close = () => { if (!pending) dismiss(); };
+  // The phone edits the text as Todoist's Edit Task: × discards, ✓ saves, and both put the keyboard away.
+  const editing = phone && writing;
+  // Blur first: its handler sets `writing` from the text as it was, and this must win.
+  const stopWriting = () => { (document.activeElement as HTMLElement | null)?.blur(); setWriting(false); };
+  /** The bar's buttons keep the focus in the text, so its blur doesn't end the edit before the tap lands. */
+  const keepFocus = (event: { preventDefault(): void }) => event.preventDefault();
   useEffect(() => { const element = sheet.current; if (element && !element.contains(document.activeElement)) element.focus({ preventScroll: true }); }, [sheet]);
   /** An unset property's trigger: a + beside its label (desktop); the phone's chip names it. */
   const empty = (icon: ReactNode, label: string) => phone ? <>{icon}<span>{label}</span></> : <Plus />;
@@ -208,11 +219,12 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
     </Popover>
   </Property>;
   const goalPicker = goals && <Property label="Goals" add={!goals.linked.some(id => goals.goals.some(goal => goal.id === id))}>
-    <GoalPicker slots={goals} variant={phone ? "button" : "property"} data={{ "data-field": "goals" }} />
+    <GoalPicker slots={goals} variant={phone ? "chip" : "property"} data={{ "data-field": "goals" }} />
     {!phone && <GoalSuggestion slots={goals} />}
   </Property>;
   const milestoneToggle = milestone && <Property label="Milestone"><MilestoneToggle slots={milestone} /></Property>;
   const energyToggle = energy && <Property label="Energy"><EnergyToggle slots={energy} /></Property>;
+  const moveChip = onMove && moveTo && <button type="button" className="property-value property-empty" data-field="move" onClick={() => setMoving(true)}><FolderInput /><span>Move to</span></button>;
   // The phone: both are chips in the row with the rest; a tap opens the same switch and toggle.
   const energyChoice = energy?.value ? energyChoices.find(choice => choice.value === energy.value) : undefined;
   const milestoneChip = milestone && <Property label="Milestone">
@@ -229,13 +241,19 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   </Property>;
 
   return <div className="dialog-backdrop task-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-    <div role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="dialog task-editor task-sheet" tabIndex={-1} ref={sheet} {...handlers}
+    <div role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="dialog task-editor task-sheet" tabIndex={-1} ref={sheet} {...handlers} data-writing={editing || undefined}
       // On the dialog, so Escape closes it with focus anywhere in it (popovers and the quick add stop their own).
       onKeyDown={(event) => { if (event.key === "Escape") close(); }} data-region="task-sheet">
       <div className="task-sheet-grab" aria-hidden="true" />
       {/* Not a <form>: the sub-task quick add is one, and a nested form's submit never reaches React (WebKit). */}
       <div ref={releaseFocus} className="sheet-form">
         <header className="sheet-header">
+          {editing && <div className="sheet-edit-bar">
+            <button type="button" className="sheet-round" aria-label="Discard changes" onMouseDown={keepFocus} onClick={() => { load(task); stopWriting(); }}><X /></button>
+            <span className="sheet-edit-title">Edit Task</span>
+            <button type="button" className="sheet-round sheet-confirm" aria-label="Save" data-ready={textChanged || undefined} disabled={!draft.title.trim()} onMouseDown={keepFocus}
+              onClick={() => void save().then(saved => { if (saved) stopWriting(); })}><Check /></button>
+          </div>}
           <nav className="sheet-crumbs" aria-label="Task location">
             {routed ? <Link to={collection} onClick={onClose}>{projectIcon}<span>{projectName}</span></Link> : <span>{projectIcon}<span>{projectName}</span></span>}
             {ancestors.map(parent => <Fragment key={parent.id}><span aria-hidden="true">/</span>
@@ -301,7 +319,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             </div>
             {phone && <>
               <div className="sheet-rows">{project}{date}</div>
-              <div className="sheet-chips" data-scroll-row>{priority}{deadline}{labelPicker}{goalPicker}{milestoneChip}{energyChip}{horizon}</div>
+              <div className="sheet-chips" data-scroll-row>{priority}{deadline}{labelPicker}{goalPicker}{milestoneChip}{energyChip}{horizon}{moveChip}</div>
             </>}
             </div>
             {phone && goals && <GoalSuggestion slots={goals} />}
@@ -316,6 +334,8 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         </fieldset>
       </div>
     </div>
+    {moving && moveTo && <MoveSheet at={{ projectId: task.projectId, sectionId: task.sectionId ?? null }} projects={projects ?? []} slots={moveTo}
+      onPick={(projectId, sectionId) => void move(projectId, sectionId)} onClose={() => setMoving(false)} />}
   </div>;
 }
 
