@@ -296,7 +296,7 @@ export function Shell({ account }: { account: Account }) {
       </div>
       <ConnectionStatus />
       {/* Ticket 29: the Coach bar floats at the bottom of every main view. */}
-      <Content><TaskDialogHost account={account}><Outlet /><CoachBar userId={account.user.id} /><ProgressCelebrations userId={account.user.id} /></TaskDialogHost></Content>
+      <Content><TaskDialogHost account={account}><Outlet /><CoachBar userId={account.user.id} /><ProgressCelebrations account={account} /></TaskDialogHost></Content>
     </div>
     {/* The phone's bottom bar; Browse shows the sidebar as its page. */}
     <TabBar browsing={mobileOpen} onBrowse={() => setMobileOpen(true)} onTab={() => setMobileOpen(false)} />

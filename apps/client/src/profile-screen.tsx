@@ -4,14 +4,14 @@
 // "See all" opens /profile/badges, the whole collection with filters.
 // The Today chip (ProgressChip) and the unlock moment (ProgressCelebrations) live here too.
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Award, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Lock, Moon, Zap } from "lucide-react";
 import type { Account } from "./session";
-import { BADGES, RARITIES, badgeById, newWins, progressQuery, type BadgeDto, type DayState, type LevelDto, type ProgressDto, type Rarity } from "./progress";
+import { BADGES, RARITIES, badgeById, newWins, progressQuery, type BadgeDto, type DayState, type LevelDto, type LevelUp, type ProgressDto, type Rarity } from "./progress";
+import { LevelUpScreen } from "./level-up";
 import { ProgressBadge, RARITY_LABEL, RARITY_TEXT } from "./progress-badge";
 import { StreakFlame, flameState } from "./progress-flame";
-import { toasts } from "./toasts";
 import { useProfilePhoto } from "./profile-photo";
 import { useSheetDrag } from "./sheet-drag";
 import {
@@ -116,6 +116,7 @@ function ProfileHero({ account, progress }: { account: Account; progress?: Progr
   const level = progress?.level;
   const share = level ? Math.round(((level.xp - level.floor) / (level.next - level.floor)) * 100) : 0;
   const photo = useProfilePhoto();
+  const [replaying, setReplaying] = useState(false);
   return <section className="mt-2 flex flex-col items-center gap-2 text-center sm:flex-row sm:gap-5 sm:text-left" aria-label="Level">
     {/* The photo is its own button: tap it to pick a new one (library, camera or Files on iOS). */}
     <button type="button" className="group relative flex-none cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
@@ -127,7 +128,9 @@ function ProfileHero({ account, progress }: { account: Account; progress?: Progr
     <div className="w-full min-w-0 flex-1">
       <p className="truncate text-xl font-semibold">{account.user.name}</p>
       <p className="text-xs-plus text-muted-foreground">
-        {level ? <span className="font-semibold text-foreground">Level {level.level} · {level.name}</span> : " "}
+        {/* Tap the level to see its level-up again (there is none before level 2). */}
+        {level ? <button type="button" className="cursor-pointer font-semibold text-foreground disabled:cursor-default" title="Replay the level-up" disabled={level.level < 2}
+          onClick={() => setReplaying(true)}>Level {level.level} · {level.name}</button> : " "}
         {account.member && <> · since {new Date(account.member.since).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</>}
       </p>
       {level && <div className="mt-3 sm:max-w-sm">
@@ -141,6 +144,7 @@ function ProfileHero({ account, progress }: { account: Account; progress?: Progr
       </div>}
       {photo.error && <p role="alert" className="mt-2 text-xs-plus text-destructive">{photo.error}</p>}
     </div>
+    {replaying && level && <LevelUpScreen level={{ ...level, before: null }} avatar={<UserAvatar account={account} className="size-full" fontSize={24} />} onClose={() => setReplaying(false)} />}
   </section>;
 }
 
@@ -341,19 +345,21 @@ export function ProgressChip({ userId }: { userId: string }) {
 
 /**
  * Mounted once in the Shell: when the progress query shows a new badge, it opens
- * the unlock dialog (several at once, one after another); a new level gets a toast.
+ * the unlock dialog (several at once, one after another); a new level takes the whole
+ * screen first (level-up.tsx), then come the badges it brought.
  */
-export function ProgressCelebrations({ userId }: { userId: string }) {
+export function ProgressCelebrations({ account }: { account: Account }) {
+  const userId = account.user.id;
   const { data } = useQuery(progressQuery(userId));
   const [queue, setQueue] = useState<BadgeDto[]>([]);
-  const navigate = useNavigate();
+  const [levelUp, setLevelUp] = useState<LevelUp | null>(null);
   useEffect(() => {
     if (!data) return;
     const wins = newWins(userId, data);
     if (wins.badges.length) setQueue(queue => [...queue, ...data.badges.filter(badge => wins.badges.includes(badge.id))]);
-    if (wins.levelUp) toasts.add({ title: `Level ${wins.levelUp.level} · ${wins.levelUp.name}`, description: `${(wins.levelUp.next - wins.levelUp.xp).toLocaleString()} XP to the next one.`,
-      actionProps: { children: "View", onClick: () => navigate("/profile") } });
-  }, [userId, data, navigate]);
+    if (wins.levelUp) setLevelUp(wins.levelUp);
+  }, [userId, data]);
+  if (levelUp) return <LevelUpScreen level={levelUp} avatar={<UserAvatar account={account} className="size-full" fontSize={24} />} onClose={() => setLevelUp(null)} />;
   return <BadgeDialog badge={queue[0] ?? null} celebrating onClose={() => setQueue(queue => queue.slice(1))} />;
 }
 

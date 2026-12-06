@@ -1,0 +1,48 @@
+/* The level-up moment (level-up.tsx): ink and paper. `.inv` swaps the two once the bar has flooded the screen. */
+.level-up { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden;
+  --lu-ink: var(--foreground); --lu-page: var(--background); --lu-fg: var(--lu-ink); --lu-bg: var(--lu-page); --lu-soft: color-mix(in srgb, var(--lu-fg) 58%, transparent); --lu-mid: 46%;
+  background: var(--lu-page); color: var(--lu-fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.level-up:not([open]) { display: none; }
+.level-up:focus { outline: none; }
+.level-up::backdrop { background: var(--background); }
+.level-up.inv { --lu-fg: var(--lu-page); --lu-bg: var(--lu-ink); }
+.level-up * { transition: color .3s, background-color .3s, border-color .3s; }
+
+/* ponytail: laid out from the middle line in px; a very short window (a phone on its side) lets the pieces overlap. */
+.lu-flood { position: absolute; background: var(--lu-ink); visibility: hidden; }
+.lu-col { position: absolute; inset: 0; width: min(100%, 26rem); margin-inline: auto; }
+.lu-col > * { position: absolute; }
+
+.lu-who { top: calc(env(safe-area-inset-top) + 44px); left: 0; right: 0; display: grid; justify-items: center; gap: 8px; opacity: 0; }
+.lu-who small { font-size: 13px; color: var(--lu-soft); }
+.lu-ava { position: relative; width: 64px; height: 64px; }
+.lu-pip { position: absolute; right: -5px; bottom: -4px; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 6px; overflow: hidden; display: grid; place-items: center;
+  border: 2px solid var(--lu-bg); border-radius: 12px; background: var(--lu-fg); color: var(--lu-bg); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lu-pip b { grid-area: 1 / 1; }
+
+.lu-barwrap { top: var(--lu-mid); left: 14%; right: 14%; height: 0; opacity: 0; }
+.lu-bar { position: absolute; left: 0; right: 0; top: -8px; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--lu-ink) 10%, transparent); }
+.lu-fill { position: relative; height: 100%; overflow: hidden; border-radius: 8px; background: var(--lu-ink); }
+.lu-shine { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--lu-page) 55%, transparent), transparent); }
+.lu-gain { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; padding: 5px 11px; border-radius: 999px; white-space: nowrap; opacity: 0;
+  font-size: 13px; font-weight: 600; color: var(--color-brand); background: color-mix(in srgb, var(--color-brand) 13%, transparent); }
+.lu-xp { position: absolute; top: 22px; left: 0; right: 0; display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--lu-soft); font-variant-numeric: tabular-nums; }
+.lu-xp b { font-weight: 600; color: var(--lu-fg); }
+
+.lu-hero { top: var(--lu-mid); left: 50%; translate: -50% -50%; display: grid; place-items: center; opacity: 0;
+  font: 900 190px/.8 "Sanela", Georgia, serif; letter-spacing: -.02em; color: var(--lu-fg); white-space: nowrap; }
+.lu-hero span { grid-area: 1 / 1; }
+.lu-copy { top: calc(var(--lu-mid) + 118px); left: 16px; right: 16px; text-align: center; }
+.lu-copy h2 { margin: 0; font: 900 30px/1 "Sanela", Georgia, serif; letter-spacing: -.01em; color: var(--lu-fg); opacity: 0; }
+.lu-copy p { margin: 9px 0 0; font-size: 15px; color: var(--lu-soft); opacity: 0; }
+.lu-cta { left: 24px; right: 24px; bottom: calc(env(safe-area-inset-bottom) + 28px); opacity: 0; }
+
+.lu-fx { inset: 0; pointer-events: none; }
+.lu-fx i { position: absolute; }
+.lu-spark { width: 10px; height: 3px; margin: -1.5px 0 0 -5px; border-radius: 2px; background: var(--lu-fg); }
+.lu-shock { box-sizing: border-box; border: 2px solid var(--lu-fg); border-radius: 50%; }
+
+/* Reduced motion: no sequence, just where it ends. */
+.lu-still :is(.lu-who, .lu-hero, .lu-copy h2, .lu-copy p, .lu-cta) { opacity: 1; }
+.lu-still .lu-who small { visibility: hidden; }

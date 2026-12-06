@@ -12,7 +12,7 @@ describe("newWins", () => {
     expect(newWins("u", deriveProgress(tasks(1), zone, now), storage)).toEqual({ badges: [], levelUp: null });
     const wins = newWins("u", deriveProgress(tasks(10), zone, now), storage);
     expect(wins.badges).toEqual(["ten-down", "busy-bee"]);
-    expect(wins.levelUp).toMatchObject({ level: 2 });
+    expect(wins.levelUp).toMatchObject({ level: 2, before: 10 });
     expect(newWins("u", deriveProgress(tasks(10), zone, now), storage)).toEqual({ badges: [], levelUp: null });
   });
 });
