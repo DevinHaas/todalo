@@ -9,13 +9,14 @@ import type { AttachmentDto } from "../../../packages/server/src/attachment-limi
 import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
 import {
   dateInputValue, deadlineLabel, horizonNames, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
-  type NewTask, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto,
+  type NewTask, type RecurrenceDto, type TaskDetails, type TaskDto,
 } from "./tasks";
 import { AccountTransportError } from "./errors";
 import { toasted } from "./toasts";
 import { releaseFocus } from "./software-keyboard";
 import { copyText, taskPath } from "./links";
-import { Calendar, Dropdown, Popover, type Option } from "./popover";
+import { Calendar, Dropdown, Popover } from "./popover";
+import { DateSheet, dayValue, repeatOptions, type DateFields } from "./date-sheet";
 import { Composer, ComposerChoices, priorityOptions } from "./composer";
 import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
@@ -36,10 +37,6 @@ const draftOf = (task: TaskDto): Draft => ({
   date: dateInputValue(task.dueDate), start: timeInputValue(task.dueDate), end: timeInputValue(task.dueDateEnd, false), recurrence: task.recurrence,
   labelIds: task.labelIds,
 });
-const repeatNames: Record<Exclude<RepeatChoice, "custom">, string> = { none: "Does not repeat", daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
-const repeatOptions: Option<RepeatChoice>[] = (Object.keys(repeatNames) as (keyof typeof repeatNames)[]).map(value => ({ value, label: repeatNames[value] }));
-/** A picked calendar day (local midnight) as the `<input type="date">` value the draft keeps. */
-const dayValue = (date: Date) => dateInputValue(date.toISOString());
 
 /** The comments section's data and writes (comments.ts through task-sheet-screen). */
 export interface CommentSlots {
@@ -119,6 +116,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [copied, setCopied] = useState(false);
   const [writing, setWriting] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [dating, setDating] = useState(false);
   const textChanged = draft.title !== base.title || draft.description !== (base.description ?? "");
   const load = (copy: TaskDto) => { setBase(copy); setDraft(draftOf(copy)); setDirty(false); setError(null); };
   useEffect(() => { if (!dirty && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, base.updatedAt]);
@@ -148,6 +146,10 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       return false;
     } finally { setPending(false); }
   }
+  /** Date changes save at once, without Save (with any other draft edits); mid-save they wait in the draft. */
+  const commit = (change: Partial<Draft>) => {
+    if (!Object.keys(change).length && !dirty) return;
+    edit(change); if (!pending && draft.title.trim()) void save(undefined, change); };
   /** Another task in the sheet: a draft is saved first, never dropped. */
   const openOther = onOpen ? async (id: string) => { if (!dirty || await save()) onOpen(id); } : undefined;
   async function move(projectId: string | null, sectionId: string | null = null) {
@@ -191,7 +193,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       options={[...horizons.map(value => ({ value, label: horizonNames[value] })), { value: "" as const, label: task.projectId ? "Next (project default)" : "Not sorted" }]}
       onChange={(value) => onHorizon(value || null)} />
   </Property>;
-  const date = <DateProperty draft={draft} edit={edit} empty={empty} emptyClass={emptyClass} />;
+  const date = <DateProperty draft={draft} edit={edit} commit={commit} empty={empty} emptyClass={emptyClass} onOpen={phone ? () => setDating(true) : undefined} />;
   const deadline = <Property label="Deadline" add={!draft.deadline}>
     <Popover label={draft.deadline ? `Deadline: ${deadlineLabel(localInstant(draft.deadline))}` : "Add deadline"} triggerClassName={draft.deadline ? "property-value" : emptyClass} data={{ "data-field": "deadline" }}
       trigger={draft.deadline ? <><Goal /><span>{deadlineLabel(localInstant(draft.deadline))}</span></> : empty(<Goal />, "Deadline")}>
@@ -233,11 +235,12 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       {() => <div className="property-panel"><MilestoneToggle slots={milestone} /></div>}
     </Popover>
   </Property>;
+  // A menu like Priority's; picking the current rating again clears it (energy-screens.tsx).
   const energyChip = energy && <Property label="Energy">
-    <Popover label={energyChoice ? `Energy: ${energyChoice.label}` : "Rate energy"} triggerClassName={energyChoice ? "property-value" : emptyClass} data={{ "data-field": "energy-chip" }}
-      trigger={energyChoice ? <><energyChoice.Icon /><span>{energyChoice.label}</span></> : empty(<Zap />, "Energy")}>
-      {() => <div className="property-panel"><EnergyToggle slots={energy} /></div>}
-    </Popover>
+    <Dropdown label="Energy" value={energy.value ?? ""} className={energyChoice ? "property-value" : emptyClass} chevron={false} data={{ "data-field": "energy-chip" }}
+      options={energyChoices.map(({ value, label, Icon }) => ({ value, label, icon: <Icon data-energy={value} /> }))}
+      triggerContent={energyChoice ? <><energyChoice.Icon data-energy={energyChoice.value} /><span>{energyChoice.label}</span></> : empty(<Zap />, "Energy")}
+      onChange={(value) => { if (value) energy.rate(value); }} />
   </Property>;
 
   return <div className="dialog-backdrop task-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -334,6 +337,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         </fieldset>
       </div>
     </div>
+    {dating && <DateSheet value={draft} label={dateLabel(draft)} onChange={commit} onClose={() => setDating(false)} />}
     {moving && moveTo && <MoveSheet at={{ projectId: task.projectId, sectionId: task.sectionId ?? null }} projects={projects ?? []} slots={moveTo}
       onPick={(projectId, sectionId) => void move(projectId, sectionId)} onClose={() => setMoving(false)} />}
   </div>;
@@ -366,23 +370,32 @@ function Property({ label, add, children }: { label: string; add?: boolean; chil
   return <div className={add ? "property empty" : "property"}><span className="property-label">{label}</span>{children}</div>;
 }
 
-function DateProperty({ draft, edit, empty, emptyClass }: { draft: Draft; edit(change: Partial<Draft>): void; empty(icon: ReactNode, label: string): ReactNode; emptyClass: string }) {
+const dateLabel = (draft: DateFields) => draft.date ? shortDateLabel({ dueDate: localInstant(draft.date, draft.start), dueDateEnd: draft.end ? localInstant(draft.date, draft.end) : null }) : "";
+
+/** Picks save at once (`commit`); typed times save when the field is left. The phone opens the Date drawer (`onOpen`). */
+function DateProperty({ draft, edit, commit, empty, emptyClass, onOpen }: {
+  draft: Draft; edit(change: Partial<Draft>): void; commit(change: Partial<Draft>): void; empty(icon: ReactNode, label: string): ReactNode; emptyClass: string; onOpen?: () => void;
+}) {
   const choice = repeatChoice(draft.recurrence);
-  const label = draft.date ? shortDateLabel({ dueDate: localInstant(draft.date, draft.start), dueDateEnd: draft.end ? localInstant(draft.date, draft.end) : null }) : "";
+  const label = dateLabel(draft);
+  const trigger = draft.date ? <><CalendarDays /><span>{label}</span>{draft.recurrence && <Repeat aria-label={repeatLabel(draft.recurrence)} />}</> : empty(<CalendarDays />, "Date");
+  if (onOpen) return <Property label="Date" add={!draft.date}>
+    <button type="button" aria-label={draft.date ? `Date: ${label}` : "Add date"} className={draft.date ? "property-value date" : emptyClass} data-field="date" onClick={onOpen}>{trigger}</button>
+  </Property>;
   return <Property label="Date" add={!draft.date}>
     <Popover label={draft.date ? `Date: ${label}` : "Add date"} triggerClassName={draft.date ? "property-value date" : emptyClass} data={{ "data-field": "date" }}
-      trigger={draft.date ? <><CalendarDays /><span>{label}</span>{draft.recurrence && <Repeat aria-label={repeatLabel(draft.recurrence)} />}</> : empty(<CalendarDays />, "Date")}>
+      trigger={trigger}>
       {close => <div className="property-panel">
-        <Calendar selected={draft.date ? new Date(localInstant(draft.date)) : undefined} onSelect={(date) => edit({ date: dayValue(date) })} />
+        <Calendar selected={draft.date ? new Date(localInstant(draft.date)) : undefined} onSelect={(date) => commit({ date: dayValue(date) })} />
         {/* Shown once a date is set; leaving both empty keeps the task all-day. */}
         {draft.date && <div className="time-range">
-          <input type="time" aria-label="Start time" value={draft.start} onChange={(event) => edit({ start: event.target.value })} />
+          <input type="time" aria-label="Start time" value={draft.start} onChange={(event) => edit({ start: event.target.value })} onBlur={() => commit({})} />
           <span>to</span>
-          <input type="time" aria-label="End time" value={draft.end} onChange={(event) => edit({ end: event.target.value })} />
+          <input type="time" aria-label="End time" value={draft.end} onChange={(event) => edit({ end: event.target.value })} onBlur={() => commit({})} />
         </div>}
         <div className="field">Repeat<Dropdown label="Repeat" value={choice} options={choice === "custom" && draft.recurrence ? [...repeatOptions, { value: "custom", label: repeatLabel(draft.recurrence) }] : repeatOptions} data={{ "data-field": "repeat" }}
-          onChange={(value) => { if (value !== "custom") edit({ recurrence: value === "none" ? null : repeatPresets[value] }); }} /></div>
-        {draft.date && <button type="button" className="text-action" onClick={() => { edit({ date: "", start: "", end: "" }); close(); }}>Clear date</button>}
+          onChange={(value) => { if (value !== "custom") commit({ recurrence: value === "none" ? null : repeatPresets[value] }); }} /></div>
+        {draft.date && <button type="button" className="text-action" onClick={() => { commit({ date: "", start: "", end: "" }); close(); }}>Clear date</button>}
       </div>}
     </Popover>
   </Property>;
