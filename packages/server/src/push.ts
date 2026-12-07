@@ -21,8 +21,12 @@ export type PushSubscriptionInput = z.infer<typeof pushInput>;
 export const pushRemoval = z.union([z.strictObject({ endpoint: z.string().min(1).max(1000) }), z.strictObject({ token: z.string().min(1).max(200) })]);
 export interface PushConfigDto { vapidPublicKey: string | null }
 
-/** What a notification shows; `url` opens in todalo, `tag` (the nudge key) replaces an earlier one. */
-export interface PushMessage { title: string; body: string; url: string; tag: string }
+/**
+ * What a notification shows; `url` opens in todalo, `tag` (the nudge key) replaces an earlier one.
+ * `image` names a picture the device already has (public/notifications/<image>.jpg on the web,
+ * bundled in the iPhone's NotificationService extension): the payload never carries a URL to fetch.
+ */
+export interface PushMessage { title: string; body: string; url: string; tag: string; image?: string }
 /** A saved subscription: a Web Push endpoint with its keys, or an APNs token (`endpoint`) with its environment. */
 export interface PushDevice { kind: "web" | "apns"; endpoint: string; p256dh: string | null; auth: string | null; environment: "production" | "development" | null }
 /** "gone": the device unsubscribed; drop it. */
@@ -114,7 +118,7 @@ export function apnsSender(config: ApnsConfig, transport: ApnsTransport = http2T
       const response = await transport.post(origin, `/3/device/${device.endpoint}`, {
         authorization: `bearer ${token.jwt}`, "apns-topic": config.topic, "apns-push-type": "alert", "apns-priority": "10",
         "apns-expiration": String(Math.floor(now() / 1000) + TTL_SECONDS),
-      }, JSON.stringify({ aps: { alert: { title: message.title, body: message.body }, sound: "default", "thread-id": "nudges" }, url: message.url }));
+      }, JSON.stringify({ aps: { alert: { title: message.title, body: message.body }, sound: "default", "thread-id": "nudges", "mutable-content": 1 }, url: message.url, image: message.image }));
       if (response.status === 200) return "ok";
       // Not DeviceTokenNotForTopic: a wrong APNS_TOPIC would delete every device. It stays an error, logged.
       if (response.status === 410 || (response.status === 400 && JSON.parse(response.body).reason === "BadDeviceToken")) return "gone";

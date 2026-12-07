@@ -152,6 +152,11 @@ export function blockFor(startValue: string, endValue: string | null) {
 }
 /** Schedule columns split a day's tasks into the all-day row and timed blocks. */
 export const isTimed = (task: TaskDto) => task.dueDate !== null && hasDueTime(new Date(task.dueDate));
+/** Display's Smart sort: time-blocked tasks first, by start time; the rest keep server order below. */
+export const smartOrder = (tasks: TaskDto[]) => [
+  ...tasks.filter(isTimed).sort((a, b) => Date.parse(a.dueDate!) - Date.parse(b.dueDate!)),
+  ...tasks.filter(task => !isTimed(task)),
+];
 
 // Time blocks (goals ticket 07, reworked): a scheduled task IS a block. Every
 // task with a time of day shows on the grid from its own dueDate/dueDateEnd, in

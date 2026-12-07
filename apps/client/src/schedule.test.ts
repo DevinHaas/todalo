@@ -11,7 +11,7 @@ import { navigateViewDate as legacyNavigate } from "../../web/lib/view-navigatio
 import type { TaskDto } from "./tasks";
 import {
   addDays, addMonths, blockFor, datedDetails, dayKey, planGroups, rescheduledDetails, dragRange, dropRange, dueDetails, durationOf, nextFreeSlot, goalOf, nextSlot, overlapColumns, scheduledDetails, unscheduledDetails, rangeAt, spanFor, taskItem, eachDay, extendWindow, labels, monthGrid, navigateViewDate, nextLayout, slotAt, tasksByDay,
-  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek, movedDetails,
+  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek, movedDetails, smartOrder,
 } from "./schedule";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
@@ -25,6 +25,14 @@ const task = (id: string, extra: Partial<TaskDto> = {}): TaskDto => ({
   dueDate: null, dueDateEnd: null, deadline: null, completedAt: null, labelIds: [], recurrence: null, updatedAt: null, ...extra,
 });
 const keys = (days: Date[]) => days.map(dayKey);
+
+describe("Smart sort", () => {
+  it("puts time blocks first by start time, untimed tasks below in server order", () => {
+    const at = (h: number, day = 10) => new Date(2026, 11, day, h).toISOString();
+    const tasks = [task("a"), task("late", { dueDate: at(15) }), task("b", { dueDate: at(0) }), task("early", { dueDate: at(9) }), task("tomorrow", { dueDate: at(8, 11) })];
+    expect(smartOrder(tasks).map(t => t.id)).toEqual(["early", "late", "tomorrow", "a", "b"]);
+  });
+});
 // DST changes in 2026: EU 29 Mar / 25 Oct, US 8 Mar / 1 Nov, AU/NZ 5 Apr / 4 Oct (Sydney) 27 Sep (Auckland).
 const instants = ["2026-03-29T00:30:00Z", "2026-10-25T00:30:00Z", "2026-11-01T06:30:00Z", "2026-10-03T16:30:00Z", "2026-09-26T14:30:00Z", "2026-12-31T23:30:00Z", "2026-10-04T10:00:00Z"];
 
@@ -197,6 +205,13 @@ describe("schedule views", () => {
     expect(html).toContain("09:00–10:30");
     expect(html).not.toContain("Tomorrow call");
     expect(html).not.toContain("Done today");
+  });
+
+  it("renders timed blocks in start order, not creation order, so j/k walk the grid top to bottom", () => {
+    process.env.TZ = "Europe/Zurich";
+    const added = [task("Late", { dueDate: at(7, 14) }), task("Early", { dueDate: at(7, 8) }), task("Noon", { dueDate: at(7, 12) })];
+    const html = render(createElement(TodaySchedule, { tasks: added, slots, now: new Date(2026, 9, 7, 10) }));
+    expect([...html.matchAll(/data-block="task" data-task-id="([^"]+)"/g)].map(match => match[1])).toEqual(["Early", "Noon", "Late"]);
   });
 
   it("lets Today show completed tasks and swap its list for the calendar layout", () => {

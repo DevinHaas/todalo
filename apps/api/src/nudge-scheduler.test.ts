@@ -205,8 +205,9 @@ describe("nudge scheduler", () => {
     const nudge = (kind: NudgeDto["kind"], goalId: string | null, taskId: string | null): NudgeDto => ({ key: "k", kind, goalId, taskId, title: "t", body: "b" });
     expect(nudgeMessage(nudge("missedTask", "fit", "a/b c")).url).toBe("/tasks/a%2Fb%20c");
     expect(nudgeMessage(nudge("statusDrop", "g?1", null)).url).toBe("/goals/g%3F1");
-    expect(nudgeMessage(nudge("missedCheckIn", null, null))).toEqual({ title: "t", body: "b", url: "/today?ritual=checkIn", tag: "k" });
+    expect(nudgeMessage(nudge("missedCheckIn", null, null))).toEqual({ title: "t", body: "b", url: "/today?ritual=checkIn", tag: "k", image: "forest" });
     expect(nudgeMessage({ ...nudge("ritualReady", null, null), ritual: "eveningReview" }).url).toBe("/today?ritual=eveningReview");
     expect(nudgeMessage(nudge("idleDay", null, null)).url).toBe("/today");
+    expect(nudgeMessage({ ...nudge("ritualReady", null, null), ritual: "eveningReview" }).image).toBe("moon");
   });
 });

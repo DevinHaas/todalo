@@ -12,6 +12,7 @@ settingGroups:
     base:
       PRODUCT_NAME: todalo
       PRODUCT_BUNDLE_IDENTIFIER: app.todalo.client
+      DEVELOPMENT_TEAM: BS65XAQ9NH
 targetTemplates:
   app:
     type: application
@@ -90,6 +91,7 @@ targets:
       groups: [app]
     dependencies:
       - target: TodaloWidgets
+      - target: TodaloNotifications
       - framework: libapp.a
         embed: false
       - sdk: WidgetKit.framework
@@ -147,6 +149,42 @@ targets:
       # An extension must carry its app's version (Tauri sets the app's at build time).
       - script: |
           app="$SRCROOT/todalo-client_iOS/Info.plist"; ext="$SRCROOT/TodaloWidgets/Info.plist"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            /usr/libexec/PlistBuddy -c "Set :$key $(/usr/libexec/PlistBuddy -c "Print :$key" "$app")" "$ext"
+          done
+        name: Match App Version
+        basedOnDependencyAnalysis: false
+  # Push pictures (Swift): attaches the image a push names, from the web app's own copies.
+  TodaloNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TodaloNotifications
+      - path: ../../../public/notifications
+        buildPhase: resources
+    info:
+      path: TodaloNotifications/Info.plist
+      properties:
+        CFBundleDisplayName: todalo
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "0.1.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.todalo.client.notifications
+        DEVELOPMENT_TEAM: BS65XAQ9NH
+        PRODUCT_NAME: TodaloNotifications
+        SWIFT_VERSION: "5.0"
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+    dependencies:
+      - sdk: UserNotifications.framework
+    preBuildScripts:
+      # An extension must carry its app's version (Tauri sets the app's at build time).
+      - script: |
+          app="$SRCROOT/todalo-client_iOS/Info.plist"; ext="$SRCROOT/TodaloNotifications/Info.plist"
           for key in CFBundleShortVersionString CFBundleVersion; do
             /usr/libexec/PlistBuddy -c "Set :$key $(/usr/libexec/PlistBuddy -c "Print :$key" "$app")" "$ext"
           done

@@ -10,7 +10,9 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   let nudge = {};
   try { nudge = event.data ? event.data.json() : {}; } catch { /* not JSON: show the default title */ }
-  event.waitUntil(self.registration.showNotification(nudge.title || "todalo", { body: nudge.body, tag: nudge.tag, data: { url: nudge.url || "/today" } }));
+  // A picture by name only (public/notifications): Chrome on Windows and Android shows it large.
+  const image = /^[a-z-]{1,30}$/.test(nudge.image || "") ? `/notifications/${nudge.image}.jpg` : undefined;
+  event.waitUntil(self.registration.showNotification(nudge.title || "todalo", { body: nudge.body, tag: nudge.tag, icon: "/notifications/icon.png", image, data: { url: nudge.url || "/today" } }));
 });
 
 self.addEventListener("notificationclick", (event) => {

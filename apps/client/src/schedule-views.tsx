@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, X } from "lucide-react";
 import { isDueToday, isOverdue, type TaskDto } from "./tasks";
 import {
-  DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate,
+  DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate, smartOrder,
   nextLayout, offsetFor, onCalendar, parseDayKey, sameDay, slotAt, startOfDay, startOfWeek, tasksByDay, upcomingSections, upcomingWindow, weekOf,
   type DisplaySettings, type ScheduleItem, type ViewDateAction,
 } from "./schedule";
@@ -58,8 +58,11 @@ export function useShownTasks(tasks: TaskDto[] | undefined): TaskDto[] | undefin
   const labels = useContext(ComposerChoices).labels;
   // A deleted label filters nothing rather than hiding every task.
   const label = labels && !labels.some(item => item.id === chosen) ? "all" : chosen;
-  return useMemo(() => tasks && sortProjectTasks(filterProjectTasks(tasks, { ...defaultProjectDisplay, deadline, priority, label, showCompleted: true }), sorting),
-    [tasks, sorting, deadline, priority, label]);
+  return useMemo(() => {
+    if (!tasks) return tasks;
+    const shown = filterProjectTasks(tasks, { ...defaultProjectDisplay, deadline, priority, label, showCompleted: true });
+    return sorting === "manual" ? smartOrder(shown) : sortProjectTasks(shown, sorting);
+  }, [tasks, sorting, deadline, priority, label]);
 }
 /** A page with its own Display (a project's, saved on the project) hands the shared calendar its settings. */
 export function DisplayOverride({ value, children }: { value: Display; children: ReactNode }) {
@@ -410,8 +413,10 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
   };
   const open = (item: ScheduleItem) => { if (!dragged.current) slots.open(item.task); };
   // Every timed task placed by its (possibly just dropped) start, so one moved to another day lands there.
+  // In start order, so DOM order (j/k, Tab, editor prev/next) runs top to bottom like the grid.
   const items = days.flatMap(day => (byDay.get(dayKey(day)) ?? []).filter(isTimed))
-    .map(task => taskItem(task, planner?.taskColor(task) ?? null)).map(item => ({ ...item, ...saving.get(item.key) }));
+    .map(task => taskItem(task, planner?.taskColor(task) ?? null)).map(item => ({ ...item, ...saving.get(item.key) }))
+    .sort((a, b) => a.start.getTime() - b.start.getTime() || a.end.getTime() - b.end.getTime());
   // A sidebar task dragged over a column: its ghost at the snapped slot, for its own duration.
   const incoming = planner?.incoming;
   const drafted = planner?.draft ?? [];

@@ -98,6 +98,8 @@ mod apple {
 
     /// The remembered token, else asks APNs on the main thread and waits up to `wait`.
     pub async fn device_token(app: &tauri::AppHandle, wait: Duration) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        alerts::APP.get_or_init(|| app.clone());
         let known = TOKEN.borrow().clone();
         if known.is_some() {
             return known;
@@ -171,7 +173,12 @@ mod apple {
         use objc2::rc::Retained;
         use objc2::runtime::{AnyObject, AnyProtocol, Bool, ClassBuilder, Sel};
         use objc2::{class, msg_send, sel};
-        use std::sync::Once;
+        use std::ffi::{CStr, c_char};
+        use std::sync::{Once, OnceLock};
+        use tauri::Manager;
+
+        /// For taps: the webview hears `todalo:notification-open` with the push's `url` (ritual-screens.tsx).
+        pub(super) static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
         #[link(name = "UserNotifications", kind = "framework")]
         unsafe extern "C" {}
@@ -208,13 +215,16 @@ mod apple {
                 let sel = sel!(userNotificationCenter:willPresentNotification:withCompletionHandler:);
                 // SAFETY: `present` has the selector's (self, _cmd, center, notification, handler) signature.
                 unsafe { builder.add_method(sel, present as extern "C-unwind" fn(_, _, _, _, _)) };
+                let sel = sel!(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:);
+                // SAFETY: `tapped` has the selector's (self, _cmd, center, response, handler) signature.
+                unsafe { builder.add_method(sel, tapped as extern "C-unwind" fn(_, _, _, _, _)) };
                 let class = builder.register();
                 // SAFETY: `new` on the class just registered.
                 let presenter: Retained<AnyObject> = unsafe { msg_send![class, new] };
                 // SAFETY: main thread; the delegate is weak, so `presenter` is leaked below.
                 let _: () = unsafe { msg_send![&center, setDelegate: &*presenter] };
-                // ponytail: one presenter for the process's life. No didReceiveNotificationResponse,
-                // so a tap only opens the app; route the payload's `url` when taps should land somewhere.
+                // ponytail: one presenter for the process's life. It is set when the webview registers
+                // for push, so a tap that launches a closed app only opens it (Today shows the ritual).
                 std::mem::forget(presenter);
             });
         }
@@ -227,6 +237,49 @@ mod apple {
             handler: &Block<dyn Fn(usize)>,
         ) {
             handler.call((SOUND_LIST_BANNER,));
+        }
+
+        extern "C-unwind" fn tapped(
+            _: &AnyObject,
+            _: Sel,
+            _: &AnyObject,
+            response: &AnyObject,
+            handler: &Block<dyn Fn()>,
+        ) {
+            let window = APP.get().and_then(|app| app.get_webview_window("main"));
+            if let (Some(url), Some(window)) = (push_url(response), window) {
+                // A window event like the app's own (no event capability): ritual-screens.tsx navigates.
+                let detail = serde_json::to_string(&url).unwrap_or_default();
+                let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('todalo:notification-open',{{detail:{detail}}}))"));
+            }
+            handler.call(());
+        }
+
+        /// The payload's `url`, an in-app path ("/today?ritual=checkIn"), else None.
+        fn push_url(response: &AnyObject) -> Option<String> {
+            // SAFETY: UNNotificationResponse → notification → request → content → userInfo, plain
+            // getters; `UTF8String` is read while `value` is held.
+            unsafe {
+                let notification: Retained<AnyObject> = msg_send![response, notification];
+                let request: Retained<AnyObject> = msg_send![&notification, request];
+                let content: Retained<AnyObject> = msg_send![&request, content];
+                let info: Retained<AnyObject> = msg_send![&content, userInfo];
+                let key: Retained<AnyObject> = msg_send![class!(NSString), stringWithUTF8String: c"url".as_ptr()];
+                let value: Option<Retained<AnyObject>> = msg_send![&info, objectForKey: &*key];
+                let value = value?;
+                let string: Bool = msg_send![&value, isKindOfClass: class!(NSString)];
+                if !string.as_bool() {
+                    return None;
+                }
+                let utf8: *const c_char = msg_send![&value, UTF8String];
+                let url = (!utf8.is_null()).then(|| CStr::from_ptr(utf8).to_string_lossy().into_owned())?;
+                in_app(&url).then_some(url)
+            }
+        }
+
+        /// Same-origin paths only, as public/sw.js allows: never another site or scheme.
+        pub(super) fn in_app(url: &str) -> bool {
+            url.starts_with('/') && !url.starts_with("//") && !url.contains('\\') && url.len() <= 300
         }
     }
 
@@ -281,6 +334,17 @@ mod apple {
     mod tests {
         use super::*;
         use objc2::runtime::ClassBuilder;
+
+        /// A tapped push may only move the webview within todalo.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn taps_open_in_app_paths_only() {
+            assert!(alerts::in_app("/today?ritual=checkIn"));
+            assert!(alerts::in_app("/tasks/a%2Fb"));
+            for url in ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", ""] {
+                assert!(!alerts::in_app(url), "{url}");
+            }
+        }
 
         /// The runtime glue on a stand-in delegate: added once, never clobbered, both answers delivered.
         #[test]

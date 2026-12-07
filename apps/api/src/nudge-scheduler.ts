@@ -27,13 +27,19 @@ export interface NudgeSchedulerDeps {
   debounceMs?: number;
 }
 
-/** Where tapping a nudge leads. */
+/** The landing page's tiles (apps/web/public/landing/tiles), one per kind of notification. */
+const images: Record<NudgeDto["kind"] | NonNullable<NudgeDto["ritual"]>, string> = {
+  checkIn: "lake", eveningReview: "moon", weeklyReview: "pine",
+  missedCheckIn: "forest", idleDay: "ripple", statusDrop: "stones", missedTask: "waves", ritualReady: "lake",
+};
+
+/** Where tapping a nudge leads, and its picture. */
 export function nudgeMessage(nudge: NudgeDto): PushMessage {
   const url = nudge.kind === "missedTask" ? `/tasks/${encodeURIComponent(nudge.taskId ?? "")}`
     : nudge.kind === "statusDrop" ? `/goals/${encodeURIComponent(nudge.goalId ?? "")}`
     : nudge.kind === "idleDay" ? "/today"
     : `/today?ritual=${nudge.ritual ?? "checkIn"}`;
-  return { title: nudge.title, body: nudge.body, url, tag: nudge.key };
+  return { title: nudge.title, body: nudge.body, url, tag: nudge.key, image: images[nudge.kind === "ritualReady" ? nudge.ritual ?? "checkIn" : nudge.kind] };
 }
 
 /**

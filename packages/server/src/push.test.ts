@@ -74,7 +74,7 @@ describe("APNs", () => {
     expect(post.origin).toBe("https://api.sandbox.push.apple.com");
     expect(post.path).toBe(`/3/device/${device.endpoint}`);
     expect(post.headers).toMatchObject({ "apns-topic": "app.todalo.client", "apns-push-type": "alert", "apns-priority": "10" });
-    expect(JSON.parse(post.body)).toEqual({ aps: { alert: { title: message.title, body: message.body }, sound: "default", "thread-id": "nudges" }, url: "/tasks/run" });
+    expect(JSON.parse(post.body)).toEqual({ aps: { alert: { title: message.title, body: message.body }, sound: "default", "thread-id": "nudges", "mutable-content": 1 }, url: "/tasks/run" });
 
     const jwt = post.headers.authorization!.replace("bearer ", "");
     const [header, claims, signature] = jwt.split(".") as [string, string, string];

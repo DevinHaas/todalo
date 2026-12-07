@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
   ArrowDown, ArrowUp, CalendarDays, Check, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, FolderInput, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
@@ -117,26 +117,39 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [writing, setWriting] = useState(false);
   const [moving, setMoving] = useState(false);
   const [dating, setDating] = useState(false);
+  const [syncing, setSyncing] = useState(0);
   const textChanged = draft.title !== base.title || draft.description !== (base.description ?? "");
+  // Saves run one after another, each from the version the last one returned, so quick picks never conflict.
+  const version = useRef(base.updatedAt);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => { version.current = base.updatedAt; }, [base.updatedAt]);
   const load = (copy: TaskDto) => { setBase(copy); setDraft(draftOf(copy)); setDirty(false); setError(null); };
-  useEffect(() => { if (!dirty && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, base.updatedAt]);
+  // Not mid-save either: a first pick's saved copy would briefly undo a second, still saving.
+  useEffect(() => { if (!dirty && !syncing && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, syncing, base.updatedAt]);
   const edit = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setDirty(true); };
   const changed = error instanceof AccountTransportError && error.code === "TASK_CHANGED";
 
-  async function save(after?: "above" | "below" | -1 | 1, change?: Partial<Draft>) {
-    if (!draft.title.trim() || pending) return false;
-    const next = { ...draft, ...change };
-    if (change) setDraft(next);
-    setPending(true); setError(null);
-    try {
-      await onSave({
-        updatedAt: base.updatedAt ?? "", title: next.title.trim(), description: next.description, priority: next.priority,
+  function write(next: Draft) {
+    setSyncing(count => count + 1);
+    const run = queue.current.then(async () => {
+      const saved = await onSave({
+        updatedAt: version.current ?? "", title: next.title.trim(), description: next.description, priority: next.priority,
         deadline: next.deadline ? localInstant(next.deadline) : null,
         dueDate: next.date ? localInstant(next.date, next.start) : null,
         dueDateEnd: next.date && next.end ? localInstant(next.date, next.end) : null,
         recurrence: next.recurrence,
         ...(labels && { labelIds: next.labelIds.filter(id => labels.some(label => label.id === id)) }),
       });
+      if (saved && typeof saved === "object" && "updatedAt" in saved) version.current = (saved as TaskDto).updatedAt;
+    }).finally(() => setSyncing(count => count - 1));
+    queue.current = run.catch(() => undefined);
+    return run;
+  }
+  async function save(after?: "above" | "below" | -1 | 1) {
+    if (!draft.title.trim() || pending) return false;
+    setPending(true); setError(null);
+    try {
+      await write(draft);
       setDirty(false);
       if (after === "above" || after === "below") onInsert?.(after);
       else if (after) navigation?.go(after);
@@ -146,10 +159,18 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       return false;
     } finally { setPending(false); }
   }
-  /** Date changes save at once, without Save (with any other draft edits); mid-save they wait in the draft. */
+  /** Property picks save at once, quietly: the change shows straight away (the write is optimistic), and only a
+   *  failure surfaces (its toast, plus the draft kept with Save to retry). Any text draft goes along. */
   const commit = (change: Partial<Draft>) => {
-    if (!Object.keys(change).length && !dirty) return;
-    edit(change); if (!pending && draft.title.trim()) void save(undefined, change); };
+    const next = { ...draft, ...change };
+    setDraft(next);
+    if (!next.title.trim()) { setDirty(true); return; }
+    setError(null);
+    write(next).catch((reason: unknown) => {
+      setDirty(true);
+      setError(reason instanceof Error ? reason : new Error("Your changes could not be saved. Try again."));
+    });
+  };
   /** Another task in the sheet: a draft is saved first, never dropped. */
   const openOther = onOpen ? async (id: string) => { if (!dirty || await save()) onOpen(id); } : undefined;
   async function move(projectId: string | null, sectionId: string | null = null) {
@@ -193,19 +214,19 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       options={[...horizons.map(value => ({ value, label: horizonNames[value] })), { value: "" as const, label: task.projectId ? "Next (project default)" : "Not sorted" }]}
       onChange={(value) => onHorizon(value || null)} />
   </Property>;
-  const date = <DateProperty draft={draft} edit={edit} commit={commit} empty={empty} emptyClass={emptyClass} onOpen={phone ? () => setDating(true) : undefined} />;
+  const date = <DateProperty draft={draft} commit={commit} empty={empty} emptyClass={emptyClass} onOpen={phone ? () => setDating(true) : undefined} />;
   const deadline = <Property label="Deadline" add={!draft.deadline}>
     <Popover label={draft.deadline ? `Deadline: ${deadlineLabel(localInstant(draft.deadline))}` : "Add deadline"} triggerClassName={draft.deadline ? "property-value" : emptyClass} data={{ "data-field": "deadline" }}
       trigger={draft.deadline ? <><Goal /><span>{deadlineLabel(localInstant(draft.deadline))}</span></> : empty(<Goal />, "Deadline")}>
       {close => <div className="property-panel">
-        <Calendar selected={draft.deadline ? new Date(localInstant(draft.deadline)) : undefined} onSelect={(date) => { edit({ deadline: dayValue(date) }); close(); }} />
-        {draft.deadline && <button type="button" className="text-action" onClick={() => { edit({ deadline: "" }); close(); }}>Clear deadline</button>}
+        <Calendar selected={draft.deadline ? new Date(localInstant(draft.deadline)) : undefined} onSelect={(date) => { commit({ deadline: dayValue(date) }); close(); }} />
+        {draft.deadline && <button type="button" className="text-action" onClick={() => { commit({ deadline: "" }); close(); }}>Clear deadline</button>}
       </div>}
     </Popover>
   </Property>;
   const priority = <Property label="Priority">
     <Dropdown label="Priority" value={draft.priority} options={priorityOptions} className="property-value" chevron={false} data={{ "data-field": "priority" }}
-      triggerContent={<><Flag data-priority={draft.priority} /><span>{phone && draft.priority === 4 ? "Priority" : `P${draft.priority}`}</span></>} onChange={(priority) => edit({ priority })} />
+      triggerContent={<><Flag data-priority={draft.priority} /><span>{phone && draft.priority === 4 ? "Priority" : `P${draft.priority}`}</span></>} onChange={(priority) => commit({ priority })} />
   </Property>;
   const chosenLabels = labels?.filter(label => draft.labelIds.includes(label.id)) ?? [];
   const labelPicker = labels && <Property label="Labels" add={!chosenLabels.length}>
@@ -214,7 +235,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
       trigger={chosenLabels.length ? <span className="label-chips">{chosenLabels.map(label => <span key={label.id} className="label-chip"><Tag />{label.name}</span>)}</span> : empty(<Tag />, "Labels")}>
       {() => <fieldset className="label-choices property-panel"><legend>Labels</legend>
         {labels.length > 0 && <div className="label-options">{labels.map(label => <label key={label.id} className="label-option">
-          <input type="checkbox" checked={draft.labelIds.includes(label.id)} onChange={(event) => edit({ labelIds: event.target.checked ? [...draft.labelIds, label.id] : draft.labelIds.filter(id => id !== label.id) })} />{label.name}
+          <input type="checkbox" checked={draft.labelIds.includes(label.id)} onChange={(event) => commit({ labelIds: event.target.checked ? [...draft.labelIds, label.id] : draft.labelIds.filter(id => id !== label.id) })} />{label.name}
         </label>)}</div>}
         {!labels.length && <p className="state">Create labels in <Link to="/labels" onClick={onClose}>Labels</Link>.</p>}
       </fieldset>}
@@ -275,7 +296,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
                 {routed && <DropdownMenuItem render={<Link to={taskPath(base.id)} onClick={onClose} />}><SquareArrowOutUpRight />Open task page</DropdownMenuItem>}
                 {shareUrl && <DropdownMenuItem onClick={() => copyText(shareUrl).then(() => setCopied(true), (reason: Error) => setError(reason))}><Link2 />Copy link</DropdownMenuItem>}
                 {/* Unschedule saves through the draft (same version check); the task keeps its day. */}
-                {draft.date && draft.start && <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => void save(undefined, { start: "", end: "" })}><CalendarMinus />Unschedule</DropdownMenuItem>}
+                {draft.date && draft.start && <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => commit({ start: "", end: "" })}><CalendarMinus />Unschedule</DropdownMenuItem>}
                 {onInsert && <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => void save("above")}><ArrowUp />Save and add task above</DropdownMenuItem>
@@ -318,7 +339,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             </div>
             <div className="sheet-actions" hidden={!dirty && !writing}>
               <button type="button" className="button outline" onClick={() => { load(task); setWriting(false); }}>Cancel</button>
-              <button type="button" className="button" data-save disabled={!draft.title.trim()} onClick={() => void save()}>{pending ? "Saving…" : "Save"}</button>
+              <button type="button" className="button" data-save disabled={!draft.title.trim()} onClick={() => void save()}>Save</button>
             </div>
             {phone && <>
               <div className="sheet-rows">{project}{date}</div>
@@ -373,8 +394,8 @@ function Property({ label, add, children }: { label: string; add?: boolean; chil
 const dateLabel = (draft: DateFields) => draft.date ? shortDateLabel({ dueDate: localInstant(draft.date, draft.start), dueDateEnd: draft.end ? localInstant(draft.date, draft.end) : null }) : "";
 
 /** Picks save at once (`commit`); typed times save when the field is left. The phone opens the Date drawer (`onOpen`). */
-function DateProperty({ draft, edit, commit, empty, emptyClass, onOpen }: {
-  draft: Draft; edit(change: Partial<Draft>): void; commit(change: Partial<Draft>): void; empty(icon: ReactNode, label: string): ReactNode; emptyClass: string; onOpen?: () => void;
+function DateProperty({ draft, commit, empty, emptyClass, onOpen }: {
+  draft: Draft; commit(change: Partial<Draft>): void; empty(icon: ReactNode, label: string): ReactNode; emptyClass: string; onOpen?: () => void;
 }) {
   const choice = repeatChoice(draft.recurrence);
   const label = dateLabel(draft);
@@ -389,9 +410,9 @@ function DateProperty({ draft, edit, commit, empty, emptyClass, onOpen }: {
         <Calendar selected={draft.date ? new Date(localInstant(draft.date)) : undefined} onSelect={(date) => commit({ date: dayValue(date) })} />
         {/* Shown once a date is set; leaving both empty keeps the task all-day. */}
         {draft.date && <div className="time-range">
-          <input type="time" aria-label="Start time" value={draft.start} onChange={(event) => edit({ start: event.target.value })} onBlur={() => commit({})} />
+          <input type="time" aria-label="Start time" key={`start-${draft.start}`} defaultValue={draft.start} onBlur={(event) => { if (event.target.value !== draft.start) commit({ start: event.target.value }); }} />
           <span>to</span>
-          <input type="time" aria-label="End time" value={draft.end} onChange={(event) => edit({ end: event.target.value })} onBlur={() => commit({})} />
+          <input type="time" aria-label="End time" key={`end-${draft.end}`} defaultValue={draft.end} onBlur={(event) => { if (event.target.value !== draft.end) commit({ end: event.target.value }); }} />
         </div>}
         <div className="field">Repeat<Dropdown label="Repeat" value={choice} options={choice === "custom" && draft.recurrence ? [...repeatOptions, { value: "custom", label: repeatLabel(draft.recurrence) }] : repeatOptions} data={{ "data-field": "repeat" }}
           onChange={(value) => { if (value !== "custom") commit({ recurrence: value === "none" ? null : repeatPresets[value] }); }} /></div>

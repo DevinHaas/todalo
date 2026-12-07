@@ -38,6 +38,8 @@ export const openRitual = (kind: RitualKind = "checkIn") => window.dispatchEvent
 const SHOW_PLAN = "todalo:show-plan";
 /** Ticket 21: the week of `day` on Upcoming as a calendar with the Plan open (where a week draft shows), from any page. */
 export const showWeekPlan = (day: string) => window.dispatchEvent(new CustomEvent(SHOW_PLAN, { detail: day }));
+/** A tapped push on the Mac (src-tauri/src/push.rs), with its in-app url. */
+const NOTIFICATION_OPEN = "todalo:notification-open";
 
 const ritualNames: Record<RitualKind, string> = { checkIn: "Check-in", eveningReview: "Evening review", weeklyReview: "Weekly review", seasonReview: "Season review" };
 const nudgeKinds = ["statusDrop", "missedTask", "missedCheckIn"] as const;
@@ -275,9 +277,12 @@ export function RitualHost({ userId }: { userId: string }) {
   useEffect(() => {
     const start = (event: Event) => setOpen((event as CustomEvent<RitualKind>).detail);
     const show = (event: Event) => { navigate("/upcoming"); setPlan({ path: "/upcoming", day: (event as CustomEvent<string>).detail }); };
+    // e.g. /today?ritual=checkIn, which the effect below opens.
+    const tapped = (event: Event) => navigate((event as CustomEvent<string>).detail);
     window.addEventListener(OPEN, start);
     window.addEventListener(SHOW_PLAN, show);
-    return () => { window.removeEventListener(OPEN, start); window.removeEventListener(SHOW_PLAN, show); };
+    window.addEventListener(NOTIFICATION_OPEN, tapped);
+    return () => { window.removeEventListener(OPEN, start); window.removeEventListener(SHOW_PLAN, show); window.removeEventListener(NOTIFICATION_OPEN, tapped); };
   }, [navigate]);
   // Ticket 27: a pushed Check-in nudge opens /today?ritual=checkIn (public/sw.js); after the listener above.
   const [params, setParams] = useSearchParams();
