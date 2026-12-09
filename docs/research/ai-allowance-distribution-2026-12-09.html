@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>todalo hosted AI: usage distribution and Lifetime cost</title>
+<style>
+  :root { --surface:#fff; --page:#f9f9f9; --ink:#191919; --ink2:#666; --grid:#e6e6e6;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --ref:#666; }
+  @media (prefers-color-scheme: dark) { :root { --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#2e2e2e;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --ref:#9c9c9c; } }
+  body { margin:0; padding:24px; background:var(--page); color:var(--ink); font:14px/1.45 system-ui, -apple-system, sans-serif; }
+  .card { background:var(--surface); border-radius:12px; padding:20px 20px 12px; margin:0 auto 20px; max-width:860px; position:relative; }
+  h2 { font-size:16px; margin:0 0 2px; } p.sub { margin:0 0 12px; color:var(--ink2); font-size:13px; }
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  .tick { fill:var(--ink2); font-size:11px; } .grid { stroke:var(--grid); }
+  .lbl { fill:var(--ink); font-size:12px; } .lbl2 { fill:var(--ink2); font-size:11px; }
+  .bar { fill:var(--s1); } .bar.hover { opacity:.75; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--ink2); margin:4px 0 8px; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+  .tip { position:absolute; pointer-events:none; background:var(--ink); color:var(--surface); font-size:12px; padding:6px 8px; border-radius:6px; opacity:0; transition:opacity .1s; white-space:nowrap; }
+  details { max-width:860px; margin:0 auto; color:var(--ink2); font-size:13px; }
+  table { border-collapse:collapse; margin-top:8px; } td, th { padding:3px 10px; text-align:right; border-bottom:1px solid var(--grid); }
+</style>
+</head>
+<body>
+
+<div class="card" id="c1">
+  <h2>How much hosted AI each paid user costs us per month</h2>
+  <p class="sub">Share of paid users per monthly cost band (CHF). This is a model: 30% use only their own keys; everyone else follows a log-normal curve with a median of CHF 0.90. Fit it to real usage once metering is live.</p>
+  <svg id="hist" viewBox="0 0 820 300" role="img" aria-label="Bar chart of share of paid users per monthly hosted cost band"></svg>
+  <div class="tip"></div>
+</div>
+
+<div class="card" id="c2">
+  <h2>What one Lifetime buyer costs us over 5 years</h2>
+  <p class="sub">Cumulative hosted cost with a CHF 3 monthly cap, against what we keep from the sale (after App Store fee and Swiss VAT). Usage per buyer falls off over the first year.</p>
+  <div class="legend"><span><i style="background:var(--s1)"></i>Typical user</span><span><i style="background:var(--s2)"></i>Lifetime buyers are power users</span><span><i style="background:var(--s3)"></i>Stress: usage 2× our guess</span></div>
+  <svg id="life" viewBox="0 0 820 320" role="img" aria-label="Line chart of cumulative Lifetime cost over 60 months for three scenarios"></svg>
+  <div class="tip"></div>
+</div>
+
+<details><summary>Table view</summary>
+<table id="t"></table>
+</details>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; parent.appendChild(n); return n; };
+function tipper(card) { const tip = card.querySelector(".tip"); return { show(html, x, y) { tip.innerHTML = html; tip.style.left = (x + 12) + "px"; tip.style.top = (y - 10) + "px"; tip.style.opacity = 1; }, hide() { tip.style.opacity = 0; } }; }
+
+// Chart 1: histogram
+const bands = ["Own keys", "<0.25", "0.25–0.5", "0.5–0.75", "0.75–1", "1–1.5", "1.5–2", "2–3", "3–4", "4–6", "6–10", "10+"];
+const share = [30.1, 7, 12.5, 10.5, 7.9, 10.7, 6.4, 6.9, 3.2, 2.7, 1.5, 0.5];
+{
+  const svg = document.getElementById("hist"), tip = tipper(document.getElementById("c1"));
+  const L = 40, R = 810, T = 20, B = 250, max = 35, bw = (R - L) / bands.length, y = v => B - v / max * (B - T);
+  [0, 10, 20, 30].forEach(v => { el("line", { x1: L, x2: R, y1: y(v), y2: y(v), class: "grid" }, svg); el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "tick" }, svg, v + "%"); });
+  bands.forEach((b, i) => {
+    const x = L + i * bw + 1, w = bw - 2, h = B - y(share[i]);
+    const r = Math.min(4, h / 2);
+    el("path", { d: `M${x},${B} V${B - h + r} Q${x},${B - h} ${x + r},${B - h} H${x + w - r} Q${x + w},${B - h} ${x + w},${B - h + r} V${B} Z`, class: "bar" }, svg);
+    el("text", { x: x + w / 2, y: B + 16, "text-anchor": "middle", class: "tick" }, svg, b);
+    if (i === 0 || i === 2) el("text", { x: x + w / 2, y: B - h - 6, "text-anchor": "middle", class: "lbl" }, svg, share[i] + "%");
+    const hit = el("rect", { x: L + i * bw, y: T, width: bw, height: B - T, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => { tip.show(`<b>${b}${i ? " CHF/mo" : ""}</b><br>${share[i]}% of paid users`, e.offsetX, e.offsetY); });
+    hit.addEventListener("mouseleave", () => tip.hide());
+  });
+  el("text", { x: (L + R) / 2, y: B + 36, "text-anchor": "middle", class: "lbl2" }, svg, "Hosted AI cost per user per month (CHF)");
+  // cap markers at band boundaries: 2 CHF = before index 7, 3 CHF = before index 8
+  [[7, "Pro cap CHF 2 · 15% reach it"], [8, "Lifetime cap CHF 3 · 8% reach it"]].forEach(([i, t], k) => {
+    const x = L + i * bw; el("line", { x1: x, x2: x, y1: T + 10 + k * 26, y2: B, stroke: "var(--ref)", "stroke-dasharray": "4 3", "stroke-width": 1.5 }, svg);
+    el("text", { x: x + 6, y: T + 20 + k * 26, class: "lbl" }, svg, t);
+  });
+}
+
+// Chart 2: Lifetime cumulative cost
+const months = [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60];
+const series = [
+  { name: "Typical user", c: "var(--s1)", v: [0, 4.3, 7.4, 9.7, 11.7, 13.5, 15.1, 16.7, 18.3, 19.8, 21.3] },
+  { name: "Power users", c: "var(--s2)", v: [0, 7.3, 13.2, 18.2, 22.8, 27.2, 31.5, 35.6, 39.8, 43.9, 48] },
+  { name: "Stress (2× usage)", c: "var(--s3)", v: [0, 9.1, 16.9, 23.8, 30.3, 36.6, 42.7, 48.8, 54.8, 60.8, 66.8] },
+];
+{
+  const svg = document.getElementById("life"), tip = tipper(document.getElementById("c2"));
+  const L = 40, R = 700, T = 14, B = 280, max = 130, x = m => L + m / 60 * (R - L), y = v => B - v / max * (B - T);
+  [0, 25, 50, 75, 100, 125].forEach(v => { el("line", { x1: L, x2: R, y1: y(v), y2: y(v), class: "grid" }, svg); el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "tick" }, svg, v); });
+  months.forEach(m => el("text", { x: x(m), y: B + 16, "text-anchor": "middle", class: "tick" }, svg, m === 0 ? "0" : m % 12 === 0 ? `${m / 12}y` : ""));
+  el("text", { x: (L + R) / 2, y: B + 34, "text-anchor": "middle", class: "lbl2" }, svg, "Months since purchase · CHF");
+  [[58.97, "Founders' price keeps CHF 59"], [117.16, "Full price keeps CHF 117"]].forEach(([v, t]) => {
+    el("line", { x1: L, x2: R, y1: y(v), y2: y(v), stroke: "var(--ref)", "stroke-dasharray": "4 3", "stroke-width": 1.5 }, svg);
+    el("text", { x: L + 6, y: y(v) - 6, class: "lbl" }, svg, t);
+  });
+  series.forEach(s => {
+    el("path", { d: s.v.map((v, i) => `${i ? "L" : "M"}${x(months[i])},${y(v)}`).join(" "), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    el("text", { x: R + 8, y: y(s.v[10]) + 4, class: "lbl" }, svg, `${s.name} · ${s.v[10]}`);
+  });
+  const cross = el("line", { y1: T, y2: B, stroke: "var(--ref)", "stroke-width": 1, opacity: 0 }, svg);
+  const dots = series.map(s => el("circle", { r: 4, fill: s.c, stroke: "var(--surface)", "stroke-width": 2, opacity: 0 }, svg));
+  const hit = el("rect", { x: L, y: T, width: R - L, height: B - T, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", e => {
+    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const sp = p.matrixTransform(svg.getScreenCTM().inverse());
+    const i = Math.max(0, Math.min(10, Math.round((sp.x - L) / (R - L) * 10))), m = months[i];
+    cross.setAttribute("x1", x(m)); cross.setAttribute("x2", x(m)); cross.setAttribute("opacity", .5);
+    dots.forEach((d, k) => { d.setAttribute("cx", x(m)); d.setAttribute("cy", y(series[k].v[i])); d.setAttribute("opacity", 1); });
+    tip.show(`<b>Month ${m}</b><br>` + series.map(s => `${s.name}: CHF ${s.v[i]}`).join("<br>"), e.offsetX, e.offsetY);
+  });
+  hit.addEventListener("mouseleave", () => { tip.hide(); cross.setAttribute("opacity", 0); dots.forEach(d => d.setAttribute("opacity", 0)); });
+}
+
+// Table view
+document.getElementById("t").innerHTML = "<tr><th>Month</th>" + series.map(s => `<th>${s.name}</th>`).join("") + "</tr>" +
+  months.map((m, i) => `<tr><td>${m}</td>` + series.map(s => `<td>${s.v[i]}</td>`).join("") + "</tr>").join("");
+</script>
+</body>
+</html>

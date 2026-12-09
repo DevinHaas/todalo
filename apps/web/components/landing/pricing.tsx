@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { FOUNDING_MEMBERS } from "@todalo/server/founders";
-import { CURRENCIES, CURRENCY_SYMBOL as SYMBOL, LIFETIME_PRICE as LIFETIME, PRO_PRICE as PRO, localCurrency, type Currency } from "@todalo/server/plans";
+import { CURRENCIES, CURRENCY_SYMBOL as SYMBOL, LIFETIME_PRICE as LIFETIME, PRO_PRICE as PRO, PRO_SAVING, amount as shown, localCurrency, type Currency } from "@todalo/server/plans";
 
 const SIGNUP = "/login?mode=signup";
 const noop = () => () => {};
@@ -13,19 +13,19 @@ const PLANS = [
   {
     name: "Free",
     blurb: "Everything you need to run a season.",
-    features: ["Seasons, goals and weekly reviews", "Up to 5 projects", "A small monthly hosted AI allowance", "Your own AI keys, unlimited"],
+    features: ["Seasons, goals and weekly reviews", "Up to 5 projects", "AI with your own ChatGPT sign-in or API keys", "Sprout's voice with your own ElevenLabs key"],
     cta: "Get started",
   },
   {
     name: "Pro",
     blurb: "For planning every hour, not just the list.",
-    features: ["Everything in Free", "Unlimited projects", "Calendar view and time blocking", "The full hosted AI allowance for Ramble and the Coach"],
+    features: ["Everything in Free", "Unlimited projects", "Calendar view and time blocking", "A monthly AI allowance from us for Ramble, the Coach and Sprout's voice", "Your own keys keep working, unlimited"],
     cta: "Get started",
   },
   {
     name: "Lifetime",
     blurb: "Everything in Pro, paid once.",
-    features: ["Everything in Pro, for good", "Pro's monthly hosted AI allowance", `Founders' price for the first ${FOUNDING_MEMBERS} buyers`],
+    features: ["Everything in Pro, for good", "50% more monthly AI allowance than Pro", `Founders' price for the first ${FOUNDING_MEMBERS} buyers`],
     cta: "Get lifetime",
   },
 ] as const;
@@ -35,7 +35,7 @@ function Price({ currency, amount, unit, note, strike }: { currency: Currency; a
     <div className="mt-6">
       <div className="flex items-baseline gap-1.5">
         <span className="self-start pt-1.5 text-[13px] font-medium text-foreground/55">{SYMBOL[currency]}</span>
-        <span className="font-display text-[3.25rem] font-black leading-none tracking-[-0.02em] tabular-nums">{amount}</span>
+        <span className="font-display text-[3.25rem] font-black leading-none tracking-[-0.02em] tabular-nums">{shown(amount)}</span>
         {strike !== undefined && <s className="text-[15px] text-foreground/35 tabular-nums">{strike}</s>}
         <span className="text-[13px] text-foreground/50">{unit}</span>
       </div>
@@ -59,7 +59,7 @@ export function Pricing({ foundersLeft }: { foundersLeft: number | null }) {
       currency={currency}
       amount={yearly ? PRO.yearly : PRO.monthly}
       unit="/ month"
-      note={yearly ? `Billed ${SYMBOL[currency]} ${PRO.yearly * 12} once a year` : "Billed monthly"}
+      note={yearly ? `Billed ${SYMBOL[currency]} ${shown(PRO.yearly * 12)} once a year` : "Billed monthly"}
     />,
     // Founders' price while seats are left; null = Stripe not connected yet, so no live count.
     foundersLeft === 0 ? (
@@ -114,7 +114,7 @@ export function Pricing({ foundersLeft }: { foundersLeft: number | null }) {
           <button type="button" onClick={() => setYearly(true)} className={"transition-colors " + (yearly ? "text-foreground" : "text-foreground/50 hover:text-foreground")}>
             Yearly
           </button>
-          <span className="rounded-full bg-brand/12 px-1.5 py-0.5 text-[11px] font-medium text-brand-strong">Save 33%</span>
+          <span className="rounded-full bg-brand/12 px-1.5 py-0.5 text-[11px] font-medium text-brand-strong">{`Save ${PRO_SAVING}%`}</span>
         </div>
         {/* Currency: a native single select, styled as the page's pill. */}
         <label className="flex items-center gap-2 text-[13px] text-foreground/50">

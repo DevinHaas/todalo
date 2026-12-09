@@ -12,10 +12,10 @@ const app = createVoiceRoutes({
   allowedOrigins: new Set(["http://localhost:1420"]),
   provider: async (userId) => userId === "alice" ? { provider: "openrouter", model: "m", baseUrl: null, apiKey: "sk-or-test" } : null,
   model: () => ({ complete: async ({ messages }) => { prompts.push(messages); return JSON.stringify({ reply: "[softly] When does it start?", followUp: true, notes: ["Scrolling in bed"] }); } }),
-  settings: async (userId) => { const own = saved.get(userId); return { apiKey: own?.apiKey ?? null, keyLast4: own?.apiKey?.slice(-4) ?? null, voiceId: own?.voiceId ?? null }; },
+  settings: async (userId) => { const own = saved.get(userId); return { apiKey: own?.apiKey ?? null, keyLast4: own?.apiKey?.slice(-4) ?? null, voiceId: own?.voiceId ?? null, hosted: true }; },
   saveSettings: async (userId, change) => { saved.set(userId, { apiKey: change.apiKey === undefined ? saved.get(userId)?.apiKey ?? null : change.apiKey, voiceId: change.voiceId }); },
   serverKey: true,
-  voices: async (apiKey) => apiKey === "sk_no_voices_read" ? { error: "permission" } : { voices: [{ id: "abcVoice9", name: "Calm", traits: ["female", "british"], mine: apiKey !== null }] },
+  voices: async ({ apiKey }) => apiKey === "sk_no_voices_read" ? { error: "permission" } : { voices: [{ id: "abcVoice9", name: "Calm", traits: ["female", "british"], mine: apiKey !== null }] },
   preview: async (_key, voiceId) => voiceId === "abcVoice9" ? new Response(new Uint8Array([0xff, 0xf3])) : null,
   speak: async (text, own) => { spoken.push({ text, key: own.apiKey, voiceId: own.voiceId }); return new Response(upstreamStatus === 200 ? new Uint8Array([0xff, 0xf3]) : "nope", { status: upstreamStatus }); },
 });

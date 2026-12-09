@@ -22,7 +22,7 @@ describe("ElevenLabs server bridge", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   function connect() {
     const callbacks = { ready: vi.fn(), transcript: vi.fn(), error: vi.fn() };
-    const connection = connectElevenLabs(callbacks);
+    const connection = connectElevenLabs(callbacks, null, true);
     return { ...callbacks, connection, socket: FakeSocket.latest };
   }
   it("keeps the credential in server headers and frames ready PCM with VAD", () => {
@@ -72,5 +72,11 @@ describe("ElevenLabs server bridge", () => {
     expect(slow.error).toHaveBeenCalledWith(expect.stringContaining("too slow"));
     const timeout = connect(); await vi.advanceTimersByTimeAsync(15_000);
     expect(timeout.error).toHaveBeenCalledWith(expect.stringContaining("too long"));
+  });
+  it("uses todalo's key only for plans with hosted voice, the user's own key always", () => {
+    const callbacks = { ready: vi.fn(), transcript: vi.fn(), error: vi.fn() };
+    expect(() => connectElevenLabs(callbacks)).toThrow();
+    connectElevenLabs(callbacks, "sk_own");
+    expect(FakeSocket.latest.options.headers["xi-api-key"]).toBe("sk_own");
   });
 });

@@ -15,6 +15,12 @@ describe("Pricing founder offer", () => {
     expect(out).toContain("One payment, yours for good");
     expect(out).toContain(">149<");
   });
+  it("shows yearly Pro with cents and its saving against monthly", () => {
+    const out = html(null);
+    expect(out).toContain(">2.50<");
+    expect(out).toContain("Billed CHF 30 once a year");
+    expect(out).toContain("Save 50%");
+  });
   it("shows the offer without a count before Stripe is connected", () => {
     expect(html(null)).toContain("−50% for the first 100");
   });

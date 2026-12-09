@@ -7,8 +7,12 @@ export type Currency = "CHF" | "EUR" | "USD";
 export const CURRENCIES: Currency[] = ["CHF", "EUR", "USD"];
 export const CURRENCY_SYMBOL: Record<Currency, string> = { CHF: "CHF", EUR: "€", USD: "$" };
 // ponytail: EUR/USD mirror the CHF numbers (brief §3) until the Stripe Prices exist; Lifetime from the founder offer.
-/** Pro per month; yearly is billed 48 at once, monthly 72 a year → "Save 33%". */
-export const PRO_PRICE = { monthly: 6, yearly: 4 } as const;
+/** Pro per month; yearly is billed 30 at once, monthly 60 a year → "Save 50%". */
+export const PRO_PRICE = { monthly: 5, yearly: 2.5 } as const;
+/** Yearly's saving against monthly, in percent. */
+export const PRO_SAVING = Math.round((1 - PRO_PRICE.yearly / PRO_PRICE.monthly) * 100);
+/** A price as shown: whole numbers bare, others with cents (2.5 → "2.50"). */
+export const amount = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(2);
 export const LIFETIME_PRICE: Record<Currency, { full: number; founders: number }> = {
   CHF: { full: 149, founders: 75 },
   EUR: { full: 159, founders: 79 },

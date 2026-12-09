@@ -12,8 +12,11 @@ export interface SpeechConnection {
 
 // This module runs exclusively in Bun. The credential stays in a header on
 // the server-to-provider connection, never in a browser URL or message.
-export function connectElevenLabs(callbacks: SpeechCallbacks): SpeechConnection {
-  const key = process.env.ELEVENLABS_API_KEY;
+/** todalo's own key, only for plans that include hosted voice (Pro, Lifetime). */
+const serverKey = (hosted: boolean) => (hosted && process.env.ELEVENLABS_API_KEY) || null;
+
+export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | null, hosted = false): SpeechConnection {
+  const key = apiKey || serverKey(hosted);
   if (!key) throw new Error("Voice capture is not configured on this server.");
   const url = new URL("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
   url.search = new URLSearchParams({
@@ -123,8 +126,8 @@ export function connectElevenLabs(callbacks: SpeechCallbacks): SpeechConnection 
  * streamed as MP3. The user's own key (their subscription's credits) when they
  * set one, else this server's.
  */
-export async function elevenSpeech(text: string, own: { apiKey: string | null; voiceId: string | null }, signal?: AbortSignal): Promise<Response> {
-  const key = own.apiKey || process.env.ELEVENLABS_API_KEY;
+export async function elevenSpeech(text: string, own: { apiKey: string | null; voiceId: string | null; hosted: boolean }, signal?: AbortSignal): Promise<Response> {
+  const key = own.apiKey || serverKey(own.hosted);
   if (!key) throw new Error("Voice is not configured on this server.");
   // Text to Dialogue is the endpoint ElevenLabs recommends for v4 Turbo (≈120 ms to the first chunk in a probe).
   return fetch("https://api.elevenlabs.io/v1/text-to-dialogue/stream?output_format=mp3_44100_128", {
@@ -144,13 +147,14 @@ export interface VoiceOption { id: string; name: string; traits: string[]; mine:
 /** "permission": the key may not read voices (ElevenLabs › API keys › Voices: Read). */
 export type VoiceList = { voices: VoiceOption[] } | { error: "no-key" | "permission" | "failed" };
 
-const voiceKey = (apiKey: string | null) => apiKey || process.env.ELEVENLABS_API_KEY || null;
+type Own = { apiKey: string | null; hosted: boolean };
+const voiceKey = (own: Own) => own.apiKey || serverKey(own.hosted);
 const voiceFailure = async (response: Response): Promise<"permission" | "failed"> =>
   response.status === 401 && JSON.stringify(await response.json().catch(() => null)).includes("voices_read") ? "permission" : "failed";
 
 /** The account's voices (premade and its library), the first 100. ponytail: one page; page with next_page_token if libraries grow. */
-export async function elevenVoices(apiKey: string | null, signal?: AbortSignal): Promise<VoiceList> {
-  const key = voiceKey(apiKey);
+export async function elevenVoices(own: Own, signal?: AbortSignal): Promise<VoiceList> {
+  const key = voiceKey(own);
   if (!key) return { error: "no-key" };
   const response = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: { "xi-api-key": key }, signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
   if (!response) return { error: "failed" };
@@ -167,8 +171,8 @@ export async function elevenVoices(apiKey: string | null, signal?: AbortSignal):
 }
 
 /** The voice's free preview clip (ElevenLabs hosts it), or null. Only ElevenLabs' own hosts are fetched. */
-export async function elevenVoicePreview(apiKey: string | null, voiceId: string, signal?: AbortSignal): Promise<Response | null> {
-  const key = voiceKey(apiKey);
+export async function elevenVoicePreview(own: Own, voiceId: string, signal?: AbortSignal): Promise<Response | null> {
+  const key = voiceKey(own);
   if (!key || !/^[A-Za-z0-9]{1,64}$/.test(voiceId)) return null;
   const response = await fetch(`https://api.elevenlabs.io/v1/voices/${voiceId}`, { headers: { "xi-api-key": key }, signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
   const url = response?.ok ? ((await response.json().catch(() => null)) as { preview_url?: string } | null)?.preview_url : null;

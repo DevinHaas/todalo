@@ -17,7 +17,7 @@ const SAVE_FAILED = { code: "SAVE_FAILED", message: "Your changes could not be s
 
 export interface ApiDependencies {
   verify(headers: Headers): Promise<string | null>;
-  preferences(userId: string): Promise<{ smartRecognition: boolean; projectIds: Set<string>; projects: SemanticProject[]; labels: SemanticProject[] }>;
+  preferences(userId: string): Promise<{ smartRecognition: boolean; projectIds: Set<string>; projects: SemanticProject[]; labels: SemanticProject[]; speechKey?: string | null; speechHosted?: boolean }>;
   speech: typeof connectSpeech;
   semantic: SemanticProcessor;
   commit: typeof commitRambleTodos;
@@ -96,9 +96,9 @@ export function createApi(dependencies: ApiDependencies) {
         const context = authenticated.get(ws.data.request);
         if (!context) { ws.close(1008, "Not authenticated"); return; }
         authenticated.delete(ws.data.request);
-        connections.set(ws.id, context.preferences.then((preferences) => new RambleConnection({
+        connections.set(ws.id, context.preferences.then(({ speechKey, speechHosted, ...preferences }) => new RambleConnection({
           send: (message) => { ws.send(JSON.stringify(message)); },
-          speech: dependencies.speech,
+          speech: (callbacks) => dependencies.speech(callbacks, speechKey, speechHosted),
           semantic: dependencies.semantic,
           commit: (todos, zone, operationId) => dependencies.commit(context.userId, todos, zone, operationId),
           ...preferences,

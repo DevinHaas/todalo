@@ -15,14 +15,14 @@ export default function TermsPage() {
       <section>
         <h2>Plans</h2>
         <ul>
-          <li>Free costs nothing and has limits: up to 5 projects, no calendar view, and a small monthly hosted AI allowance.</li>
+          <li>Free costs nothing and has limits: up to 5 projects, no calendar view, and no hosted AI from us. AI features run on your own ChatGPT sign-in or API keys.</li>
           <li>Pro is billed monthly or yearly and renews until you cancel. Cancelling keeps Pro until the end of the period you paid for.</li>
           <li>Lifetime is a one-time payment for everything Pro includes, for as long as Todalo runs.</li>
         </ul>
       </section>
       <section>
         <h2>Hosted AI</h2>
-        <p>Ramble and the Coach include a monthly allowance on our side, with fair use limits that keep it sustainable. With your own API key there are no limits from us; your provider&apos;s pricing and terms apply.</p>
+        <p>Pro and Lifetime include a monthly allowance of hosted AI (Ramble, the Coach and Sprout&apos;s voice); Lifetime&apos;s is larger. The allowance is fair use: if our providers&apos; prices change, we may adjust it, and we&apos;ll tell you before we do. With your own API keys there are no limits from us; your provider&apos;s pricing and terms apply.</p>
       </section>
       <section>
         <h2>Fair use</h2>

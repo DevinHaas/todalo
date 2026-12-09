@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { connectSpeech } from "./speech";
 import { commitRambleTodos } from "./commit";
 import { createSemanticProcessor } from "./semantic-llm";
+import { getVoiceSettings } from "@todalo/server/voice-store";
 import type { ApiDependencies } from "./app";
 
 export function productionDependencies(): ApiDependencies {
@@ -14,12 +15,13 @@ export function productionDependencies(): ApiDependencies {
     allowedOrigins: new Set(origins),
     verify: async (headers) => (await auth.api.getSession({ headers }))?.user.id ?? null,
     preferences: async (userId) => {
-      const [settings, owned, ownedLabels] = await Promise.all([
+      const [settings, owned, ownedLabels, voice] = await Promise.all([
         db.select().from(userSettings).where(eq(userSettings.userId, userId)),
         db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.userId, userId)),
         db.select({ id: labels.id, name: labels.name }).from(labels).where(eq(labels.userId, userId)),
+        getVoiceSettings(userId).catch(() => null),
       ]);
-      return { smartRecognition: settings[0]?.smartDateRecognitionEnabled ?? true, projectIds: new Set(owned.map((project) => project.id)), projects: owned, labels: ownedLabels };
+      return { smartRecognition: settings[0]?.smartDateRecognitionEnabled ?? true, projectIds: new Set(owned.map((project) => project.id)), projects: owned, labels: ownedLabels, speechKey: voice?.apiKey ?? null, speechHosted: voice?.hosted ?? false };
     },
     speech: connectSpeech,
     semantic: createSemanticProcessor(),

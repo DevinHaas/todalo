@@ -22,10 +22,10 @@ export interface VoiceStore {
   serverKey: boolean;
   /** The speech provider's response (audio/mpeg body on success); the user's key when set. */
   speak(text: string, own: VoiceSettings, signal: AbortSignal): Promise<Response>;
-  /** The paying account's voices: the user's own key, else this server's. */
-  voices(apiKey: string | null, signal: AbortSignal): Promise<VoiceList>;
+  /** The paying account's voices: the user's own key, else this server's (Pro, Lifetime). */
+  voices(own: VoiceSettings, signal: AbortSignal): Promise<VoiceList>;
   /** A voice's free preview clip (MP3), or null. */
-  preview(apiKey: string | null, voiceId: string, signal: AbortSignal): Promise<Response | null>;
+  preview(own: VoiceSettings, voiceId: string, signal: AbortSignal): Promise<Response | null>;
 }
 
 /** GET /voice/voices: the voices to pick from, or why there are none. */
@@ -60,7 +60,7 @@ export function createVoiceRoutes(store: VoiceStore) {
   const user = async (request: Request) => writeUser(store, request);
   const dto = async (userId: string): Promise<VoiceSettingsDto> => {
     const own = await store.settings(userId);
-    return { keyHint: own.keyLast4, voiceId: own.voiceId, serverVoice: store.serverKey };
+    return { keyHint: own.keyLast4, voiceId: own.voiceId, serverVoice: store.serverKey && own.hosted };
   };
   return new Elysia({ prefix: "/api/v1" })
     .onAfterHandle(({ set }) => { set.headers["cache-control"] = "no-store"; })
@@ -84,7 +84,7 @@ export function createVoiceRoutes(store: VoiceStore) {
       const userId = await store.verify(request.headers);
       if (!userId) return status(401, UNAUTHENTICATED);
       const own = await store.settings(userId);
-      const list = await store.voices(own.apiKey, request.signal);
+      const list = await store.voices(own, request.signal);
       if ("voices" in list) return list satisfies VoicesDto;
       const message = list.error === "permission"
         ? own.apiKey ? "Your ElevenLabs key can't list voices. In ElevenLabs › API keys, give it Voices: Read access." : "todalo's ElevenLabs key can't list voices yet (it needs Voices: Read)."
@@ -95,7 +95,7 @@ export function createVoiceRoutes(store: VoiceStore) {
       const userId = await store.verify(request.headers);
       if (!userId) return status(401, UNAUTHENTICATED);
       if (!/^[A-Za-z0-9]{1,64}$/.test(params.id)) return status(400, INVALID);
-      const clip = await store.preview((await store.settings(userId)).apiKey, params.id, request.signal);
+      const clip = await store.preview(await store.settings(userId), params.id, request.signal);
       if (!clip?.body) return status(404, NO_VOICE);
       return new Response(clip.body, { headers: { "content-type": "audio/mpeg", "cache-control": "private, max-age=86400" } });
     })

@@ -2,17 +2,23 @@
 // A key that no longer decrypts (changed COACH_SECRET_KEY) reads as missing.
 import { eq } from "drizzle-orm";
 import { db } from "@todalo/db";
-import { voiceSettings } from "@todalo/db/schema";
+import { userSettings, voiceSettings } from "@todalo/db/schema";
+import { isPaid } from "./plans";
 import { openSecret, sealSecret } from "./coach-secret";
 
-export interface VoiceSettings { apiKey: string | null; keyLast4: string | null; voiceId: string | null }
+/** `hosted`: the plan (Pro, Lifetime) may use todalo's own ElevenLabs key; Free brings its own. */
+export interface VoiceSettings { apiKey: string | null; keyLast4: string | null; voiceId: string | null; hosted: boolean }
 
 export async function getVoiceSettings(userId: string): Promise<VoiceSettings> {
-  const [row] = await db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId));
-  if (!row) return { apiKey: null, keyLast4: null, voiceId: null };
+  const [[row], [settings]] = await Promise.all([
+    db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId)),
+    db.select({ plan: userSettings.plan }).from(userSettings).where(eq(userSettings.userId, userId)),
+  ]);
+  const hosted = isPaid(settings?.plan ?? "free");
+  if (!row) return { apiKey: null, keyLast4: null, voiceId: null, hosted };
   let apiKey: string | null = null;
   try { apiKey = row.encryptedKey ? openSecret(row.encryptedKey) : null; } catch { apiKey = null; }
-  return { apiKey, keyLast4: apiKey ? row.keyLast4 : null, voiceId: row.voiceId };
+  return { apiKey, keyLast4: apiKey ? row.keyLast4 : null, voiceId: row.voiceId, hosted };
 }
 
 /** `apiKey`: a string replaces it, null removes it, undefined keeps it. Throws CoachSecretError without COACH_SECRET_KEY. */

@@ -10,7 +10,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Account } from "./session";
 import { nativeFeedback } from "./feedback";
 import { track } from "./monitoring";
-import { CURRENCY_SYMBOL, FREE_PROJECTS, LIFETIME_PRICE, PRO_PRICE, isPaid, localCurrency, type Plan } from "../../../packages/server/src/plans";
+import { CURRENCY_SYMBOL, FREE_PROJECTS, LIFETIME_PRICE, PRO_PRICE, PRO_SAVING, amount, isPaid, localCurrency, type Plan } from "../../../packages/server/src/plans";
 
 export type PaywallReason = "onboarding" | "settings" | "projects" | "calendar";
 const OPEN = "todalo:paywall";
@@ -71,8 +71,8 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
     track("paywall_shown", { reason });
   }, [reason]);
   const plans: { id: Choice; title: string; price: string; note: string; badge?: string }[] = [
-    { id: "yearly", title: "Yearly", price: `${symbol} ${PRO_PRICE.yearly}`, note: `per month · ${symbol} ${PRO_PRICE.yearly * 12} billed yearly`, badge: "Save 33%" },
-    { id: "monthly", title: "Monthly", price: `${symbol} ${PRO_PRICE.monthly}`, note: "per month · cancel anytime" },
+    { id: "yearly", title: "Yearly", price: `${symbol} ${amount(PRO_PRICE.yearly)}`, note: `per month · ${symbol} ${amount(PRO_PRICE.yearly * 12)} billed yearly`, badge: `Save ${PRO_SAVING}%` },
+    { id: "monthly", title: "Monthly", price: `${symbol} ${amount(PRO_PRICE.monthly)}`, note: "per month · cancel anytime" },
     { id: "lifetime", title: "Lifetime", price: `${symbol} ${founding ? lifetime.founders : lifetime.full}`, note: founding ? `once · founders' price (was ${symbol} ${lifetime.full})` : "once · yours for good", badge: founding ? "Founders" : undefined },
   ];
   const label = choice === "lifetime" ? "Get Lifetime" : `Continue with ${choice === "yearly" ? "Yearly" : "Monthly"}`;
@@ -88,7 +88,7 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
         <ul className="paywall-benefits">
           <li><FolderOpen aria-hidden />Unlimited projects</li>
           <li><CalendarDays aria-hidden />Calendar view and time blocking</li>
-          <li><Sparkles aria-hidden />The full AI allowance for Ramble and the Coach</li>
+          <li><Sparkles aria-hidden />{choice === "lifetime" ? "50% more AI allowance than Pro, every month" : "A monthly AI allowance for Ramble, the Coach and Sprout's voice"}</li>
           {choice === "lifetime" && <li><Forever aria-hidden />Everything in Pro, paid once</li>}
         </ul>
         <div className="paywall-plans" role="radiogroup" aria-label="Plan">
