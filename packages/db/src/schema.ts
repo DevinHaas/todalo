@@ -13,6 +13,7 @@ import {
   date,
   bigint,
   primaryKey,
+  smallint,
 } from "drizzle-orm/pg-core";
 import type { Recurrence } from "@todalo/ramble/recurrence";
 
@@ -775,6 +776,12 @@ export const userSettings = pgTable("user_settings", {
   importPromptSeenAt: timestamp("import_prompt_seen_at"),
   // free | pro | lifetime (packages/server/src/plans.ts). Set by hand until purchases exist.
   plan: text("plan").$type<"free" | "pro" | "lifetime">().default("free").notNull(),
+  // The free trial: Pro until this moment (set once, never cleared, so a trial runs once per account).
+  trialEndsAt: timestamp("trial_ends_at"),
+  // When the trial offer last showed, on any device (the weekly offer waits 7 days from it).
+  trialOfferAt: timestamp("trial_offer_at"),
+  // Trial reminder emails sent: 1 after "a week left", 2 after "ends in a day or two" (trial-reminders.ts).
+  trialReminders: smallint("trial_reminders").notNull().default(0),
   // Onboarding's survey (how they found todalo, what they used, their goals); null when skipped or never asked.
   onboardingAnswers: jsonb("onboarding_answers").$type<{ source: string | null; previous: string | null; goals: string[] }>(),
   // Goals ticket 01: hides the sidebar's Goals section; goals keep their data.

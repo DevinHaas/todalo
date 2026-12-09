@@ -181,6 +181,8 @@ fn main() {
             "feedback",
             "settings",
             "update_settings",
+            "start_trial",
+            "trial_offer_seen",
             "keyboard_preferences",
             "update_keyboard_preferences",
             "personalization",

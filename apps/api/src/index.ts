@@ -1,14 +1,15 @@
 import "./instrument"; // first: Sentry must load before the modules it instruments
 import { createApi } from "./app";
 import { productionDependencies } from "./production";
-import { auth } from "@todalo/auth";
+import { auth, sendMail } from "@todalo/auth";
 import { getCompletedTasks, getOwnedTask, getProjectTaskList, getTaskTitles, getTasksForUser, getTodayCollection } from "@todalo/server/today";
 import * as projects from "@todalo/server/projects";
 import * as organization from "@todalo/server/organization";
 import { TaskOrganizationError } from "@todalo/db/task-organization-validation";
 import * as bulk from "@todalo/server/bulk";
 import { createAuthRoutes } from "./auth-routes";
-import { membership, projectAllowed } from "@todalo/server/members";
+import { claimTrialReminder, membership, projectAllowed, startTrial, trialOffered, trialsToRemind } from "@todalo/server/members";
+import { startTrialReminders } from "./trial-reminders";
 import { createTaskRoutes } from "./task-routes";
 import { taskOperations } from "./task-operations";
 import { createMcpRoutes } from "./mcp-routes";
@@ -400,6 +401,9 @@ const app = createApi(dependencies)
   saveKeyboard: keyboard.saveKeyboardPreferences,
   loadPersonalization: personalization.loadPersonalization,
   savePersonalization: personalization.savePersonalization,
+  // The account read caches the membership for 10 minutes: forget it so the new plan shows at once.
+  startTrial: async (userId) => { const started = await startTrial(userId); memberships.delete(userId); return started; },
+  trialOffered: async (userId) => { await trialOffered(userId); memberships.delete(userId); },
 })).use(createMetadataRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
@@ -476,3 +480,5 @@ console.log(`Ramble API listening on port ${app.server?.port}`);
 startCalendarMaintenance((userId) => { publish(userId, "calendar"); publish(userId, "sync"); });
 // Arms the nudge timer from nudge_schedule (one API instance; see nudge-scheduler.ts).
 void scheduler.start();
+// Trial reminder emails, once a day at 09:00 UTC (trial-reminders.ts).
+startTrialReminders({ due: trialsToRemind, claim: claimTrialReminder, send: sendMail, appUrl: process.env.APP_URL ?? "https://app.todalo.app" });

@@ -5,7 +5,9 @@ export interface Account {
   user: { id: string; name: string; email: string; image: string | null; emailVerified: boolean };
   expiresAt: string;
   /** The member badge: place in sign-up order, join date (ISO), founding member. */
-  member?: { number: number; since: string; founding: boolean; plan?: "free" | "pro" | "lifetime"; enforced?: boolean };
+  member?: { number: number; since: string; founding: boolean; plan?: "free" | "pro" | "lifetime"; enforced?: boolean;
+    /** The 30-day Pro trial: when it ends (ISO; null when never started), and when it was last offered. */
+    trialEndsAt?: string | null; trialOfferAt?: string | null };
 }
 
 export interface Credentials { email: string; password: string }

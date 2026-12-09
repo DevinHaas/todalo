@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trial-offer-seen"
+description = "Enables the trial_offer_seen command without any pre-configured scope."
+commands.allow = ["trial_offer_seen"]
+
+[[permission]]
+identifier = "deny-trial-offer-seen"
+description = "Denies the trial_offer_seen command without any pre-configured scope."
+commands.deny = ["trial_offer_seen"]

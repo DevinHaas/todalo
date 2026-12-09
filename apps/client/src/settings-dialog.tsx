@@ -60,7 +60,7 @@ function AccountSection({ account }: { account: Account }) {
     <section className="account-plan" aria-labelledby="plan-title">
       <div>
         <h3 id="plan-title" className="account-section-title">Plan</h3>
-        <p>{member?.plan === "lifetime" ? "todalo Lifetime. Thank you for backing todalo." : member?.plan === "pro" ? "todalo Pro." : "Free: seasons, goals and up to 5 projects."}</p>
+        <p>{member?.plan === "lifetime" ? "todalo Lifetime. Thank you for backing todalo." : member?.plan === "pro" ? (member.trialEndsAt && Date.parse(member.trialEndsAt) > Date.now() ? `todalo Pro, free trial until ${new Date(member.trialEndsAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : "todalo Pro.") : "Free: seasons, goals and up to 5 projects."}</p>
       </div>
       {!isPaid(member?.plan ?? "free") && <button type="button" className="button" onClick={() => openPaywall("settings")}>Upgrade to Pro</button>}
     </section>

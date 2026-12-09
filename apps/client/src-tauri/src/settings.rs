@@ -125,3 +125,21 @@ mod tests {
         assert!(serde_json::from_value::<Settings>(json!({})).is_err());
     }
 }
+
+// The 30-day Pro trial: two fixed POSTs with no body, so the webview names nothing
+// but the action. The API decides eligibility (once per account) and the plan.
+#[tauri::command]
+pub async fn start_trial(state: tauri::State<'_, NativeAuth>) -> Result<Value, String> {
+    state
+        .write(Method::POST, "/api/v1/account/trial", None)
+        .await?
+        .ok_or_else(|| INVALID_RESPONSE.to_owned())
+}
+
+#[tauri::command]
+pub async fn trial_offer_seen(state: tauri::State<'_, NativeAuth>) -> Result<Value, String> {
+    state
+        .write(Method::POST, "/api/v1/account/trial-offer", None)
+        .await?
+        .ok_or_else(|| INVALID_RESPONSE.to_owned())
+}

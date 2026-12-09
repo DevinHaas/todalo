@@ -21,6 +21,8 @@ import { useTaskWrites } from "./task-writes";
 import { goalColorValue } from "./goals";
 import { reviewTurn, speak, stopSpeaking, talkPreference, useDictation, voiceSettings, withoutTags, type ReviewTurn } from "./voice";
 import { SproutVoice } from "./coach-screens";
+import { openPaywall, trialAvailable } from "./paywall";
+import { TRIAL_DAYS } from "../../../packages/server/src/plans";
 import "./evening-review.css";
 
 export interface ReviewGoal { goalId: string; title: string; color: Parameters<typeof goalColorValue>[0] }
@@ -244,6 +246,7 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
   const openSetup = () => { if (voice.listening) voice.toggle(); stopSpeaking(); setSetup(true); };
   const voiceSetup = talk && (needsKey || setup) && <div className="er-setup">
     <p className="er-sub">{needsKey ? "To talk with Sprout, add your ElevenLabs key. Sprout speaks with it and hears you through it." : "Check your ElevenLabs key or pick another voice."}</p>
+    {needsKey && trialAvailable() && <p className="er-sub">No key? <button type="button" className="er-link" onClick={() => openPaywall("voice")}>Try Pro free for {TRIAL_DAYS} days</button>, Sprout's voice included.</p>}
     <SproutVoice userId={userId} />
     <div className="er-setup-end">
       <button type="button" className="er-link" onClick={toggleTalk}>Review without talking</button>

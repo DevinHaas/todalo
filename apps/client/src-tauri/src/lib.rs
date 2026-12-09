@@ -315,6 +315,8 @@ pub fn run() {
             feedback::feedback,
             settings::settings,
             settings::update_settings,
+            settings::start_trial,
+            settings::trial_offer_seen,
             settings::keyboard_preferences,
             settings::update_keyboard_preferences,
             settings::personalization,

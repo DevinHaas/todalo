@@ -10,22 +10,25 @@ import { Resend } from "opensend";
 // Self-hosted OpenSend (Coolify service "opensend"): dashboard mail.bleat.ch, API mail-api.bleat.ch.
 const mail = process.env.OPENSEND_API_KEY ? new Resend(process.env.OPENSEND_API_KEY, { baseUrl: process.env.OPENSEND_BASE_URL ?? "https://mail-api.bleat.ch" }) : null;
 const appUrl = process.env.APP_URL ?? "https://app.todalo.app";
-async function sendResetPassword(user: { email: string }, token: string) {
-  const link = `${appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+/** One email from todalo (password resets, trial reminders). Without a key outside production it only logs. */
+export async function sendMail(message: { to: string; subject: string; text: string; html: string }) {
   if (!mail) {
-    // ponytail: no key in dev, so the link goes to the server log instead; never in production.
+    // ponytail: no key in dev, so the mail goes to the server log instead; never in production.
     if (process.env.NODE_ENV === "production") throw new Error("OPENSEND_API_KEY is not set");
-    console.warn(`Password reset link for ${user.email}: ${link}`);
+    console.warn(`Mail to ${message.to}: ${message.subject}\n${message.text}`);
     return;
   }
-  const { error } = await mail.emails.send({
-    from: process.env.EMAIL_FROM ?? "todalo <noreply@mail.todalo.app>",
+  const { error } = await mail.emails.send({ from: process.env.EMAIL_FROM ?? "todalo <noreply@mail.todalo.app>", ...message });
+  if (error) throw new Error(error.message);
+}
+async function sendResetPassword(user: { email: string }, token: string) {
+  const link = `${appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  await sendMail({
     to: user.email,
     subject: "Reset your todalo password",
     text: `Someone asked to reset the password for your todalo account.\n\nChoose a new password here (the link works for one hour):\n${link}\n\nDidn't ask? Ignore this email; your password stays the same.`,
     html: `<p>Someone asked to reset the password for your todalo account.</p><p><a href="${link}">Choose a new password</a> (the link works for one hour).</p><p>Didn't ask? Ignore this email; your password stays the same.</p>`,
   });
-  if (error) throw new Error(error.message);
 }
 
 const authUrl = process.env.BETTER_AUTH_URL;

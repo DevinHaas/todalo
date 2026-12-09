@@ -5,7 +5,9 @@ import { defaultPersonalization, personalizationInput, type PersonalizationDto }
 
 let rows: Map<string, boolean>;
 let titles: Map<string, boolean>;
-beforeEach(() => { rows = new Map([["bob", false]]); titles = new Map(); });
+let trials: Set<string>;
+let offered: string[];
+beforeEach(() => { rows = new Map([["bob", false]]); titles = new Map(); trials = new Set(); offered = []; });
 
 const app = createSettingsRoutes({
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? headers.get("cookie")?.replace("session=", "") ?? null,
@@ -21,6 +23,8 @@ const app = createSettingsRoutes({
   saveKeyboard: async () => { throw new Error("unused"); },
   loadPersonalization: async () => { throw new Error("unused"); },
   savePersonalization: async () => { throw new Error("unused"); },
+  startTrial: async (userId) => { if (trials.has(userId)) return false; trials.add(userId); return true; },
+  trialOffered: async (userId) => { offered.push(userId); },
 });
 const call = (method: string, init: { user?: string; cookie?: string; origin?: string; body?: unknown; raw?: string } = {}) => {
   const headers = new Headers();
@@ -30,6 +34,25 @@ const call = (method: string, init: { user?: string; cookie?: string; origin?: s
   if (init.body !== undefined || init.raw !== undefined) headers.set("content-type", "application/json");
   return app.handle(new Request("http://localhost/api/v1/settings", { method, headers, body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)) }));
 };
+
+describe("free trial API", () => {
+  const post = (path: string, init: { user?: string; cookie?: string; origin?: string } = {}) => app.handle(new Request(`http://localhost/api/v1/account/${path}`, {
+    method: "POST",
+    headers: { ...init.user && { authorization: `Bearer ${init.user}` }, ...init.cookie && { cookie: `session=${init.cookie}` }, ...init.origin && { origin: init.origin } },
+  }));
+  it("starts the trial once per account", async () => {
+    expect((await post("trial", { user: "alice" })).status).toBe(200);
+    const again = await post("trial", { user: "alice" });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ code: "TRIAL_UNAVAILABLE" });
+  });
+  it("records the offer for the session account only, and refuses foreign origins", async () => {
+    expect((await post("trial-offer", { user: "alice" })).status).toBe(200);
+    expect(offered).toEqual(["alice"]);
+    expect((await post("trial-offer", { cookie: "alice", origin: "https://evil.example" })).status).toBe(403);
+    expect(offered).toEqual(["alice"]);
+  });
+});
 
 describe("settings API", () => {
   it("reads only the session account's settings, defaulting smart dates on", async () => {
@@ -97,6 +120,8 @@ describe("keyboard shortcuts API", () => {
     },
     loadPersonalization: async () => null,
     savePersonalization: async () => null,
+    startTrial: async () => false,
+    trialOffered: async () => {},
   });
   const send = (method: string, init: { user?: string; cookie?: string; origin?: string; body?: unknown } = {}) => {
     const headers = new Headers();
@@ -140,6 +165,8 @@ describe("personalization (Settings › Appearance and Sidebar)", () => {
     get: async () => { throw new Error("unused"); }, update: async () => { throw new Error("unused"); },
     loadKeyboard: async () => { throw new Error("unused"); }, saveKeyboard: async () => { throw new Error("unused"); },
     loadPersonalization: async (userId) => saved.get(userId) ?? null,
+    startTrial: async () => false,
+    trialOffered: async () => {},
     savePersonalization: async (userId, input) => { const parsed = personalizationInput.safeParse(input); if (!parsed.success) return null; saved.set(userId, parsed.data); return parsed.data; },
   });
   const call = (method: string, user?: string, body?: unknown) => app.handle(new Request("http://localhost/api/v1/settings/personalization", {

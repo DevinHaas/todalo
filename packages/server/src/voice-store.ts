@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { userSettings, voiceSettings } from "@todalo/db/schema";
-import { isPaid } from "./plans";
+import { effectivePlan, isPaid } from "./plans";
 import { openSecret, sealSecret } from "./coach-secret";
 
 /** `hosted`: the plan (Pro, Lifetime) may use todalo's own ElevenLabs key; Free brings its own. */
@@ -12,9 +12,9 @@ export interface VoiceSettings { apiKey: string | null; keyLast4: string | null;
 export async function getVoiceSettings(userId: string): Promise<VoiceSettings> {
   const [[row], [settings]] = await Promise.all([
     db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId)),
-    db.select({ plan: userSettings.plan }).from(userSettings).where(eq(userSettings.userId, userId)),
+    db.select({ plan: userSettings.plan, trialEndsAt: userSettings.trialEndsAt }).from(userSettings).where(eq(userSettings.userId, userId)),
   ]);
-  const hosted = isPaid(settings?.plan ?? "free");
+  const hosted = isPaid(effectivePlan(settings?.plan ?? "free", settings?.trialEndsAt ?? null));
   if (!row) return { apiKey: null, keyLast4: null, voiceId: null, hosted };
   let apiKey: string | null = null;
   try { apiKey = row.encryptedKey ? openSecret(row.encryptedKey) : null; } catch { apiKey = null; }

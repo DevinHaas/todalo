@@ -19,6 +19,15 @@ export const LIFETIME_PRICE: Record<Currency, { full: number; founders: number }
   USD: { full: 179, founders: 89 },
 };
 
+/** The free trial: Pro for this many days, once per account, no card. */
+export const TRIAL_DAYS = 30;
+/** The plan in effect: a Free account is Pro while its trial runs. */
+export const effectivePlan = (plan: Plan, trialEndsAt: Date | null, now = new Date()): Plan =>
+  plan === "free" && trialEndsAt && trialEndsAt > now ? "pro" : plan;
+/** The trial can still start: Free (effective plan, from the account's membership) and never started. */
+export const trialEligible = (member?: { plan?: Plan; trialEndsAt?: string | null } | null) =>
+  !!member && (member.plan ?? "free") === "free" && !member.trialEndsAt;
+
 /** Free's project cap; Pro and Lifetime are unlimited. */
 export const FREE_PROJECTS = 5;
 export const isPaid = (plan: Plan) => plan !== "free";

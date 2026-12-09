@@ -3,24 +3,28 @@
 // Shown after onboarding, from Settings › Account, and when a Pro feature is tapped
 // while Free's limits are enforced (Membership.enforced, PREMIUM_ENFORCED on the API).
 // Buying comes next (StoreKit on iOS/Mac, Stripe on the web): the button says so.
+// While the 30-day trial is unused, the trial offer (trial-offer.tsx) comes first.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { footerShaderDefaults, mountFooterShader } from "../../web/components/landing/footer-shader";
 import { CalendarDays, FolderOpen, Infinity as Forever, Sparkles, X } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Account } from "./session";
+import { TrialSheet, useWeeklyTrialOffer } from "./trial-offer";
 import { nativeFeedback } from "./feedback";
 import { track } from "./monitoring";
-import { CURRENCY_SYMBOL, FREE_PROJECTS, LIFETIME_PRICE, PRO_PRICE, PRO_SAVING, amount, isPaid, localCurrency, type Plan } from "../../../packages/server/src/plans";
+import { CURRENCY_SYMBOL, FREE_PROJECTS, LIFETIME_PRICE, PRO_PRICE, PRO_SAVING, TRIAL_DAYS, amount, isPaid, trialEligible, localCurrency, type Plan } from "../../../packages/server/src/plans";
 
-export type PaywallReason = "onboarding" | "settings" | "projects" | "calendar";
+export type PaywallReason = "onboarding" | "settings" | "projects" | "calendar" | "voice" | "weekly";
 const OPEN = "todalo:paywall";
 
 // The signed-in account's plan, for gates outside React (display.set, project dialogs).
-let current: { plan: Plan; enforced: boolean } = { plan: "free", enforced: false };
+let current: { plan: Plan; enforced: boolean; trial: boolean } = { plan: "free", enforced: false, trial: false };
 /** True when Free's limits apply to this account: the gate opens the paywall instead. */
 export const proLocked = () => current.enforced && !isPaid(current.plan);
 /** The same, from the account itself: for render-time reads (a saved calendar layout), which run before Paywall sets `current`. */
 export const planLocked = (member: Account["member"]) => (member?.enforced ?? false) && !isPaid(member?.plan ?? "free");
+/** The 30-day trial is still open to this account (Free, never started). */
+export const trialAvailable = () => current.trial;
 export const openPaywall = (reason: PaywallReason) => window.dispatchEvent(new CustomEvent(OPEN, { detail: reason }));
 /** A Pro feature was tapped: shows the paywall and answers true when the action must stop. */
 export function blockedByPlan(reason: PaywallReason) {
@@ -36,6 +40,8 @@ const headlines: Record<PaywallReason, [string, string]> = {
   settings: ["Upgrade to", "todalo Pro"],
   projects: [`Free holds ${FREE_PROJECTS} projects.`, "Pro holds them all."],
   calendar: ["The calendar", "is part of Pro"],
+  voice: ["Sprout's voice", "is part of Pro"],
+  weekly: ["Upgrade to", "todalo Pro"],
 };
 type Choice = "yearly" | "monthly" | "lifetime";
 /** Native: Rust opens the fixed page in the browser (help.rs open_legal). */
@@ -45,8 +51,12 @@ const openLegal = (page: "terms" | "privacy") => isTauri() ? void invoke("open_l
 export function Paywall({ account }: { account: Account }) {
   const plan = account.member?.plan ?? "free";
   const enforced = account.member?.enforced ?? false;
-  current = { plan, enforced };
+  const trial = trialEligible(account.member);
+  current = { plan, enforced, trial };
   const [reason, setReason] = useState<PaywallReason | null>(null);
+  // Settings' Upgrade shows the plans, every other reason the trial; each sheet links to the other.
+  const [view, setView] = useState<"plans" | "trial" | null>(null);
+  useWeeklyTrialOffer(account.member, () => setReason("weekly"));
   useEffect(() => {
     const open = (event: Event) => setReason((event as CustomEvent<PaywallReason>).detail);
     window.addEventListener(OPEN, open);
@@ -54,10 +64,13 @@ export function Paywall({ account }: { account: Account }) {
   }, []);
   // Pro already: nothing to sell (Settings shows the plan instead).
   if (!reason || isPaid(plan)) return null;
-  return <PaywallSheet account={account} reason={reason} onClose={(outcome) => { track("paywall_closed", { reason, outcome }); setReason(null); }} />;
+  const close = (outcome: string) => { track("paywall_closed", { reason, outcome }); setReason(null); setView(null); };
+  if (trial && (view ?? (reason === "settings" ? "plans" : "trial")) === "trial") return <TrialSheet account={account} reason={reason} onClose={close} onPlans={() => setView("plans")} />;
+  if (reason === "weekly") return null;
+  return <PaywallSheet account={account} reason={reason} onClose={close} onTrial={trial ? () => setView("trial") : undefined} />;
 }
 
-function PaywallSheet({ account, reason, onClose }: { account: Account; reason: PaywallReason; onClose: (outcome: string) => void }) {
+function PaywallSheet({ account, reason, onClose, onTrial }: { account: Account; reason: PaywallReason; onClose: (outcome: string) => void; onTrial?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currency = useSyncExternalStore(() => () => {}, () => localCurrency(), () => "CHF" as const);
   const symbol = CURRENCY_SYMBOL[currency];
@@ -107,8 +120,11 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
       <footer className="paywall-footer">
         <button type="button" className="paywall-cta" onClick={() => { nativeFeedback.play("press"); setAsked(true); track("paywall_cta", { reason, choice }); }}>{label}</button>
         <button type="button" className="paywall-later" onClick={() => onClose("not_now")}>Not now</button>
+        {onTrial && <button type="button" className="paywall-later" onClick={onTrial}>Try Pro free for {TRIAL_DAYS} days</button>}
         <p className="paywall-fine">
-          {choice === "lifetime" ? "One payment, no subscription." : "Renews automatically until cancelled. Cancel anytime."}{" "}
+          {choice === "lifetime" ? "One payment, no subscription." : choice === "yearly"
+            ? "Renews yearly until cancelled. We email you a week before each renewal, with the amount. Cancel anytime."
+            : "Renews monthly until cancelled. Cancel anytime."}{" "}
           <button type="button" onClick={() => openLegal("terms")}>Terms</button> · <button type="button" onClick={() => openLegal("privacy")}>Privacy</button>
         </p>
       </footer>
@@ -117,7 +133,7 @@ function PaywallSheet({ account, reason, onClose }: { account: Account; reason: 
 }
 
 /** The onboarding's fog (the landing footer's shader, as its Backdrop sets it up) rising behind the plans; inverted in dark mode. */
-function Fog() {
+export function Fog() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const root = document.documentElement;

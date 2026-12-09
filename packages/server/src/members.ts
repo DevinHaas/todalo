@@ -1,16 +1,19 @@
 // Membership for the member badge: which number a user is (their place in sign-up
 // order) and whether they're a founding member. Shared by /api/v1/account and the
 // landing page's badge section.
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { projects, user, userSettings } from "@todalo/db/schema";
 import { isFoundingMember } from "./founders";
-import { projectFits, type Plan } from "./plans";
+import { TRIAL_DAYS, effectivePlan, projectFits, type Plan } from "./plans";
 
 export { FOUNDING_MEMBERS, isFoundingMember } from "./founders";
 
-/** `plan` and `enforced` (whether Free's limits apply yet, PREMIUM_ENFORCED=1) drive the app's paywall. */
-export type Membership = { number: number; since: string; founding: boolean; plan: Plan; enforced: boolean };
+/**
+ * `plan` (in effect: Pro during the trial) and `enforced` (whether Free's limits apply yet, PREMIUM_ENFORCED=1)
+ * drive the app's paywall. `trialEndsAt`: null until the trial starts; `trialOfferAt`: when its offer last showed.
+ */
+export type Membership = { number: number; since: string; founding: boolean; plan: Plan; enforced: boolean; trialEndsAt: string | null; trialOfferAt: string | null };
 
 /** The launch switch for Free's limits: off until todalo can sell Pro. */
 export const premiumEnforced = () => process.env.PREMIUM_ENFORCED === "1";
@@ -23,20 +26,58 @@ export async function membership(userId: string): Promise<Membership | null> {
   const [me] = await db.select({
     createdAt: user.createdAt,
     plan: userSettings.plan,
+    trialEndsAt: userSettings.trialEndsAt,
+    trialOfferAt: userSettings.trialOfferAt,
     n: sql<number>`(select count(*) from "user" as earlier where earlier.created_at < "user"."created_at" or (earlier.created_at = "user"."created_at" and earlier.id <= "user"."id"))`.mapWith(Number),
   }).from(user).leftJoin(userSettings, eq(userSettings.userId, user.id)).where(eq(user.id, userId));
   if (!me) return null;
-  return { number: me.n, since: me.createdAt.toISOString(), founding: isFoundingMember(me.n), plan: me.plan ?? "free", enforced: premiumEnforced() };
+  return {
+    number: me.n, since: me.createdAt.toISOString(), founding: isFoundingMember(me.n),
+    plan: effectivePlan(me.plan ?? "free", me.trialEndsAt), enforced: premiumEnforced(),
+    trialEndsAt: me.trialEndsAt?.toISOString() ?? null, trialOfferAt: me.trialOfferAt?.toISOString() ?? null,
+  };
 }
 
 /** Free holds FREE_PROJECTS active projects (archived ones don't count); always true until enforced. */
 export async function projectAllowed(userId: string): Promise<boolean> {
   if (!premiumEnforced()) return true;
   const [[settings], [{ n }]] = await Promise.all([
-    db.select({ plan: userSettings.plan }).from(userSettings).where(eq(userSettings.userId, userId)),
+    db.select({ plan: userSettings.plan, trialEndsAt: userSettings.trialEndsAt }).from(userSettings).where(eq(userSettings.userId, userId)),
     db.select({ n: count() }).from(projects).where(and(eq(projects.userId, userId), isNull(projects.archivedAt))),
   ]);
-  return projectFits(settings?.plan ?? "free", n, true);
+  return projectFits(effectivePlan(settings?.plan ?? "free", settings?.trialEndsAt ?? null), n, true);
+}
+
+/** Starts the free trial: only on Free, only once (a started trial is never restarted). False when it can't start. */
+export async function startTrial(userId: string, now = new Date()): Promise<boolean> {
+  await db.insert(userSettings).values({ userId }).onConflictDoNothing();
+  const started = await db.update(userSettings)
+    .set({ trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * 86_400_000) })
+    .where(and(eq(userSettings.userId, userId), eq(userSettings.plan, "free"), isNull(userSettings.trialEndsAt)))
+    .returning({ userId: userSettings.userId });
+  return started.length > 0;
+}
+
+/** Records that the trial offer showed, so the weekly offer waits a week on every device. */
+export async function trialOffered(userId: string, now = new Date()) {
+  await db.insert(userSettings).values({ userId, trialOfferAt: now })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { trialOfferAt: now } });
+}
+
+/** Running trials that end within a week and still owe a reminder (still Free, so a purchase stops them). */
+export async function trialsToRemind(now = new Date()) {
+  return db.select({ userId: user.id, email: user.email, name: user.name, endsAt: userSettings.trialEndsAt, sent: userSettings.trialReminders })
+    .from(userSettings).innerJoin(user, eq(user.id, userSettings.userId))
+    .where(and(eq(userSettings.plan, "free"), gt(userSettings.trialEndsAt, now),
+      lte(userSettings.trialEndsAt, new Date(now.getTime() + 7 * 86_400_000)), lt(userSettings.trialReminders, 2)));
+}
+
+/** Claims reminder `stage` before sending, so a second process or a retry can't mail it twice. */
+export async function claimTrialReminder(userId: string, stage: number): Promise<boolean> {
+  const claimed = await db.update(userSettings).set({ trialReminders: stage })
+    .where(and(eq(userSettings.userId, userId), lt(userSettings.trialReminders, stage)))
+    .returning({ userId: userSettings.userId });
+  return claimed.length > 0;
 }
 
 /** The number the next person to sign up will get. */
