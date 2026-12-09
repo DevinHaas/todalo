@@ -203,4 +203,12 @@ describe("connection staging", () => {
     expect(h.send).toHaveBeenLastCalledWith(expect.objectContaining({ code: "understanding_unavailable" }));
     expect(h.events()).toBeUndefined();
   });
+  it("dictation passes words through without a task model", async () => {
+    const h = harness(); h.assertConfigured.mockImplementation(() => { throw new Error("Missing credential"); });
+    await h.session.message({ type: "start", options: { referenceDate: "2026-10-03T14:30:00", timeZone: "Europe/Zurich", dictation: true } });
+    await h.events().transcript("Started late again.", true);
+    expect(h.send).toHaveBeenCalledWith({ type: "transcript", text: "Started late again.", final: true });
+    expect(h.process).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+  });
 });

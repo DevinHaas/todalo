@@ -123,7 +123,7 @@ export function useDictation(onText: (text: string) => void) {
   const recorder = useRef<ReturnType<typeof createRambleRecorder> | null>(null);
   const latest = useRef(onText);
   latest.current = onText;
-  const said = (current: RambleView | null) => (current?.state?.todos ?? []).map(todo => todo.title).join(". ");
+  const said = (current: RambleView | null) => [current?.heard, current?.partial].filter(Boolean).join(" ");
   const stop = () => {
     const text = said(recorder.current?.view() ?? null);
     recorder.current?.dispose(); recorder.current = null; setView(null);
@@ -131,13 +131,14 @@ export function useDictation(onText: (text: string) => void) {
   };
   useEffect(() => () => recorder.current?.dispose(), []);
   const open = () => {
-    recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false }), setView);
+    recorder.current = createRambleRecorder(platform({ defaultDueDate: null, smartRecognition: false, dictation: true }), setView);
     recorder.current.open();
   };
   return {
     listening: recorder.current !== null,
     listen: () => { if (!recorder.current) open(); },
     hint: view ? view.error ?? (said(view) || (view.status === "listening" ? "Listening…" : "Starting microphone…")) : null,
+    failed: Boolean(view?.error),
     toggle: () => {
       if (recorder.current) { stop(); return; }
       open();

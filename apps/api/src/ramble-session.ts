@@ -27,6 +27,8 @@ export class RambleConnection {
   private operationId: string = crypto.randomUUID();
   private phase: "idle" | "capturing" | "saving" | "saved" | "closed" = "idle";
   private acceptingTranscripts = true;
+  // Dictation (the Evening review's mic): the client wants the words, not tasks, so no model runs.
+  private dictation = false;
   private pending = Promise.resolve();
   private pendingCount = 0;
   private segmentsSeen = 0;
@@ -65,7 +67,7 @@ export class RambleConnection {
     if (!this.acceptingTranscripts || this.phase === "saved" || this.phase === "closed") return Promise.resolve();
     if (text.length > 4000) { this.error("segment_limit", "That phrase was too long. Try a shorter task."); return Promise.resolve(); }
     this.dependencies.send({ type: "transcript", text, final });
-    if (!final || !text.trim()) return Promise.resolve();
+    if (this.dictation || !final || !text.trim()) return Promise.resolve();
     this.unresolved.push(text);
     this.publish();
     if (this.pendingCount >= 8 || ++this.segmentsSeen > 240) {
@@ -169,8 +171,11 @@ export class RambleConnection {
       if (!options || typeof options !== "object") { this.error("invalid_start", "Missing capture options."); return; }
       if (this.phase === "capturing") { this.error("already_started", "A capture is already running."); return; }
       if (this.failedSegments.length) { this.error("understanding_failed", "Retry understanding before recording more speech."); return; }
-      try { this.dependencies.semantic.assertConfigured(); }
-      catch { this.error("understanding_unavailable", "Task understanding is not configured on this server."); return; }
+      this.dictation = options.dictation === true;
+      if (!this.dictation) {
+        try { this.dependencies.semantic.assertConfigured(); }
+        catch { this.error("understanding_unavailable", "Task understanding is not configured on this server."); return; }
+      }
       const projectId = typeof options.projectId === "string" ? options.projectId : null;
       if (projectId && !this.dependencies.projectIds.has(projectId)) { this.error("invalid_project", "That project is not available."); return; }
       const referenceText = options.referenceDate;

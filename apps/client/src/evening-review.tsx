@@ -19,7 +19,8 @@ import { shortDateLabel, todaySections, type TaskDto } from "./tasks";
 import { hasDueTime, movedDetails } from "./schedule";
 import { useTaskWrites } from "./task-writes";
 import { goalColorValue } from "./goals";
-import { reviewTurn, speak, stopSpeaking, talkPreference, useDictation, withoutTags, type ReviewTurn } from "./voice";
+import { reviewTurn, speak, stopSpeaking, talkPreference, useDictation, voiceSettings, withoutTags, type ReviewTurn } from "./voice";
+import { SproutVoice } from "./coach-screens";
 import "./evening-review.css";
 
 export interface ReviewGoal { goalId: string; title: string; color: Parameters<typeof goalColorValue>[0] }
@@ -159,6 +160,11 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
   const [reply, setReply] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
   const [voiceOff, setVoiceOff] = useState<string | null>(null);
+  // Talking needs an ElevenLabs key (Sprout's voice and hearing you): without one, or when it
+  // fails, the key form shows right here instead of sending the user to Settings.
+  const voiceKey = useQuery({ queryKey: ["user", userId, "voice"], queryFn: voiceSettings, enabled: talk });
+  const needsKey = talk && voiceKey.data !== undefined && !voiceKey.data.keyHint && !voiceKey.data.serverVoice;
+  const [setup, setSetup] = useState(false);
   const turns = useRef<ReviewTurn[]>([]);
   const at = useRef<string>(step);
   const respond = async (text: string) => {
@@ -228,13 +234,22 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
   const current = done ? "done" : step;
   useEffect(() => {
     at.current = current; turns.current = []; setReply(null); setThinking(false);
-    if (!talk) return;
+    if (!talk || needsKey || setup) return;
     let live = true;
     void speak(done ? closing : prompts[step]).then(failed => { if (live) setVoiceOff(failed); if (live && !done && (step === "better" || step === "stop")) voice.listen(); });
     return () => { live = false; stopSpeaking(); };
-    // Only a new step (or turning talk on) speaks; mood and lists changing mid-step don't.
-  }, [current, talk]);
-  const toggleTalk = () => { talkPreference.set(!talk); setTalk(!talk); setVoiceOff(null); };
+    // Only a new step (turning talk on, or finishing the voice setup) speaks; mood and lists changing mid-step don't.
+  }, [current, talk, needsKey, setup]);
+  const toggleTalk = () => { talkPreference.set(!talk); setTalk(!talk); setVoiceOff(null); setSetup(false); };
+  const openSetup = () => { if (voice.listening) voice.toggle(); stopSpeaking(); setSetup(true); };
+  const voiceSetup = talk && (needsKey || setup) && <div className="er-setup">
+    <p className="er-sub">{needsKey ? "To talk with Sprout, add your ElevenLabs key. Sprout speaks with it and hears you through it." : "Check your ElevenLabs key or pick another voice."}</p>
+    <SproutVoice userId={userId} />
+    <div className="er-setup-end">
+      <button type="button" className="er-link" onClick={toggleTalk}>Review without talking</button>
+      {!needsKey && <button type="button" className="er-link" onClick={() => { setVoiceOff(null); setSetup(false); }}>Done</button>}
+    </div>
+  </div>;
 
   const heading = (title: string, sub: ReactNode) => <div className="er-head"><h2 className="er-q">{title}</h2><p className="er-sub">{sub}</p></div>;
 
@@ -261,8 +276,8 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
         <div className="er-seg" role="group" aria-label="Did you manage?">{([[true, "Kept it"], [false, "Slipped"]] as const).map(([value, text]) =>
           <button key={text} type="button" aria-pressed={kept === value} onClick={() => setKept(kept === value ? null : value)}>{text}</button>)}</div></div></div>
     </>}
-    {voice.hint && <div className="er-transcript" aria-live="polite">{voice.hint}</div>}
-    {talk && voiceOff && <p className="er-sub">{voiceOff} Sprout's words still show here; change the voice in Settings › Coach.</p>}
+    {voice.hint && <div className="er-transcript" aria-live="polite">{voice.hint}{voice.failed && talk && <> <button type="button" className="er-link" onClick={openSetup}>Set up talking</button></>}</div>}
+    {talk && voiceOff && !voiceSetup && <p className="er-sub">{voiceOff} Sprout's words still show here. <button type="button" className="er-link" onClick={openSetup}>Set up Sprout's voice</button></p>}
     {(thinking || reply) && <div className={`er-says${thinking ? " thinking" : ""}`} aria-live="polite">{thinking ? "Sprout is thinking…" : withoutTags(reply!)}</div>}
     {notes!.length > 0 && <><div className="er-label">{step === "stop" ? "Stopping" : "Next time"}</div>
       <div className="er-list">{notes!.map(note => <div key={note} className="er-row"><div className="er-text">{note}</div>
@@ -349,7 +364,7 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
     </div>
     <div className="er-stage">
       <div className="er-mascot"><Sprout mood={moodValue} state={done ? "done" : voice.listening ? "listen" : "idle"} /></div>
-      <div className="er-main"><div className="er-scroll" key={done ? "done" : step}>{body}</div>
+      <div className="er-main"><div className="er-scroll" key={done ? "done" : step}>{voiceSetup || body}</div>
         <div className={`er-say${typing ? "" : " plain"}`}>
           {done ? <button type="button" className="er-next wide" onClick={onClose}>Good night</button> : <>
             {typing && <>

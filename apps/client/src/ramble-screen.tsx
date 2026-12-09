@@ -26,7 +26,8 @@ export const microphoneAccess = (request: boolean): Promise<MicAccess> =>
   isTauri() ? invoke<MicAccess>("microphone_access", { request }) : Promise.resolve("prompt");
 
 /** Ramble's socket, microphone and save for this platform (also the rituals' spoken context). */
-export function platform(options: { defaultDueDate: string | null; smartRecognition: boolean }): RambleRecorderDependencies {
+/** `dictation`: words only (the Evening review's mic); the server runs no task model. */
+export function platform(options: { defaultDueDate: string | null; smartRecognition: boolean; dictation?: boolean }): RambleRecorderDependencies {
   return {
     socketUrl: async () => {
       // Browser: same-origin socket, HttpOnly cookie + exact Origin check.
@@ -49,6 +50,7 @@ export function platform(options: { defaultDueDate: string | null; smartRecognit
       referenceDate: localDateTime(new Date()),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       projectId: null, defaultDueDate: options.defaultDueDate,
+      ...options.dictation && { dictation: true },
     }),
     commit: (input) => commitStaged(input).then(saved => { markStep("ramble"); return saved; }, signedOut),
     operationId: () => operationId(),

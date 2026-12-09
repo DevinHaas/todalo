@@ -24,6 +24,9 @@ export interface RambleView {
   deviceId: string;
   /** The live microphone signal while capturing, for the level meter. */
   analyser: AnalyserNode | null;
+  /** Dictation: the finalized words so far, and the phrase still being spoken. */
+  heard: string;
+  partial: string;
 }
 
 export interface RambleSocket {
@@ -76,7 +79,7 @@ export const SAVE_UNCONFIRMED = "The tasks could not be confirmed as added. They
  */
 export function createRambleRecorder(dependencies: RambleRecorderDependencies, onChange: (view: RambleView) => void) {
   let deviceId = "";
-  const fresh = (): RambleView => ({ status: "connecting", connected: false, state: null, provisionalIds: [], pending: 0, understandingFailed: false, error: null, committed: null, deviceId, analyser: null });
+  const fresh = (): RambleView => ({ status: "connecting", connected: false, state: null, provisionalIds: [], pending: 0, understandingFailed: false, error: null, committed: null, deviceId, analyser: null, heard: "", partial: "" });
   let view = fresh();
   const update = (next: Partial<RambleView>) => { view = { ...view, ...next }; onChange(view); };
   // Only model-confirmed tasks are ever saved, as the server's own commit.
@@ -189,12 +192,15 @@ export function createRambleRecorder(dependencies: RambleRecorderDependencies, o
 
   function receive(data: unknown) {
     if (typeof data !== "string") return;
-    let message: { type?: string; state?: RambleSessionState; provisionalIds?: unknown; pending?: unknown; count?: unknown; code?: string; message?: unknown };
+    let message: { type?: string; state?: RambleSessionState; provisionalIds?: unknown; pending?: unknown; count?: unknown; code?: string; message?: unknown; text?: unknown; final?: unknown };
     try { message = JSON.parse(data); } catch { fail("Ramble received an unexpected response. Start a new session."); return; }
     if (message.type === "state" && message.state) {
       update({ state: message.state, provisionalIds: Array.isArray(message.provisionalIds) ? message.provisionalIds.filter((id) => typeof id === "string") : [] });
       // A spoken "done": the server is saving.
       if (message.state.readyToCommit) { committing = true; stopCapture(); update({ status: "committing", error: null }); }
+    } else if (message.type === "transcript" && typeof message.text === "string") {
+      const text = message.text.trim();
+      update(message.final ? { heard: [view.heard, text].filter(Boolean).join(" "), partial: "" } : { partial: text });
     } else if (message.type === "ready") {
       ready = true;
       queue.flush((frame) => { send(frame); });

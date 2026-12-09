@@ -142,7 +142,7 @@ function CoachSettings({ userId, coach: state, open, setOpen }: { userId: string
  * other apps' API use: a key is how a subscription is used); otherwise on
  * todalo's key when this server has one. A sample checks the key and voice.
  */
-function SproutVoice({ userId }: { userId: string }) {
+export function SproutVoice({ userId }: { userId: string }) {
   const cache = useQueryClient();
   const queryKey = useMemo(() => ["user", userId, "voice"] as const, [userId]);
   const query = useQuery({ queryKey, queryFn: voiceSettings });
@@ -173,13 +173,13 @@ function SproutVoice({ userId }: { userId: string }) {
       <p className="text-sm font-semibold">Sprout's voice</p>
       <p className="text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
     </div>
-    <p className="text-xs-plus text-muted-foreground">Only when you turn on talking in the Evening review: Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken.</p>
+    <p className="text-xs-plus text-muted-foreground">Only when you turn on talking in the Evening review: Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken, and what you say to Sprout is sent to ElevenLabs to be written down.</p>
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Field>
         <FieldLabel htmlFor="voice-api-key">ElevenLabs API key (optional)</FieldLabel>
         <Input id="voice-api-key" type="password" autoComplete="off" className="max-w-sm" value={apiKey} disabled={save.isPending} maxLength={200}
           placeholder={saved.keyHint ? `…${saved.keyHint} saved` : "sk_…"} onChange={event => setApiKey(event.target.value)} />
-        <FieldDescription>Sprout then speaks on your ElevenLabs plan's credits. Create one in ElevenLabs › Settings › API keys with Text to Speech access. Stored encrypted and never shown again.</FieldDescription>
+        <FieldDescription>Sprout then speaks on your ElevenLabs plan's credits. Create one in ElevenLabs › Settings › API keys with Text to Speech and Speech to Text access. Stored encrypted and never shown again.</FieldDescription>
       </Field>
       <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} disabled={save.isPending}
         onPick={id => { setVoiceId(id); save.mutate({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: id || null }); }}

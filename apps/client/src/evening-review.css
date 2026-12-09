@@ -162,3 +162,7 @@
   .er-say { margin: .5rem 0 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .er-root *, .er-root *::after { animation: none !important; transition: none !important; } }
+
+/* Talking without an ElevenLabs key: Settings › Coach's voice card, inside the review. */
+.er-setup .er-sub { text-align: left; }
+.er-setup-end { display: flex; justify-content: space-between; margin-top: .75rem; }
