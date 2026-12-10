@@ -628,8 +628,11 @@ function Comments({ task, slots }: { task: TaskDto; slots: CommentSlots }) {
       {uploading && <p role="status" className="state">Attaching…</p>}
       <div className="comment-composer" onPaste={(event) => { const pasted = Array.from(event.clipboardData.files); if (pasted.length && files) { event.preventDefault(); void attach(pasted); } }}>
         <Avatar author={slots.author} />
-        <div className="comment-field">
+        <div className="comment-field" data-filled={body.trim() ? "" : undefined}>
           <AutoGrow aria-label="Comment" placeholder="Comment" value={body} onChange={setBody} onEnter={() => void add()} />
+          {/* Shown while the field is focused or holds text; pointerdown keeps the keyboard open so the tap lands. */}
+          <button type="button" className="icon-button comment-send" aria-label="Send comment" title="Send (Enter)" disabled={!body.trim() || busy}
+            onPointerDown={(event) => event.preventDefault()} onClick={() => void add()}><ArrowUp /></button>
           {/* A label keeps the picker a direct user gesture in WKWebView. */}
           {files && <label className="icon-button comment-attach" aria-label="Attach files" title="Attach files" aria-disabled={uploading || undefined}><Paperclip />
             <input className="file-input" type="file" multiple disabled={uploading} onChange={(event) => { const picked = Array.from(event.target.files ?? []); event.target.value = ""; void attach(picked); }} />

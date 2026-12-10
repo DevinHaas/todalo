@@ -34,8 +34,10 @@ function primeKeyboard() {
   primer.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none";
   document.body.append(primer);
   primer.focus({ preventScroll: true });
-  // ponytail: by then the field has the focus; removing an unfocused primer leaves the keyboard alone.
-  setTimeout(() => primer.remove(), 1000);
+  // Gone once the real field takes the focus. A fixed 1s timer removed it too early on a cold
+  // start (the sheet mounts later), which dropped the keyboard. The 5s fallback is for a sheet that never opens.
+  primer.addEventListener("blur", () => primer.remove(), { once: true });
+  setTimeout(() => primer.remove(), 5000);
 }
 export function useCaptureRequests(onCapture: () => void) {
   const latest = useRef(onCapture);

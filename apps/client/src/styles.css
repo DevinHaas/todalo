@@ -342,7 +342,7 @@ button.display-button:hover, button.layout-label:hover { background: var(--accen
 .week-strip { display: flex; border-bottom: 1px solid var(--border); }
 .week-strip a { flex: 1; display: flex; flex-direction: column; align-items: center; text-decoration: none; }
 /* The .5rem gutter keeps rows' -.5rem bleed (hover tint, focus ring) inside the scroller's clip. */
-.upcoming-scroll { display: grid; align-content: start; gap: 1.75rem; height: calc(100svh - 14rem); margin-inline: -.5rem; padding: 1.75rem .5rem 0; overflow-y: auto; outline: none; }
+.upcoming-scroll { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.75rem; height: calc(100svh - 14rem); margin-inline: -.5rem; padding: 1.75rem .5rem 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; outline: none; }
 @media (min-width: 768px) {
   .page-title { font-size: 1.625rem; line-height: 2.1875rem; font-weight: 700; }
   .week-strip a { flex-direction: row; justify-content: center; gap: .1875rem; height: 1.75rem; padding: 0 2px; border-radius: calc(.375rem * var(--design-corners, 1)); color: var(--foreground); font-size: .8125rem; line-height: 1.25rem; }
@@ -791,6 +791,13 @@ input:focus-visible, textarea:focus-visible, .dropdown-trigger:focus-visible, .c
 .comment-field textarea { padding-right: 2.5rem; }
 .comment-attach { position: absolute; right: .375rem; top: 50%; translate: 0 -50%; width: 1.75rem; height: 1.75rem; overflow: hidden; color: var(--muted-foreground); }
 .comment-attach svg { width: 1rem; height: 1rem; }
+.comment-send { display: none; position: absolute; right: .375rem; top: 50%; translate: 0 -50%; width: 1.75rem; height: 1.75rem; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); }
+.comment-send:disabled { opacity: .45; }
+.comment-send svg { width: 1rem; height: 1rem; }
+.comment-field:is(:focus-within, [data-filled]) .comment-send { display: inline-flex; }
+.comment-field:is(:focus-within, [data-filled]) textarea { padding-right: 2.5rem; }
+.comment-field:is(:focus-within, [data-filled]):has(.comment-attach) .comment-attach { right: 2.375rem; }
+.comment-field:is(:focus-within, [data-filled]):has(.comment-attach) textarea { padding-right: 4.75rem; }
 .comment-attachment { display: inline-block; max-width: 100%; margin-top: .25rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
 .comment-image { display: block; max-width: min(100%, 18rem); max-height: 20rem; border: 1px solid var(--border); border-radius: calc(.5rem * var(--design-corners, 1)); object-fit: cover; }
 .comment-image.loading { width: 12rem; height: 9rem; background: var(--accent); }
@@ -953,6 +960,10 @@ button.property-value:hover { background: var(--accent); }
   .task-sheet .comment-composer textarea { min-height: 3rem; padding: .75rem 1rem .75rem 3.25rem; border-color: color-mix(in srgb, var(--foreground) 12%, transparent); background: var(--sheet-card); font-size: 1rem; }
   .task-sheet .comment-attach { left: .5rem; right: auto; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); }
   .task-sheet .comment-attach svg { width: 1.125rem; height: 1.125rem; }
+  .task-sheet .comment-field:is(:focus-within, [data-filled]):has(.comment-attach) .comment-attach { right: auto; }
+  .task-sheet .comment-send { right: .5rem; width: 2.25rem; height: 2.25rem; }
+  .task-sheet .comment-send svg { width: 1.125rem; height: 1.125rem; }
+  .task-sheet .comment-field:is(:focus-within, [data-filled]) textarea { padding-right: 3.25rem; }
   /* The sheet covers the tab bar, the + and the Coach bar, as an iOS sheet does. */
   body:has(.task-sheet) :is(.tab-bar, .add-fab-dock, [data-coach-bar]) { display: none !important; }
 }
