@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
   ArrowDown, ArrowUp, CalendarDays, Check, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, FolderInput, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
@@ -17,7 +17,8 @@ import { releaseFocus } from "./software-keyboard";
 import { copyText, taskPath } from "./links";
 import { Calendar, Dropdown, Popover } from "./popover";
 import { DateSheet, dayValue, repeatOptions, type DateFields } from "./date-sheet";
-import { Composer, ComposerChoices, priorityOptions } from "./composer";
+import { Composer, ComposerChoices, priorityOptions, SmartDates, TitleHighlights } from "./composer";
+import { parseTitle, rejectPhrase, savedPhrases, titlePhrases } from "./quick-add";
 import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
 import { GoalPicker, GoalSuggestion, MilestoneToggle, type GoalSlots, type MilestoneSlots } from "./goal-views";
@@ -118,12 +119,17 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [moving, setMoving] = useState(false);
   const [dating, setDating] = useState(false);
   const [syncing, setSyncing] = useState(0);
+  // Smart quick add in the title, as ⌘E's: the task's own phrases stay text, new ones highlight and apply on Save.
+  const smartDates = useContext(SmartDates);
+  const [rejected, setRejected] = useState(() => savedPhrases(task.title, smartDates));
+  const live = useMemo(() => parseTitle(draft.title, smartDates, rejected, undefined, draft.date && draft.start ? { start: draft.start, end: draft.end || null } : undefined, true),
+    [draft.title, draft.date, draft.start, draft.end, smartDates, rejected]);
   const textChanged = draft.title !== base.title || draft.description !== (base.description ?? "");
   // Saves run one after another, each from the version the last one returned, so quick picks never conflict.
   const version = useRef(base.updatedAt);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => { version.current = base.updatedAt; }, [base.updatedAt]);
-  const load = (copy: TaskDto) => { setBase(copy); setDraft(draftOf(copy)); setDirty(false); setError(null); };
+  const load = (copy: TaskDto) => { setBase(copy); setDraft(draftOf(copy)); setRejected(savedPhrases(copy.title, smartDates)); setDirty(false); setError(null); };
   // Not mid-save either: a first pick's saved copy would briefly undo a second, still saving.
   useEffect(() => { if (!dirty && !syncing && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, syncing, base.updatedAt]);
   const edit = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setDirty(true); };
@@ -149,7 +155,14 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
     if (!draft.title.trim() || pending) return false;
     setPending(true); setError(null);
     try {
-      await write(draft);
+      // New phrases in the title set the date, time and repeat and leave the title, as quick add.
+      const phrases = titlePhrases(draft.title, smartDates, rejected, {
+        dueDate: draft.date ? localInstant(draft.date, draft.start) : null, dueDateEnd: draft.date && draft.end ? localInstant(draft.date, draft.end) : null, recurrence: draft.recurrence,
+      });
+      const next = phrases ? { ...draft, title: phrases.title, date: dateInputValue(phrases.dueDate), start: timeInputValue(phrases.dueDate),
+        end: timeInputValue(phrases.dueDateEnd, false), recurrence: phrases.recurrence } : draft;
+      if (phrases) { setDraft(next); setRejected(savedPhrases(next.title, smartDates)); }
+      await write(next);
       setDirty(false);
       if (after === "above" || after === "below") onInsert?.(after);
       else if (after) navigation?.go(after);
@@ -330,16 +343,20 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
               {/* Title and description edit in one bordered box (focused or changed), like ⌘E's quick add. */}
               <div className="sheet-text" data-editing={writing || undefined} onFocus={() => setWriting(true)}
                 onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWriting(textChanged); }}>
-                <AutoGrow className="sheet-title" aria-label="Task name" value={draft.title} enterKeyHint="done"
-                  onEnter={() => void save()} onChange={(title) => edit({ title: title.replace(/\n/g, " ") })} />
+                <div className="sheet-title-field">
+                  <TitleHighlights className="sheet-title sheet-title-backdrop" title={draft.title} matches={live.matches}
+                    onReject={(match) => setRejected(current => rejectPhrase(current, match.text))} />
+                  <AutoGrow className="sheet-title" aria-label="Task name" value={draft.title} enterKeyHint="done"
+                    onEnter={() => void save()} onChange={(title) => edit({ title: title.replace(/\n/g, " ") })} />
+                </div>
                 <label className="sheet-description"><TextAlignStart aria-hidden="true" />
                   <AutoGrow aria-label="Description" placeholder="Description" value={draft.description} onChange={(description) => edit({ description })} />
                 </label>
               </div>
             </div>
             <div className="sheet-actions" hidden={!dirty && !writing}>
-              <button type="button" className="button outline" onClick={() => { load(task); setWriting(false); }}>Cancel</button>
-              <button type="button" className="button" data-save disabled={!draft.title.trim()} onClick={() => void save()}>Save</button>
+              <button type="button" className={phone ? "button outline" : "button outline small"} onClick={() => { load(task); setWriting(false); }}>Cancel</button>
+              <button type="button" className={phone ? "button" : "button small"} data-save disabled={!draft.title.trim()} onClick={() => void save()}>Save</button>
             </div>
             {phone && <>
               <div className="sheet-rows">{project}{date}</div>

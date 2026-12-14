@@ -790,6 +790,9 @@ export const userSettings = pgTable("user_settings", {
   goalsHidden: boolean("goals_hidden").default(false).notNull(),
   // Goals ticket 28: Settings › Coach "Share event titles with the AI"; off sends only busy times.
   coachShareEventTitles: boolean("coach_share_event_titles").default(false).notNull(),
+  // The highest level whose level-up screen showed, on any device; only goes up. Null until the
+  // first progress read sets it to the level then (no backlog celebration). progress-store.ts.
+  levelSeen: integer("level_seen"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()

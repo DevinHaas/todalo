@@ -6,6 +6,7 @@ import { AccountTransportError } from "./errors";
 import { MemoryRouter } from "react-router";
 import { Composer, ComposerChoices, CustomRepeatDialog, priorityOptions } from "./composer";
 import { ProjectView } from "./project-views";
+import { DatePicker, confirmOnEnter } from "./date-sheet";
 import { TaskEditor } from "./views";
 import type { TaskDto } from "./tasks";
 import { browserSettingsTransport, settingsKeys, settingsMutations, type SettingsTransport } from "./settings";
@@ -136,5 +137,36 @@ describe("account settings", () => {
     expect(failed).toContain("Your preferences could not be loaded.");
     expect(failed).toContain("Try again");
     expect(render(createElement(SmartDatesSetting, { ...props, error: "Your changes could not be saved. Try again. The setting was not changed.", state: { status: "success", data: { smartDateRecognition: true, shareEventTitles: false }, error: null } }))).toContain('role="alert"');
+  });
+});
+
+describe("date picker", () => {
+  const fields = (date: string, start = "") => ({ date, start, end: "", recurrence: null });
+  it("shows no date, no selected day and an Add time button until a date is set", () => {
+    const empty = render(createElement(DatePicker, { popover: true, label: "No Date", value: fields(""), onChange: noop, close: noop }));
+    expect(empty).toContain(">No date<");
+    expect(empty).toContain(">Add time<");
+    expect(empty).not.toContain('aria-label="Start time"');
+    expect(empty).not.toContain('aria-pressed="true"');
+    expect(empty).toContain("data-today"); // today is still marked, just not picked
+    const set = render(createElement(DatePicker, { popover: true, label: "16 Oct 09:00", value: fields("2026-10-16", "09:00"), onChange: noop, close: noop }));
+    expect(set).toContain('aria-label="Start time"');
+    expect(set).toContain('value="09:00"');
+    expect(set).not.toContain(">Add time<");
+  });
+
+  it("Enter in a field confirms and closes instead of submitting the composer's form", () => {
+    let closed = 0;
+    const press = (key: string, tagName: string) => {
+      const event = { key, target: { tagName }, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+      confirmOnEnter(() => closed++)(event as never);
+      return event;
+    };
+    expect(press("Enter", "INPUT")).toMatchObject({ prevented: true, stopped: true });
+    expect(closed).toBe(1);
+    // Buttons keep Enter as a click; other keys pass through.
+    expect(press("Enter", "BUTTON")).toMatchObject({ prevented: false, stopped: false });
+    expect(press("a", "INPUT")).toMatchObject({ prevented: false });
+    expect(closed).toBe(1);
   });
 });

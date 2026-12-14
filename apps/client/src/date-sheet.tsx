@@ -2,7 +2,7 @@
 // today in the today colour, the picked day filled) and Time / Repeat at the foot. The phone shows it in a
 // bottom sheet (DateSheet); the desktop date chip in a popover, with a month header and ‹ ○ › nav.
 // Every pick saves at once; a quick pick closes it, a calendar day keeps the phone sheet open for the time.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Ban, CalendarArrowUp, CalendarCheck, ChevronLeft, ChevronRight, ChevronsUpDown, Circle, Clock, Repeat, Sofa, Sun, X } from "lucide-react";
 import { PhoneSheet } from "./phone-sheet";
 import { quickDates } from "./quick-add";
@@ -22,6 +22,16 @@ const monthYear = new Intl.DateTimeFormat("en-US", { month: "short", year: "nume
 const monthOnly = new Intl.DateTimeFormat("en-US", { month: "short" });
 const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const MONTHS = 12;
+
+/**
+ * Enter in one of the picker's fields (the time inputs) confirms it and closes the picker. Without this
+ * the desktop popover, which renders inside the composer's form, let Enter submit the task (implicit
+ * submission) and the popover stayed open over the next, empty draft. Buttons keep Enter as a click.
+ */
+export const confirmOnEnter = (close: () => void) => (event: KeyboardEvent) => {
+  if (event.key !== "Enter" || (event.target as HTMLElement).tagName !== "INPUT") return;
+  event.preventDefault(); event.stopPropagation(); close();
+};
 
 export function DateSheet({ value, label, onChange, onClose, fixed }: {
   value: DateFields; label: string; onChange(change: Partial<DateFields>): void; onClose(): void; fixed?: boolean;
@@ -64,8 +74,10 @@ export function DatePicker({ value, label, onChange, close, popover, onCustom, f
     : onCustom ? [...repeatOptions, { value: "custom" as const, label: "Custom…" }] : repeatOptions;
   const pick = (date: Date) => { onChange({ date: dayValue(date) }); close(); };
   const setStart = (start: string) => onChange(start ? { date: value.date || dayValue(today), start } : { start: "", end: "" });
+  // No time yet: an "Add time" button, not an empty native field (WebKit draws one like a value).
+  const [timing, setTiming] = useState(false);
 
-  return <div className="date-picker" data-popover={popover || undefined}>
+  return <div className="date-picker" data-popover={popover || undefined} onKeyDown={confirmOnEnter(close)}>
     <p className="date-sheet-value" data-empty={!value.date || undefined}>{value.date ? label : "No date"}</p>
     <ul className="sheet-group date-sheet-quick">
       {quickDates().filter(quick => quick.label !== "Later this week").map(quick => {
@@ -105,9 +117,10 @@ export function DatePicker({ value, label, onChange, close, popover, onCustom, f
     <ul className="sheet-group date-sheet-foot">
       {popover ? <li><div className="date-time">
         <Clock />
-        <input type="time" aria-label="Start time" value={value.start} onChange={(event) => setStart(event.target.value)} />
+        {value.start || timing ? <input type="time" aria-label="Start time" autoFocus={!value.start} value={value.start} onChange={(event) => setStart(event.target.value)} />
+          : <button type="button" className="date-time-add" onClick={() => setTiming(true)}>Add time</button>}
         {value.start && <><span>–</span><input type="time" aria-label="End time" value={value.end} onChange={(event) => onChange({ end: event.target.value })} />
-          <button type="button" className="icon-button small" aria-label="Clear time" onClick={() => setStart("")}><X /></button></>}
+          <button type="button" className="icon-button small" aria-label="Clear time" onClick={() => { setTiming(false); setStart(""); }}><X /></button></>}
       </div></li> : <>
         <li><TimeRow label="Time" icon={<Clock />} value={value.start} onCommit={setStart} /></li>
         {value.start && <li><TimeRow label="Ends" value={value.end} onCommit={(end) => onChange({ end })} /></li>}
@@ -123,13 +136,13 @@ export function DatePicker({ value, label, onChange, close, popover, onCustom, f
   </div>;
 }
 
-/** A row over a native time picker; saved when the picker closes (blur), not on every wheel turn. */
+/** A row over a native time picker; saved when the picker closes (blur) or on Enter (before confirmOnEnter closes the sheet), not on every wheel turn. */
 function TimeRow({ label, icon, value, onCommit }: { label: string; icon?: ReactNode; value: string; onCommit(value: string): void }) {
   const [time, setTime] = useState(value);
   useEffect(() => setTime(value), [value]);
   return <label className="sheet-row" data-nested={icon ? undefined : ""}>{icon}<span className="sheet-row-name">{label}</span>
     <span className="sheet-row-value">{time || "None"}</span>
     <input type="time" className="sheet-row-select" aria-label={label} value={time} onChange={(event) => setTime(event.target.value)}
-      onBlur={() => { if (time !== value) onCommit(time); }} />
+      onBlur={() => { if (time !== value) onCommit(time); }} onKeyDown={(event) => { if (event.key === "Enter" && time !== value) onCommit(time); }} />
   </label>;
 }

@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Award, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Lock, Moon, Zap } from "lucide-react";
 import type { Account } from "./session";
-import { BADGES, RARITIES, badgeById, newWins, progressQuery, type BadgeDto, type DayState, type LevelDto, type LevelUp, type ProgressDto, type Rarity } from "./progress";
+import { BADGES, RARITIES, badgeById, markLevelSeen, newWins, progressQuery, type BadgeDto, type DayState, type LevelDto, type LevelUp, type ProgressDto, type Rarity } from "./progress";
 import { LevelUpScreen } from "./level-up";
 import { ProgressBadge, RARITY_LABEL, RARITY_TEXT } from "./progress-badge";
 import { StreakFlame, flameState } from "./progress-flame";
@@ -358,6 +358,8 @@ export function ProgressCelebrations({ account }: { account: Account }) {
     const wins = newWins(userId, data);
     if (wins.badges.length) setQueue(queue => [...queue, ...data.badges.filter(badge => wins.badges.includes(badge.id))]);
     if (wins.levelUp) setLevelUp(wins.levelUp);
+    // Right away, so another device opening now skips it; a failure retries on the next look.
+    if (wins.levelSeen) markLevelSeen(wins.levelSeen).catch(() => { /* this device's own record still holds */ });
   }, [userId, data]);
   if (levelUp) return <LevelUpScreen level={levelUp} avatar={<UserAvatar account={account} className="size-full" fontSize={24} />} onClose={() => setLevelUp(null)} />;
   return <BadgeDialog badge={queue[0] ?? null} celebrating onClose={() => setQueue(queue => queue.slice(1))} />;

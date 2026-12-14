@@ -203,7 +203,7 @@ button.composer:hover { color: var(--foreground); }
 .quick-add-backdrop { overflow: hidden; color: transparent; pointer-events: none; }
 .composer-form .quick-add-title input { background: transparent; -webkit-appearance: none; appearance: none; }
 /* 1px halo (not more) so two matches one space apart do not merge into one pill. */
-.quick-add-match { position: relative; z-index: 1; /* padding, and the equal negative margin that keeps it aligned with the input's text: composer.tsx */ background: color-mix(in oklch, var(--brand) 30%, transparent); pointer-events: auto; cursor: pointer; }
+.quick-add-match { position: relative; z-index: 1; /* padding, and the equal negative margin that keeps it aligned with the input's text: composer.tsx */ background: color-mix(in oklch, var(--brand) 16%, transparent); color: var(--brand); font-weight: inherit; pointer-events: auto; cursor: pointer; }
 .composer-pills { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .button.small { min-height: 2rem; gap: .375rem; padding: 0 .625rem; font-size: .8125rem; }
 .button.small svg { width: 1rem; height: 1rem; }
@@ -682,6 +682,7 @@ button.composer:focus-visible, .nav-item:focus-visible, .popover-item:focus-visi
 .date-time > svg { width: 1rem; height: 1rem; flex: none; }
 .date-time input { min-width: 0; flex: 1; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; font-weight: 500; font-variant-numeric: tabular-nums; }
 .date-time .icon-button { margin-left: auto; }
+.date-time-add { flex: 1; align-self: stretch; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; text-align: left; cursor: pointer; }
 .popover-item { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 0 .5rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .popover-item:hover { background: var(--accent); }
 .popover-item svg { width: 1rem; height: 1rem; flex: none; }
@@ -1043,6 +1044,14 @@ button.property-value:hover { background: var(--accent); }
 .sheet-text[data-editing] { border-color: var(--border); }
 .sheet-text .sheet-description { margin-left: 0; margin-bottom: 0; }
 .sheet-title-row + .sheet-actions { margin-top: .5rem; justify-content: flex-end; }
+/* The title's highlighted phrases (composer.tsx TitleHighlights) under the transparent-backed textarea, wrapping as it does. */
+.sheet-title-field { position: relative; }
+.sheet-title-backdrop { position: absolute; inset: 0; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+/* Desktop: compact Cancel/Save, the composer's 2rem, tucked under the box so nothing above them moves. */
+@media (min-width: 768px) {
+  .sheet-title-row + .sheet-actions { margin-top: .375rem; padding: 0; }
+  .sheet-actions .button.small { min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
+}
 .sheet-side[data-dimmed] { opacity: .45; transition: opacity .15s; }
 
 /* A done task kept on the calendar for its time slot. */

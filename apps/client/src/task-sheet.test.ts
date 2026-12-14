@@ -8,7 +8,7 @@ import { shortDateLabel, type TaskDto } from "./tasks";
 import { linkify, TaskEditor } from "./task-sheet";
 import { ancestorsOf, subtaskRows, TaskTree } from "./task-tree";
 import { collapsedTasks, listTree, TaskRow } from "./views";
-import { Composer } from "./composer";
+import { Composer, SmartDates } from "./composer";
 
 const task = (id: string, extra: Partial<TaskDto> = {}): TaskDto => ({
   id, title: id, description: null, status: "todo", priority: 4, projectId: null, sectionId: null, parentId: null,
@@ -113,6 +113,23 @@ describe("⌘E quick add editor", () => {
     expect(html).toContain("Priority 2");
     expect(html).toContain('aria-label="Save task"');
     expect(html).not.toContain("Open Ramble");
+  });
+
+  it("keeps the edited title's own date words as text (smart dates on)", () => {
+    const meeting = task("meet", { title: "Meeting today at 3pm" });
+    const html = render(createElement(SmartDates.Provider, { value: true }, createElement(Composer, { startOpen: true, editing: meeting, dueDate: () => null, onUpdate: async () => {} })));
+    expect(html).toContain("quick-add-backdrop");
+    expect(html).not.toContain("quick-add-match");
+  });
+});
+
+describe("task sheet title detection", () => {
+  it("puts the highlight backdrop behind the title, the saved phrases kept as text, and compact actions", () => {
+    const meeting = task("meet", { title: "Meeting today at 3pm" });
+    const html = render(createElement(SmartDates.Provider, { value: true }, createElement(TaskEditor, { task: meeting, onSave: async () => {}, onClose: () => {} })));
+    expect(html).toContain('class="sheet-title sheet-title-backdrop"');
+    expect(html).not.toContain("quick-add-match");
+    expect(html).toContain('class="button small" data-save');
   });
 });
 

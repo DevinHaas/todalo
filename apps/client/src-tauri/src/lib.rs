@@ -272,6 +272,7 @@ pub fn run() {
             energy::energy_ratings,
             energy::rate_energy,
             progress::progress,
+            progress::level_seen,
             coach_planning::coach_planning,
             coach_planning::coach_season_setup,
             voice::voice_speak,

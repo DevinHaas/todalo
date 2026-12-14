@@ -173,6 +173,8 @@ export interface ProgressDto {
   };
   totals: { tasks: number; milestones: number; rituals: number; activeDays: number };
   badges: BadgeDto[];
+  /** The highest level whose level-up showed on any device (GET /progress adds it; absent from older servers). */
+  levelSeen?: number;
 }
 
 /** Gaps of this many days or more before an active day count as a comeback. */

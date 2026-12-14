@@ -319,7 +319,10 @@ const app = createApi(dependencies)
   list: energy.listEnergy,
 })).use(createProgressRoutes({
   verify,
+  allowedOrigins: dependencies.allowedOrigins,
   events: progress.listProgressEvents,
+  levelSeen: progress.levelSeen,
+  markLevelSeen: progress.markLevelSeen,
 })).use(createDraftRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,

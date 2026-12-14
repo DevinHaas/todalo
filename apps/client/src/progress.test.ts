@@ -9,11 +9,46 @@ const tasks = (count: number) => Array.from({ length: count }, (_, at) => ({ kin
 describe("newWins", () => {
   it("records history on the first look, then celebrates only what is new", () => {
     const storage = memory();
-    expect(newWins("u", deriveProgress(tasks(1), zone, now), storage)).toEqual({ badges: [], levelUp: null });
+    expect(newWins("u", deriveProgress(tasks(1), zone, now), storage)).toEqual({ badges: [], levelUp: null, levelSeen: null });
     const wins = newWins("u", deriveProgress(tasks(10), zone, now), storage);
     expect(wins.badges).toEqual(["ten-down", "busy-bee"]);
     expect(wins.levelUp).toMatchObject({ level: 2, before: 10 });
-    expect(newWins("u", deriveProgress(tasks(10), zone, now), storage)).toEqual({ badges: [], levelUp: null });
+    expect(newWins("u", deriveProgress(tasks(10), zone, now), storage)).toEqual({ badges: [], levelUp: null, levelSeen: null });
+  });
+
+  it("does not replay a level-up after an Undo takes the XP back and the task is done again", () => {
+    const storage = memory();
+    newWins("u", deriveProgress(tasks(1), zone, now), storage);
+    expect(newWins("u", deriveProgress(tasks(10), zone, now), storage).levelUp).toMatchObject({ level: 2 });
+    expect(newWins("u", deriveProgress(tasks(9), zone, now), storage)).toEqual({ badges: [], levelUp: null, levelSeen: null });
+    expect(newWins("u", deriveProgress(tasks(10), zone, now), storage)).toEqual({ badges: [], levelUp: null, levelSeen: null });
+  });
+
+  it("shows a level-up once per account: another device that already showed it skips it", () => {
+    const at = (count: number, levelSeen: number) => ({ ...deriveProgress(tasks(count), zone, now), levelSeen });
+    const phone = memory(), mac = memory();
+    newWins("u", at(1, 1), phone);
+    newWins("u", at(1, 1), mac);
+    // The phone reaches level 2 first: it celebrates and reports it.
+    const first = newWins("u", at(10, 1), phone);
+    expect(first.levelUp).toMatchObject({ level: 2, before: 10 });
+    expect(first.levelSeen).toBe(2);
+    // The Mac reads the account's level seen (2) and stays quiet.
+    expect(newWins("u", at(10, 2), mac)).toEqual({ badges: expect.any(Array), levelUp: null, levelSeen: null });
+  });
+
+  it("celebrates on a fresh device when the account is behind, without a guessed start", () => {
+    const wins = newWins("u", { ...deriveProgress(tasks(10), zone, now), levelSeen: 1 }, memory());
+    expect(wins.levelUp).toMatchObject({ level: 2, before: null });
+    expect(wins.levelSeen).toBe(2);
+    expect(wins.badges).toEqual([]);
+  });
+
+  it("uploads this device's level when the account lags (a report that failed)", () => {
+    const storage = memory();
+    newWins("u", deriveProgress(tasks(1), zone, now), storage);
+    newWins("u", deriveProgress(tasks(10), zone, now), storage);
+    expect(newWins("u", { ...deriveProgress(tasks(10), zone, now), levelSeen: 1 }, storage)).toMatchObject({ levelUp: null, levelSeen: 2 });
   });
 });
 

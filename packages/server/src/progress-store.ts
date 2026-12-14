@@ -1,7 +1,7 @@
 // Progress events in the database, scoped to the caller's userId (see progress.ts).
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@todalo/db";
-import { progressEvents } from "@todalo/db/schema";
+import { progressEvents, userSettings } from "@todalo/db/schema";
 import type { ProgressEvent } from "./progress";
 
 /**
@@ -39,4 +39,25 @@ export async function recordRitualProgress(userId: string, runId: string, kind: 
 export async function listProgressEvents(userId: string): Promise<ProgressEvent[]> {
   return db.select({ kind: progressEvents.kind, detail: progressEvents.detail, at: progressEvents.at })
     .from(progressEvents).where(eq(progressEvents.userId, userId));
+}
+
+/**
+ * The highest level whose level-up showed on any device. The first read stores the level
+ * then (`current`) and returns it, so an account never gets a backlog celebration.
+ */
+export async function levelSeen(userId: string, current: number): Promise<number> {
+  const [row] = await db.select({ levelSeen: userSettings.levelSeen }).from(userSettings).where(eq(userSettings.userId, userId));
+  if (row?.levelSeen != null) return row.levelSeen;
+  await markLevelSeen(userId, current);
+  return current;
+}
+
+/** A device showed `level`'s level-up. Keeps the greater of the stored and new level, so it never goes down. */
+export async function markLevelSeen(userId: string, level: number) {
+  await db.insert(userSettings).values({ userId, levelSeen: level }).onConflictDoUpdate({
+    target: userSettings.userId,
+    set: { levelSeen: level },
+    // GREATEST(old, new) as a conflict guard: one atomic statement, so devices racing can't lower it.
+    setWhere: or(isNull(userSettings.levelSeen), lt(userSettings.levelSeen, level)),
+  });
 }

@@ -50,6 +50,8 @@ const messages = {
   DELETE_SIGN_IN_AGAIN: "For your safety, enter your password. Signed in with Google? Log out, sign in again, then delete within a day.",
   DELETE_NO_PASSWORD: "This account has no password. Leave the field empty, or log out and sign in with Google again first.",
   DELETE_FAILED: "Your account could not be deleted. Try again.",
+  CHATGPT_BROWSER_FAILED: "Couldn't open the sign-in window. Try again.",
+  CHATGPT_LISTENER_FAILED: "Couldn't start the ChatGPT sign-in: todalo can't receive OpenAI's reply on this device.",
   UNKNOWN_NATIVE_ERROR: "The native account operation could not finish. Try again.",
 } as const;
 
@@ -68,5 +70,7 @@ export function nativeAccountError(error: unknown): AccountTransportError {
   const code = typeof error === "string"
     ? (Object.keys(messages) as AccountErrorCode[]).find((code) => messages[code] === error)
     : undefined;
+  // The raw text stays in the local log (Web Inspector), never in product copy.
+  if (!code) console.error("Unrecognized native error:", error);
   return new AccountTransportError(code ?? "UNKNOWN_NATIVE_ERROR");
 }

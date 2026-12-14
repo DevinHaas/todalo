@@ -137,6 +137,7 @@ fn main() {
             "revoke_agent_token",
             "energy_ratings",
             "progress",
+            "level_seen",
             "rate_energy",
             "coach_planning",
             "coach_review_turn",

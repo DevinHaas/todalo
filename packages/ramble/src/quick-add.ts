@@ -324,7 +324,15 @@ export interface ParseQuickAddOptions {
   // the fields fall back to it, so deleting the phrase restores the slot.
   // ponytail: a start picked by hand after opening is not the base; "for 1h" then measures from the slot.
   baseTime?: { start: string; end: string | null };
+  // Live parsing while the user types: a phrase at the very end that could
+  // still grow into a different word ("tod" → "today", "mon" → "monday",
+  // "at 3" → "at 3pm") waits for the next character. Complete phrases at the
+  // end ("15:45", "tomorrow", "at 3pm") match at once. Off for a submit.
+  typing?: boolean;
 }
+
+// The abbreviations a longer keyword starts with, and an hour-only "at N".
+const STILL_TYPING = /(?:\b(?:tod|tom|sun|mon|tue|wed|thu|fri|sat)|\bat\s+\d{1,2})$/i;
 
 export function parseQuickAdd(
   text: string,
@@ -333,7 +341,7 @@ export function parseQuickAdd(
 ): ParseQuickAddResult {
   const isRejected = options.isRejected ?? (() => false);
   let accepted = resolveOverlaps(collectCandidates(text, referenceDate)).filter(
-    (c) => !isRejected({ start: c.start, end: c.end, kind: c.kind, text: text.slice(c.start, c.end) }),
+    (c) => !(options.typing && c.end === text.length && STILL_TYPING.test(text.slice(c.start, c.end))) && !isRejected({ start: c.start, end: c.end, kind: c.kind, text: text.slice(c.start, c.end) }),
   );
 
   const dateMatch = accepted.find((c) => c.kind === "date");

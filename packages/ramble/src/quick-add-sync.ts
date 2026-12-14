@@ -169,15 +169,13 @@ export interface HighlightSegment {
   match: QuickAddMatch | null;
 }
 
-// Backdrop text for the highlighted title (docs/adr/0002). A match still
-// touching the end of the title is the word currently being typed — its
-// boundaries are still moving, so it stays plain until a following character
-// (typically a space) closes it off; otherwise it would restyle on every
-// keystroke, which reads as blinking.
+// Backdrop text for the highlighted title (docs/adr/0002). A phrase at the
+// end of the title highlights as soon as it is complete; a prefix that could
+// still become another word is held back by the parse (`typing`), not here.
 export function highlightSegments(title: string, matches: QuickAddMatch[]): HighlightSegment[] {
   const result: HighlightSegment[] = [];
   let cursor = 0;
-  for (const match of matches.filter((m) => m.end < title.length)) {
+  for (const match of matches) {
     if (match.start > cursor) result.push({ text: title.slice(cursor, match.start), match: null });
     result.push({ text: title.slice(match.start, match.end), match });
     cursor = match.end;

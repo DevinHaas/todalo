@@ -207,12 +207,11 @@ describe("syncQuickAddFields", () => {
 });
 
 describe("highlightSegments", () => {
-  it("highlights closed matches and leaves the word being typed plain", () => {
+  it("highlights every match, including one at the very end of the title", () => {
     const title = "call mom tomorrow at 4pm";
     const { matches } = parseQuickAdd(title, REFERENCE);
     expect(highlightSegments(title, matches).map((s) => [s.text, s.match?.kind ?? null])).toEqual([
-      ["call mom ", null], ["tomorrow", "date"], [" at 4pm", null],
+      ["call mom ", null], ["tomorrow", "date"], [" ", null], ["at 4pm", "time"],
     ]);
-    expect(highlightSegments(`${title} `, matches).filter((s) => s.match).map((s) => s.text)).toEqual(["tomorrow", "at 4pm"]);
   });
 });

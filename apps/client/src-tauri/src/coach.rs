@@ -185,10 +185,15 @@ fn open_browser(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
     // loopback listener can still answer OpenAI's redirect (Safari itself would
     // background the app and suspend the listener).
     let with = if cfg!(mobile) { Some("inAppBrowser") } else { None };
-    app.opener()
-        .open_url(url, with)
-        .map_err(|_| "Cannot open the browser. Try again.".to_owned())
+    app.opener().open_url(url, with).map_err(|error| {
+        eprintln!("todalo: ChatGPT sign-in: opening the browser failed: {error}");
+        BROWSER_FAILED.to_owned()
+    })
 }
+
+// Exact copies live in apps/client/src/errors.ts (matched by text), so the card names the cause.
+const BROWSER_FAILED: &str = "Couldn't open the sign-in window. Try again.";
+const LISTENER_FAILED: &str = "Couldn't start the ChatGPT sign-in: todalo can't receive OpenAI's reply on this device.";
 
 /// `{ authorizeUrl, mode: "loopback" }` with the browser opened, or `{ authorizeUrl: null, message }`.
 #[tauri::command]
@@ -197,9 +202,13 @@ pub async fn start_chatgpt_sign_in(
     state: tauri::State<'_, NativeAuth>,
     loopback: tauri::State<'_, ChatgptLoopback>,
 ) -> Result<Value, String> {
+    // The Mac App Store sandbox refuses this bind without com.apple.security.network.server.
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
-        .map_err(|_| "Could not start the sign-in. Try again.".to_owned())?;
+        .map_err(|error| {
+            eprintln!("todalo: ChatGPT sign-in: loopback listener on 127.0.0.1 failed: {error}");
+            LISTENER_FAILED.to_owned()
+        })?;
     let port = listener.local_addr().map_err(|_| INVALID_RESPONSE)?.port();
     let reply = state
         .write(

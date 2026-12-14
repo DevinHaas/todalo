@@ -11,6 +11,9 @@
 	<!-- API calls from Rust -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- ChatGPT sign-in: OpenAI redirects to a one-time listener on 127.0.0.1 (coach.rs start_chatgpt_sign_in) -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- Ramble recording -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>

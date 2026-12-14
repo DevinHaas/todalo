@@ -72,3 +72,17 @@ describe("reportCoachError", () => {
     expect(add.mock.calls[0]![0]).toMatchObject({ id: "coach-error-auth_expired", title: "ChatGPT sign-in expired" });
   });
 });
+
+describe("native ChatGPT sign-in errors", () => {
+  // errors.ts matches Rust's strings exactly; a drift falls back to the generic "native account operation" text.
+  it("names the cause for every error start_chatgpt_sign_in returns", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { nativeAccountError } = await import("./errors");
+    const rust = readFileSync(new URL("../src-tauri/src/coach.rs", import.meta.url), "utf8");
+    for (const name of ["BROWSER_FAILED", "LISTENER_FAILED"]) {
+      const text = rust.match(new RegExp(`const ${name}: &str = "([^"]+)";`))?.[1];
+      expect(text, name).toBeTruthy();
+      expect(nativeAccountError(text).code).toBe(`CHATGPT_${name}`);
+    }
+  });
+});

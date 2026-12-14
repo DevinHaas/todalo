@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { initialSyncState, syncQuickAddFields } from "@todalo/ramble/quick-add-sync";
-import { composerFields, dueDateLabel, fromDateValue, labelMention, parseTitle, quickAddTask, quickDateOptions, quickDates, fitOnScreen, repeatPresetsFor, snapToGuides, withoutMention } from "./quick-add";
+import { composerFields, dueDateLabel, fromDateValue, labelMention, parseTitle, quickAddTask, quickDateOptions, quickDates, fitOnScreen, rejectPhrase, repeatPresetsFor, savedPhrases, snapToGuides, titlePhrases, withoutMention,
+  type RejectedPhrases } from "./quick-add";
 
 const now = new Date(2026, 9, 15, 10); // Thursday 15 Oct 2026
 const local = (day: number, hours = 0, minutes = 0) => new Date(2026, 9, day, hours, minutes).toISOString();
-const none = new Set<string>();
+const none: RejectedPhrases = new Map();
 const submit = (title: string, state = initialSyncState, rejected = none, enabled = true) =>
   quickAddTask(title, state, parseTitle(title, enabled, rejected, now), now);
 
@@ -18,8 +19,8 @@ describe("smart quick add", () => {
 
   it("keeps the title as typed when date recognition is off or a phrase was rejected", () => {
     expect(submit("Call mom tomorrow", initialSyncState, none, false)).toEqual({ title: "Call mom tomorrow", dueDate: null, dueDateEnd: null, recurrence: null });
-    expect(submit("Read Next week's notes tomorrow", initialSyncState, new Set(["next week"]))).toMatchObject({ dueDate: local(16) });
-    expect(parseTitle("Call mom tomorrow", true, new Set(["tomorrow"]), now).matches).toEqual([]);
+    expect(submit("Read Next week's notes tomorrow", initialSyncState, new Map([["next week", Infinity]]))).toMatchObject({ dueDate: local(16) });
+    expect(parseTitle("Call mom tomorrow", true, new Map([["tomorrow", Infinity]]), now).matches).toEqual([]);
   });
 
   it("keeps a manual date for an unchanged phrase and the composer's seed date without one", () => {
@@ -119,5 +120,33 @@ describe("drag snapping", () => {
     expect(snapToGuides({ x: -400, y: 900 }, home, viewport)).toMatchObject({ x: -250, y: 360 });
     expect(fitOnScreen({ x: 300, y: -400 }, home, viewport)).toEqual({ x: 250, y: -320 });
     expect(fitOnScreen({ x: 20, y: 30 }, home, viewport)).toEqual({ x: 20, y: 30 });
+  });
+});
+
+describe("editing a saved title", () => {
+  const task = { dueDate: null, dueDateEnd: null, recurrence: null };
+
+  it("keeps the task's own phrases as text and detects newly typed ones, by occurrence", () => {
+    const saved = savedPhrases("Meeting today", true);
+    expect(parseTitle("Meeting today", true, saved, now).matches).toEqual([]);
+    // A second "today" typed into it is new; the first stays text.
+    expect(parseTitle("Meeting today, prep today", true, saved, now).matches).toMatchObject([{ text: "today", start: 20 }]);
+    expect(titlePhrases("Meeting today tomorrow at 3pm", true, saved, task, now)).toEqual({ title: "Meeting today", dueDate: local(16, 15), dueDateEnd: null, recurrence: null });
+    expect(titlePhrases("Meeting today", true, saved, task, now)).toBeNull();
+  });
+
+  it("rejects every occurrence of a clicked phrase", () => {
+    expect(parseTitle("today and today", true, rejectPhrase(none, "Today"), now).matches).toEqual([]);
+  });
+
+  it("lengthens the task's own time with a lone duration and keeps its repeat", () => {
+    const timed = { dueDate: local(15, 9), dueDateEnd: null, recurrence: { n: 1, unit: "week" as const, basedOn: "scheduled" as const, until: null } };
+    expect(titlePhrases("Standup for 30min", true, none, timed, now)).toMatchObject({ title: "Standup", dueDate: local(15, 9), dueDateEnd: local(15, 9, 30), recurrence: { unit: "week" } });
+  });
+
+  it("holds a phrase still being typed in a live parse, never on save", () => {
+    expect(parseTitle("Call mom tod", true, none, now, undefined, true).matches).toEqual([]);
+    expect(parseTitle("Call mom 15:45", true, none, now, undefined, true).matches.map(match => match.text)).toEqual(["15:45"]);
+    expect(submit("Call mom tod")).toMatchObject({ title: "Call mom", dueDate: local(15) });
   });
 });

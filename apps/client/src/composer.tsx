@@ -1,16 +1,17 @@
 import { usePhone } from "./mobile-nav";
-import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type SetStateAction } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type Ref, type SetStateAction } from "react";
 import { AlarmClock, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, Goal, Hash, Inbox, Plus, Tag, X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router";
 import type { QuickAddMatch } from "@todalo/ramble/quick-add";
 import {
-  canonicalDateText, canonicalRecurrenceText, canonicalTimeText, highlightSegments, initialSyncState, quickAddTimeMatchText,
-  spliceMatch, syncQuickAddFields, type QuickAddSyncState,
+  canonicalDateText, canonicalRecurrenceText, canonicalTimeText, highlightSegments, quickAddTimeMatchText,
+  spliceMatch, syncQuickAddFields,
 } from "@todalo/ramble/quick-add-sync";
 import type { Recurrence } from "@todalo/ramble/recurrence";
 import { dateInputValue, localInstant, operationId, timeInputValue, type NewTask, type Placement, type TaskDetails, type TaskDto } from "./tasks";
 import {
-  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, parseTitle, quickAddTask, quickDates, scheduleOf, toRecurrenceDto, withoutMention,
+  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, parseTitle, quickAddTask, quickDates, rejectPhrase, savedPhrases, scheduleOf, seedState,
+  toRecurrenceDto, withoutMention, type RejectedPhrases,
 } from "./quick-add";
 import { CHARCOAL } from "./metadata";
 import { Calendar, Dropdown, Popover, type Option } from "./popover";
@@ -38,12 +39,6 @@ export const SmartDates = createContext(false);
  */
 export interface Choice { id: string; name: string; color?: string | null }
 export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[] }>({});
-
-function seedState(dueDate: string | null, dueDateEnd: string | null): QuickAddSyncState {
-  const start = dueDate ? new Date(dueDate) : undefined;
-  const date = start && new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  return syncQuickAddFields(initialSyncState, { type: "seed", date, time: timeInputValue(dueDate), endTime: dueDate ? timeInputValue(dueDateEnd, false) : "" });
-}
 
 /**
  * The one add/edit-task UI; variants differ only in chrome:
@@ -107,17 +102,14 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const routed = useInRouterContext();
   const smartDates = override ?? account;
   const variant = given ?? (editing ? "edit" : "inline");
-  const seed = () => {
-    const state = seedState(dueDate(), editing ? editing.dueDateEnd : dueDateEnd?.() ?? null);
-    return editing?.recurrence ? syncQuickAddFields(state, { type: "manualRecurrence", recurrence: fromRecurrenceDto(editing.recurrence), matchText: null }) : state;
-  };
+  const seed = () => seedState(dueDate(), editing ? editing.dueDateEnd : dueDateEnd?.() ?? null, editing?.recurrence);
   const [open, setOpen] = useState(startOpen || variant === "modal");
   const [title, setTitle] = useState(editing?.title ?? "");
   const [parsedTitle, setParsedTitle] = useState("");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [describing, setDescribing] = useState(Boolean(editing?.description));
   // Editing: date words already in the title keep their meaning as text; only new ones set the date.
-  const [rejected, setRejected] = useState<ReadonlySet<string>>(() => new Set(editing ? parseTitle(editing.title, smartDates, new Set()).matches.map(match => match.text.toLowerCase()) : []));
+  const [rejected, setRejected] = useState<RejectedPhrases>(() => editing ? savedPhrases(editing.title, smartDates) : new Map());
   const [sync, dispatch] = useReducer(syncQuickAddFields, undefined, seed);
   const [seeded] = useState(() => scheduleOf(sync).date);
   // The slot's (or edited task's) time: "for 1h" alone lengthens it.
@@ -147,11 +139,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
 
   useEffect(() => { const timer = setTimeout(() => setParsedTitle(title), PARSE_DEBOUNCE_MS); return () => clearTimeout(timer); }, [title]);
   // Debounced, so field sync does not refire on every keystroke…
-  const parsed = useMemo(() => parseTitle(parsedTitle, smartDates, rejected, undefined, base), [parsedTitle, smartDates, rejected, base]);
+  const parsed = useMemo(() => parseTitle(parsedTitle, smartDates, rejected, undefined, base, true), [parsedTitle, smartDates, rejected, base]);
   useEffect(() => dispatch({ type: "parse", parsed }), [parsed]);
   // …while the highlight offsets always follow the title as typed.
-  const live = useMemo(() => parseTitle(title, smartDates, rejected, undefined, base), [title, smartDates, rejected, base]);
-  const segments = highlightSegments(title, live.matches);
+  const live = useMemo(() => parseTitle(title, smartDates, rejected, undefined, base, true), [title, smartDates, rejected, base]);
   const mention = labelMention(title, caret);
   const suggestions = mention && mention.start !== dismissed && choices.labels
     ? choices.labels.filter(label => !metadata.labelIds.includes(label.id) && label.name.toLowerCase().includes(mention.query.toLowerCase())) : [];
@@ -165,8 +156,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     end: (time) => latest.current.end(time), repeat: (recurrence) => latest.current.repeat(recurrence),
   }), []);
 
+  // A new draft remounts the chips, so a date popover or sheet left open never carries over to it.
+  const [draft, setDraft] = useState(0);
   const reset = () => {
-    setTitle(""); setParsedTitle(""); setDescription(""); setDescribing(false); setRejected(new Set()); dispatch({ type: "seed", date: seeded, time: "" });
+    setDraft(count => count + 1); setTitle(""); setParsedTitle(""); setDescription(""); setDescribing(false); setRejected(new Map()); dispatch({ type: "seed", date: seeded, time: "" });
     setMetadata({ priority: 4, deadline: "", labelIds: [] }); operation.current = null;
   };
   const close = (refocus = true) => { setOpen(false); reset(); setError(null); setPosition(placement); onCancel?.(); if (refocus) requestAnimationFrame(() => trigger.current?.focus()); };
@@ -199,7 +192,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   if (!open) return <button ref={trigger} type="button" className="composer" onClick={() => setOpen(true)}><Plus />{triggerLabel}</button>;
 
   function reject(match: QuickAddMatch) {
-    setRejected(previous => new Set(previous).add(match.text.toLowerCase()));
+    setRejected(previous => rejectPhrase(previous, match.text));
     dispatch({ type: "reject", kind: match.kind });
     // Rejecting the date also drops its time, as clearing the date does.
     if (match.kind === "date") dispatch({ type: "reject", kind: "time" });
@@ -289,7 +282,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const projects: Option<string>[] = [{ value: "", label: "Inbox", icon: <Inbox /> },
     ...projectOptions(choices.projects, projectId).map(choice => ({ value: choice.id, label: choice.name, icon: <Hash /> }))];
   const priorityName = metadata.priority === 4 ? "Priority" : `Priority ${metadata.priority}`;
-  const chips = <ComposerChips describing={describing} onDescribe={setDescribing} labels={choices.labels} metadata={metadata} setMetadata={setMetadata}
+  const chips = <ComposerChips key={draft} describing={describing} onDescribe={setDescribing} labels={choices.labels} metadata={metadata} setMetadata={setMetadata}
     schedule={schedule} label={label} time={time} today={today} priorityName={priorityName} position={position} setPosition={setPosition}
     onCustomRepeat={setCustomRepeat} actions={scheduleActions} />;
   // A sub-task's project is its parent's: shown, not picked.
@@ -308,18 +301,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }} data-region="composer">
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="quick-add-title">
-        <div ref={backdrop} className="quick-add-backdrop" aria-hidden="true">
-          {segments.map((segment, index) => {
-            // Phrases only a space apart share one highlight ("today 4pm for 1h"); its ends get the
-            // padding, offset by an equal negative margin so the highlight stays on the input's text.
-            const lit = (at: number) => Boolean(segments[at]?.match) || (/^\s+$/.test(segments[at]?.text ?? "x") && Boolean(segments[at - 1]?.match && segments[at + 1]?.match));
-            if (!lit(index)) return <span key={index}>{segment.text}</span>;
-            const ends = cn("py-1", !lit(index - 1) && "-ml-1 rounded-l-md pl-1", !lit(index + 1) && "-mr-1 rounded-r-md pr-1");
-            return segment.match
-              ? <span key={index} role="button" tabIndex={-1} className={cn("quick-add-match", ends)} data-kind={segment.match.kind} onClick={() => reject(segment.match!)}>{segment.text}</span>
-              : <span key={index} className={cn("quick-add-match pointer-events-none", ends)}>{segment.text}</span>;
-          })}
-        </div>
+        <TitleHighlights ref={backdrop} className="quick-add-backdrop" title={title} matches={live.matches} onReject={reject} />
         <input ref={input} autoFocus={variant === "inline"} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
           role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls={menuId}
           aria-activedescendant={suggestions.length ? `${menuId}-${highlighted}` : undefined} onKeyDown={mentionKeys}
@@ -353,6 +335,29 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     <DraggableDialog ref={sheet} role="dialog" aria-modal="true" aria-label={triggerLabel} className="dialog quick-add mt-[40vh]" data-region="quick-add">{body}</DraggableDialog>
   </div>;
   return <div className={cn("dialog quick-add inline-quick-add", className)} aria-label={editing && `Edit ${editing.title}`}>{body}</div>;
+}
+
+/**
+ * The highlighted phrases behind a title field (ADR 0002): the text is transparent, so only the
+ * highlights show, over the field's own text; a click on one rejects it. The composer's input and
+ * the task sheet's title share it; `className` gives it the field's exact box and typography.
+ */
+export function TitleHighlights({ ref, className, title, matches, onReject }: {
+  ref?: Ref<HTMLDivElement>; className: string; title: string; matches: QuickAddMatch[]; onReject(match: QuickAddMatch): void;
+}) {
+  const segments = highlightSegments(title, matches);
+  return <div ref={ref} className={className} aria-hidden="true">
+    {segments.map((segment, index) => {
+      // Phrases only a space apart share one highlight ("today 4pm for 1h"); its ends get the
+      // padding, offset by an equal negative margin so the highlight stays on the input's text.
+      const lit = (at: number) => Boolean(segments[at]?.match) || (/^\s+$/.test(segments[at]?.text ?? "x") && Boolean(segments[at - 1]?.match && segments[at + 1]?.match));
+      if (!lit(index)) return <span key={index}>{segment.text}</span>;
+      const ends = cn("py-1", !lit(index - 1) && "-ml-0.5 rounded-l pl-0.5", !lit(index + 1) && "-mr-0.5 rounded-r pr-0.5");
+      return segment.match
+        ? <span key={index} role="button" tabIndex={-1} className={cn("quick-add-match", ends)} data-kind={segment.match.kind} onClick={() => onReject(segment.match!)}>{segment.text}</span>
+        : <span key={index} className={cn("quick-add-match pointer-events-none", ends)}>{segment.text}</span>;
+    })}
+  </div>;
 }
 
 // The composer's own project stays selectable while the list loads (or if it failed).

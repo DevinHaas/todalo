@@ -3,13 +3,57 @@
 // (apps/web uses the same ones); this file only adapts their Date values to the
 // client's ISO DTOs and native date/time inputs.
 import { parseQuickAddOrPlain, type ParseQuickAddResult } from "@todalo/ramble/quick-add";
-import { syncQuickAddFields, type QuickAddSyncState } from "@todalo/ramble/quick-add-sync";
+import { initialSyncState, syncQuickAddFields, type QuickAddSyncState } from "@todalo/ramble/quick-add-sync";
 import type { Recurrence } from "@todalo/ramble/recurrence";
-import { dateInputValue, localInstant, type NewTask, type Placement, type RecurrenceDto } from "./tasks";
+import { dateInputValue, localInstant, timeInputValue, type NewTask, type Placement, type RecurrenceDto, type TaskDto } from "./tasks";
 
-/** Rejected phrases are kept lower-cased for the whole draft (legacy click-to-reject). */
-export function parseTitle(title: string, enabled: boolean, rejected: ReadonlySet<string>, now?: Date, baseTime?: { start: string; end: string | null }): ParseQuickAddResult {
-  return parseQuickAddOrPlain(title, enabled, now, { isRejected: (match) => rejected.has(match.text.toLowerCase()), baseTime });
+/**
+ * Phrases kept as text, lower-cased, with how many of their occurrences (from the
+ * start of the title) stay plain: Infinity for a click-to-reject (the whole draft,
+ * as legacy), the saved count for an edited task's own phrases. So an edited
+ * "Meeting today" keeps its "today", while a second "today" typed into it is new.
+ */
+export type RejectedPhrases = ReadonlyMap<string, number>;
+
+/** `typing`: a live parse, which holds back a phrase still being typed at the end ("tod", "at 3"). */
+export function parseTitle(title: string, enabled: boolean, rejected: RejectedPhrases, now?: Date, baseTime?: { start: string; end: string | null }, typing = false): ParseQuickAddResult {
+  const seen = new Map<string, number>();
+  return parseQuickAddOrPlain(title, enabled, now, { baseTime, typing, isRejected: (match) => {
+    // Called once per match, in title order.
+    const key = match.text.toLowerCase(), index = seen.get(key) ?? 0;
+    seen.set(key, index + 1);
+    return index < (rejected.get(key) ?? 0);
+  } });
+}
+
+/** An edited task's own phrases, kept as text (RejectedPhrases). */
+export function savedPhrases(title: string, enabled: boolean): RejectedPhrases {
+  const counts = new Map<string, number>();
+  for (const { text } of parseTitle(title, enabled, new Map()).matches) counts.set(text.toLowerCase(), (counts.get(text.toLowerCase()) ?? 0) + 1);
+  return counts;
+}
+
+/** Click-to-reject: every occurrence of the phrase stays text for the rest of the draft. */
+export const rejectPhrase = (rejected: RejectedPhrases, text: string): RejectedPhrases => new Map(rejected).set(text.toLowerCase(), Infinity);
+
+/** The quick add's sync state seeded from a task's (or slot's) due date and end. */
+export function seedState(dueDate: string | null, dueDateEnd: string | null, recurrence?: RecurrenceDto | null): QuickAddSyncState {
+  const start = dueDate ? new Date(dueDate) : undefined;
+  const date = start && new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const state = syncQuickAddFields(initialSyncState, { type: "seed", date, time: timeInputValue(dueDate), endTime: dueDate ? timeInputValue(dueDateEnd, false) : "" });
+  return recurrence ? syncQuickAddFields(state, { type: "manualRecurrence", recurrence: fromRecurrenceDto(recurrence), matchText: null }) : state;
+}
+
+/**
+ * Saving an edited title outside the composer (the task sheet): new phrases apply
+ * to the task and leave the title exactly as quick add's, from the task's current
+ * schedule; null when the title has none.
+ */
+export function titlePhrases(title: string, enabled: boolean, rejected: RejectedPhrases, task: Pick<TaskDto, "dueDate" | "dueDateEnd" | "recurrence">, now = new Date()) {
+  const start = timeInputValue(task.dueDate);
+  const base = task.dueDate && start ? { start, end: timeInputValue(task.dueDateEnd, false) || null } : undefined;
+  const parsed = parseTitle(title, enabled, rejected, now, base);
+  return parsed.matches.length ? quickAddTask(title, seedState(task.dueDate, task.dueDateEnd, task.recurrence), parsed, now) : null;
 }
 
 const startOfDay = (now: Date) => { const day = new Date(now); day.setHours(0, 0, 0, 0); return day; };

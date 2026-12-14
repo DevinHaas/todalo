@@ -1,7 +1,9 @@
 // Progress (level, streak, badges): one fixed read; the time zone is the only
-// input and travels as an encoded query parameter.
+// input and travels as an encoded query parameter. One fixed write: the level
+// whose level-up showed, rebuilt from the typed number.
 use crate::auth::NativeAuth;
-use serde_json::Value;
+use reqwest::Method;
+use serde_json::{Value, json};
 
 const INVALID: &str = "Check your entry and try again.";
 const INVALID_RESPONSE: &str = "The server returned an invalid response.";
@@ -12,6 +14,15 @@ pub async fn progress(state: tauri::State<'_, NativeAuth>, time_zone: String) ->
     let path = progress_path(&time_zone).ok_or(INVALID)?;
     state
         .read(&path)
+        .await?
+        .ok_or_else(|| INVALID_RESPONSE.to_owned())
+}
+
+/// This level's level-up showed here; the server keeps the highest, so other devices skip it.
+#[tauri::command]
+pub async fn level_seen(state: tauri::State<'_, NativeAuth>, level: u32) -> Result<Value, String> {
+    state
+        .write(Method::POST, "/api/v1/progress/level-seen", Some(json!({ "level": level })))
         .await?
         .ok_or_else(|| INVALID_RESPONSE.to_owned())
 }

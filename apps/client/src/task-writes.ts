@@ -8,7 +8,6 @@ import { toasts } from "./toasts";
 import { nativeFeedback } from "./feedback";
 import { markStep } from "./onboarding";
 import type { RowActions } from "./views";
-import { refreshProgress } from "./progress";
 
 /** The signed-in user's task writes (taskMutations) for any screen. */
 export function useTaskWrites(userId: string) {
@@ -16,8 +15,8 @@ export function useTaskWrites(userId: string) {
   // Onboarding's checklist ticks "Check off a task" and "Add a task" from here.
   const writes = useMemo(() => taskMutations(tasks, cache, userId, { play: (event) => { if (event === "taskCompleted") markStep("complete"); nativeFeedback.play(event); } }), [cache, userId]);
   const create = useMutation({ ...writes.create, mutationFn: async (task: Parameters<typeof writes.create.mutationFn>[0]) => { const saved = await writes.create.mutationFn(task); markStep("add"); return saved; } });
-  // A completion can earn XP and badges: the progress chip and any unlock follow it.
-  const complete = useMutation({ ...writes.complete, mutationFn: async (input: Parameters<typeof writes.complete.mutationFn>[0]) => { const result = await writes.complete.mutationFn(input); void refreshProgress(cache, userId); return result; } });
+  // XP and badges follow every saved write (connection.ts), this one included.
+  const complete = useMutation(writes.complete);
   const remove = useMutation(writes.remove);
   const update = useMutation(writes.update);
   // Stable (TanStack's mutate is), so memoised rows keep it between renders.

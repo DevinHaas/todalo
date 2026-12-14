@@ -435,6 +435,13 @@
       "when": 1797241303498,
       "tag": "0061_calendar_event_read_only",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797281304979,
+      "tag": "0062_level_seen",
+      "breakpoints": true
     }
   ]
 }

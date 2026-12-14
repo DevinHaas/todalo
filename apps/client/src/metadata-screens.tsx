@@ -7,7 +7,7 @@ import { metadataMutations } from "./metadata";
 import { evaluateFilter, parseFilterQuery } from "../../../packages/server/src/filter-query";
 import { FavoritesNav, listBuckets, MetadataDirectory, TaskCollectionView, type CollectionSlots, type FilterPreview, type MetadataActions } from "./metadata-views";
 import { useTaskWrites } from "./task-writes";
-import type { TaskDto } from "./tasks";
+import { inboxTasks, type TaskDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
 import { useDisplay, useShownTasks } from "./schedule-views";
 import { BoardScreen } from "./board-screens";
@@ -99,7 +99,7 @@ export function FilterScreen({ account }: { account: Account }) {
 /** Legacy /inbox: every owned task without a project (the Today read is the full collection). */
 export function InboxScreen({ account }: { account: Account }) {
   const query = useQuery(reads.today(account.user.id));
-  const tasks = useShownTasks(useMemo(() => query.data?.tasks.filter(task => task.projectId === null), [query.data]));
+  const tasks = useShownTasks(useMemo(() => query.data && inboxTasks(query.data.tasks), [query.data]));
   const { slots } = useCollection(account, tasks ?? []);
   return <TaskCollectionView kind="inbox" state={{ ...query, data: tasks && { name: "Inbox", tasks } }} onRetry={() => void query.refetch()} {...slots} />;
 }

@@ -67,3 +67,18 @@ it("marks the server unreachable from a failed read and clears it on the next su
   await cache.fetchQuery({ queryKey: ["b"], queryFn: async () => "ok" });
   expect(connection.get()).toBe("online");
 });
+
+it("refetches progress after any saved write, so a level-up shows whichever screen earned the XP", async () => {
+  const cache = userQueryClient(connectionMonitor(), () => {});
+  const progress = vi.fn(async () => ({ level: 1 })), today = vi.fn(async () => "tasks");
+  const stops = [new QueryObserver(cache, { queryKey: ["user", "alice", "progress"], queryFn: progress, staleTime: Infinity }).subscribe(() => {}),
+    new QueryObserver(cache, { queryKey: ["user", "alice", "today"], queryFn: today, staleTime: Infinity }).subscribe(() => {})];
+  await vi.waitFor(() => expect(progress).toHaveBeenCalledTimes(1));
+  // e.g. the board's Done drop: a write that is not the list's tick
+  await new MutationObserver(cache, { mutationFn: async () => "moved" }).mutate();
+  await vi.waitFor(() => expect(progress).toHaveBeenCalledTimes(2));
+  expect(today).toHaveBeenCalledTimes(1);
+  await new MutationObserver(cache, { mutationFn: async () => { throw new AccountTransportError("SAVE_FAILED"); } }).mutate().catch(() => {});
+  expect(progress).toHaveBeenCalledTimes(2);
+  stops.forEach(stop => stop());
+});

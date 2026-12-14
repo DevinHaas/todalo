@@ -380,6 +380,9 @@ export function todaySections(tasks: TaskDto[], now = new Date(), showCompleted 
   return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))), done };
 }
 
+/** The Inbox: open tasks without a project. A completed one (sub-tasks too) leaves as in Today; the toast's Undo brings it back. */
+export const inboxTasks = (tasks: TaskDto[]) => tasks.filter(task => task.projectId === null && task.status !== "done");
+
 const month = new Intl.DateTimeFormat("en-US", { month: "short" });
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long" });
 const pad = (value: number) => String(value).padStart(2, "0");

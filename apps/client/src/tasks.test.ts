@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { AccountTransportError } from "./errors";
 import {
-  browserTaskTransport, dueLabel, editedTask, operationId, taskKeys, taskMutations, todayHeading, todaySections,
+  browserTaskTransport, dueLabel, editedTask, inboxTasks, operationId, taskKeys, taskMutations, todayHeading, todaySections,
   type NewTask, type TaskDetails, type TaskDto, type TaskTransport, type TodayDto,
 } from "./tasks";
 import { Composer, TaskEditor, TaskView, TodayView } from "./views";
@@ -60,6 +60,19 @@ describe("Today read model", () => {
     ];
     expect(todaySections(tasks, now).done.map(item => item.id)).toEqual(["late", "early"]);
     expect(todaySections(tasks, now, true).done).toEqual([]);
+  });
+
+  it("keeps completed tasks and sub-tasks out of the Inbox; reopening brings them back", () => {
+    const tasks = [
+      task("open"), task("dated", { dueDate: local(9) }),
+      task("done", { status: "done", completedAt: local(4, 8) }),
+      task("done-dated", { status: "done", dueDate: local(9) }),
+      task("parent"), task("done-child", { parentId: "parent", status: "done" }), task("child", { parentId: "parent" }),
+      task("in-project", { projectId: "p" }),
+    ];
+    expect(inboxTasks(tasks).map(item => item.id)).toEqual(["open", "dated", "parent", "child"]);
+    const reopened = editedTask(tasks[2]!, { ...details, status: "todo" });
+    expect(inboxTasks([reopened]).map(item => item.id)).toEqual(["done"]);
   });
 
   it("reopens optimistically: back to todo with no completion time", () => {

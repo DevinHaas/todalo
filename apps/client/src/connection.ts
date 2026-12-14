@@ -51,9 +51,15 @@ export type ConnectionMonitor = ReturnType<typeof connectionMonitor>;
 export function userQueryClient(connection: ConnectionMonitor, onError: (error: Error) => void, onWriteError?: (error: Error, input: unknown, mutation: Mutation<unknown, unknown, unknown, unknown>) => void) {
   const failed = (error: Error) => { connection.failed(error); onError(error); };
   const reached = () => connection.reached();
-  return new QueryClient({
+  // Any saved write can earn XP (a tick, the board's Done column, a bulk or keyboard complete, a
+  // detail-view status, a ritual, a Coach accept): the progress read follows every one, so the
+  // level-up and badges (ProgressCelebrations) show right after it, whichever screen wrote.
+  // ponytail: one small progress GET per write; tag XP writes with `meta` if that ever shows up.
+  const progress = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] === "user" && query.queryKey[2] === "progress";
+  const cache: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError: failed, onSuccess: reached }),
-    mutationCache: new MutationCache({ onError: (error, input, _context, mutation) => { failed(error); onWriteError?.(error, input, mutation); }, onSuccess: reached }),
+    mutationCache: new MutationCache({ onError: (error, input, _context, mutation) => { failed(error); onWriteError?.(error, input, mutation); },
+      onSuccess: () => { reached(); void cache.invalidateQueries({ predicate: progress }); } }),
     defaultOptions: {
       // staleTime: a read under 30 s old is not refetched when another screen mounts it (tab
       // switches); live sync (sync.ts) patches or invalidates reads as changes happen anyway.
@@ -61,4 +67,5 @@ export function userQueryClient(connection: ConnectionMonitor, onError: (error: 
       mutations: { retry: false, networkMode: "always" },
     },
   });
+  return cache;
 }
