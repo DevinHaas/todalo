@@ -474,9 +474,7 @@ function Subtasks({ task, tree, onComplete, onOpen, onAdd }: {
         <CoachMark />
         <span className="sheet-subtask-title text-muted-foreground"><span className="sr-only">Coach draft, new sub-task: </span>{item.title}</span>
       </div>)}
-      {onAdd && (adding ? <div className="dialog quick-add inline-quick-add">
-        <Composer startOpen quick parentId={task.id} projectId={task.projectId} sectionId={task.sectionId} dueDate={() => null} onCancel={() => setAdding(false)} onCreate={onAdd} />
-      </div>
+      {onAdd && (adding ? <Composer startOpen parentId={task.id} projectId={task.projectId} sectionId={task.sectionId} dueDate={() => null} onCancel={() => setAdding(false)} onCreate={onAdd} />
         : <button type="button" className="sheet-add" onClick={() => setAdding(true)}><Plus />Add sub-task</button>)}
       {after.map(row)}
     </div>}

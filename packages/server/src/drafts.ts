@@ -61,7 +61,14 @@ export interface DraftItemDto {
   horizon?: Horizon;
   /** Coach actions: what an "edit" changes (also priority, status and labels of an "add", "subtask" or "move"). */
   changes?: DraftChanges;
+  /** 2026-12 interactive planning: where a pending time slot clashes (draftConflicts), worked out when the drafts are read. */
+  conflict?: DraftConflict;
 }
+/**
+ * A pending slot's clash, shown with its reason; accepting it stays the user's call. `hard`: with the
+ * real schedule (a task, a calendar event), the clock or midnight. Soft: with another pending change only.
+ */
+export interface DraftConflict { reason: string; hard: boolean }
 /**
  * Coach actions: a task's new title ("edit" only), status (never done: that is
  * "complete"), priority (1 highest) and labels added or removed by name (a
@@ -109,9 +116,10 @@ export interface DraftRecord { id: string; kind: DraftKind; period: string; summ
 export type NewDraftItem = Omit<DraftItemRecord, "id" | "state" | "parentItemId"> & { parentIndex?: number; projectIndex?: number };
 export interface NewDraft { kind: DraftKind; period: string; summary: string; items: NewDraftItem[]; overflow?: DraftOverflow[] }
 
-export const toDraftDto = (draft: DraftRecord): DraftDto => ({
+export const toDraftDto = (draft: DraftRecord, conflicts?: ReadonlyMap<string, DraftConflict>): DraftDto => ({
   id: draft.id, kind: draft.kind, period: draft.period, summary: draft.summary, createdAt: draft.createdAt.toISOString(),
   items: draft.items.map(item => ({
+    ...(conflicts?.has(item.id) && { conflict: conflicts.get(item.id)! }),
     id: item.id, op: item.op, taskId: item.taskId, title: item.title, start: item.startAt.toISOString(), end: item.endAt?.toISOString() ?? null,
     goalId: item.goalId, reason: item.reason, state: item.state, ...(item.criteria && { criteria: item.criteria }),
     ...(item.parentId && { parentId: item.parentId }), ...(item.parentItemId && { parentItemId: item.parentItemId }), ...(item.documentId && { documentId: item.documentId }),
@@ -131,6 +139,38 @@ export function draftCounts(items: readonly Pick<DraftItemDto, "op" | "state">[]
     const count = items.filter(item => item.op === op && item.state === "pending").length;
     return count ? [`${count} ${opWords[op](count)}`] : [];
   }).join(", ");
+}
+
+/**
+ * 2026-12 interactive planning: a draft that does not fit is still shown, its clashes marked. Each pending
+ * timed "add" or "move" is checked against the schedule as it is now (timed open tasks no pending change
+ * takes off their slot, and timed calendar events: hard), the clock (a start more than a quarter hour ago:
+ * hard), midnight (hard) and the other pending slots (soft). Calendar events are named only by their times.
+ */
+export function draftConflicts(drafts: readonly Pick<DraftRecord, "items">[], context: Pick<DayContext, "tasks" | "events">, zone: string, now: Date): Map<string, DraftConflict> {
+  const pending = drafts.flatMap(draft => draft.items.filter(item => item.state === "pending"));
+  // A task a pending change takes off its slot (moves, removes, completes, deletes) leaves that slot free.
+  const frees = new Set(pending.flatMap(item => item.taskId && ["add", "move", "remove", "complete", "delete"].includes(item.op) && !item.place?.keepsDate ? [item.taskId] : []));
+  const timed = pending.filter((item): item is typeof item & { endAt: Date } => (item.op === "add" || item.op === "move") && Boolean(item.endAt) && !item.place?.keepsDate);
+  const range = (start: Date, end: Date) => `${localParts(start, zone).time}–${localParts(end, zone).time}`;
+  const busy = [
+    ...context.tasks.filter(task => task.status !== "done" && task.dueDate && !frees.has(task.id) && localParts(task.dueDate, zone).time !== "00:00")
+      .map(task => ({ start: task.dueDate!, end: new Date(task.dueDate!.getTime() + minutesOf(task) * MINUTE), what: `“${task.title}”` })),
+    ...(context.events ?? []).filter(event => !event.allDay).map(event => ({ start: event.start, end: event.end, what: "a calendar event" })),
+  ];
+  const conflicts = new Map<string, DraftConflict>();
+  for (const item of timed) {
+    const [start, end] = [item.startAt, item.endAt];
+    const midnight = zonedTaskDate(plusDays(localParts(start, zone).day, 1), "00:00", zone)!;
+    const hit = busy.find(block => block.start < end && block.end > start);
+    const hard = start.getTime() < now.getTime() - 15 * MINUTE ? "Starts in the past"
+      : end > midnight ? "Runs past midnight"
+      : hit ? `Overlaps ${hit.what} (${range(hit.start, hit.end)})` : null;
+    if (hard) { conflicts.set(item.id, { reason: hard, hard: true }); continue; }
+    const other = timed.find(row => row !== item && row.startAt < end && row.endAt > start);
+    if (other) conflicts.set(item.id, { reason: `Overlaps “${other.title}” (${range(other.startAt, other.endAt)}), also proposed`, hard: false });
+  }
+  return conflicts;
 }
 
 // ---- The day plan the Coach drafts from ----
@@ -456,10 +496,10 @@ const cap = (text: string, length: number) => { const flat = text.replace(/\s+/g
 /**
  * The model's reply as draft items, validated as a whole: every ref is one the
  * facts offered (move and remove only non-fixed tasks scheduled today), each
- * task at most once, times today from now on, and nothing overlapping (tasks
- * or, ticket 28, calendar events). Overflow names tasks to plan or new ones. Any
- * violation rejects the whole draft (CoachModelError), so a half-sensible plan
- * never reaches the schedule.
+ * task at most once, times on the listed days. Overflow names tasks to plan or new ones. Any
+ * violation rejects the whole draft (CoachModelError). 2026-12: overlaps (tasks,
+ * calendar events, each other), passed starts and slots past midnight do not:
+ * the draft is kept and draftConflicts marks them where it shows.
  */
 export const parseDayDraft = (content: string, plan: DayPlan) => parseDraft(content, plan, false);
 /** Ticket 20: as parseDayDraft over the week's days; each item names its day. */
@@ -480,10 +520,7 @@ function parseDraft(content: string, plan: DayPlan | WeekPlan, week: boolean): O
   const { summary, items, overflow } = result.data;
   if (items.length > DRAFT_ITEM_LIMIT) fail("too many changes");
   if (overflow.length > DRAFT_ITEM_LIMIT) fail("too many tasks that do not fit");
-  // A quarter hour of slack: the model reads "now" a moment before it answers.
-  const earliest = plan.now.getTime() - 15 * MINUTE;
   const used = new Set<string>();
-  const placed: { start: number; end: number }[] = [];
   const drafted = items.map((item): NewDraftItem => {
     if (item.task) {
       if (used.has(item.task)) fail(`${item.task} appears twice`);
@@ -503,9 +540,8 @@ function parseDraft(content: string, plan: DayPlan | WeekPlan, week: boolean): O
     let start: Date;
     try { start = zonedTaskDate(day, item.start, plan.zone)!; } catch { return fail(`start "${item.start}"`); }
     const end = new Date(start.getTime() + item.minutes * MINUTE);
-    if (start.getTime() < earliest) fail(`${item.start} has passed`);
-    if (end.getTime() > zonedTaskDate(plusDays(day, 1), "00:00", plan.zone)!.getTime()) fail("ends after midnight");
-    placed.push({ start: start.getTime(), end: end.getTime() });
+    // 2026-12: a start that has passed, a slot past midnight or an overlap no longer rejects the draft:
+    // it is shown with the clash marked (draftConflicts), for the user and the Coach to resolve.
     const slot = { startAt: start, endAt: end, reason };
     if (item.op === "move") {
       const entry = plan.scheduled.get(item.task);
@@ -522,12 +558,6 @@ function parseDraft(content: string, plan: DayPlan | WeekPlan, week: boolean): O
     if (!title) fail("a new task without a title");
     if (item.goal && !plan.goals.has(item.goal)) fail(`unknown goal ${item.goal}`);
     return { op: "add", taskId: null, title, goalId: plan.goals.get(item.goal)?.goalId ?? null, seenUpdatedAt: null, ...slot };
-  });
-  // The schedule after the draft: what it keeps plus what it places.
-  const kept = [...plan.scheduled.values()].filter(entry => !used.has(entry.ref)).map(entry => ({ start: entry.start.getTime(), end: entry.end.getTime() }));
-  placed.forEach((block, index) => {
-    if ([...kept, ...placed.slice(index + 1)].some(other => other.start < block.end && other.end > block.start)) fail("two items overlap");
-    if (plan.events.some(event => event.start.getTime() < block.end && event.end.getTime() > block.start)) fail("an item overlaps a calendar event");
   });
   // Ticket 28: what did not fit, not placed. A task to plan or a new one, each once.
   const left = overflow.map((item): DraftOverflow => {
@@ -689,3 +719,13 @@ export function planDecline(draft: DraftRecord, itemIds: readonly string[] | und
  */
 export const draftDecisionInput = z.strictObject({ itemIds: z.array(z.string().min(1).max(100)).min(1).max(CHAT_DRAFT_ITEM_LIMIT).optional(), overflow: z.literal(true).optional() })
   .refine(input => !(input.itemIds && input.overflow));
+
+/**
+ * 2026-12 interactive planning: POST /coach/drafts/:id/items, the user's own edit of a proposed new task
+ * (`itemId`) or one more task added to the proposal (`itemId` null), as the row now reads: its title, its
+ * start (a time slot with `end`, else its due day at local midnight) and its project (null: the Inbox).
+ */
+export const draftItemInput = z.strictObject({
+  itemId: z.string().min(1).max(100).nullable(), title: z.string().trim().min(1).max(200),
+  start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }).nullable(), projectId: z.string().min(1).max(100).nullable(),
+}).refine(input => !input.end || (Date.parse(input.end) > Date.parse(input.start) && Date.parse(input.end) - Date.parse(input.start) <= 24 * 60 * MINUTE));

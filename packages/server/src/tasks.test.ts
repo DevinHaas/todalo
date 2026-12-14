@@ -119,6 +119,31 @@ describe("completeTask", () => {
     expect(task("alice-task")).toMatchObject({ status: "done", dueDate: new Date(2026, 9, 15) });
     await calendarSettled(); expect(boundary.calendar).toEqual([]);
   });
+
+  const subtasks = () => boundary.rows.tasks.push(
+    { id: "child", userId: "alice", parentId: "alice-task", title: "Child", status: "todo", dueDate: null, completedAt: null, recurrence: null, sortOrder: 1 },
+    { id: "grandchild", userId: "alice", parentId: "child", title: "Grandchild", status: "todo", dueDate: null, completedAt: null, recurrence: null, sortOrder: 2 },
+    { id: "done-child", userId: "alice", parentId: "alice-task", title: "Done", status: "done", dueDate: null, completedAt: new Date(2026, 0, 1), recurrence: null, sortOrder: 3 },
+  );
+
+  it("completes the open sub-tasks of a completed parent, every level, and leaves done ones as they were", async () => {
+    subtasks();
+    expect(await completeTask("alice", "alice-task")).toBe("completed");
+    expect(task("child")).toMatchObject({ status: "done" });
+    expect(task("grandchild")).toMatchObject({ status: "done" });
+    expect(task("child")!.completedAt).toBeInstanceOf(Date);
+    expect(task("done-child")!.completedAt).toEqual(new Date(2026, 0, 1));
+    expect(task("bob-task")).toMatchObject({ status: "todo" });
+  });
+
+  it("leaves the sub-tasks of a recurring parent open when it moves on to its next date", async () => {
+    subtasks();
+    const occurrence = new Date(2026, 9, 15);
+    Object.assign(task("alice-task")!, { dueDate: occurrence, recurrence: daily });
+    expect(await completeTask("alice", "alice-task", { occurrence })).toBe("completed");
+    expect(task("child")).toMatchObject({ status: "todo", completedAt: null });
+    expect(task("grandchild")).toMatchObject({ status: "todo", completedAt: null });
+  });
 });
 
 describe("updateTask", () => {

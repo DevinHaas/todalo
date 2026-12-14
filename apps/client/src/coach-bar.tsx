@@ -19,10 +19,15 @@ import { AddButton, usePhone } from "./mobile-nav";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Image, Mic, Paperclip, Sparkles, Square, X } from "lucide-react";
+import { ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, FileText, Hash, Image, Inbox, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
+import { DatePicker, DateSheet, type DateFields } from "./date-sheet";
+import { Dropdown, Popover } from "./popover";
+import { PendingConflict } from "./pending-changes";
+import { dateInputValue, isDueToday, isOverdue, localInstant, shortDateLabel } from "./tasks";
 import { freeLabel, planOffer } from "./plan-offer";
-import { coach, coachReads, goalReads, reads } from "./runtime";
-import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto } from "./coach";
+import { coach, coachReads, goalReads, projectReads, reads } from "./runtime";
+import { coachKeys, draftCounts, draftMutations, type CoachChatDto, type CoachDocumentDto, type DraftDto, type DraftItemDto } from "./coach";
+import { toasts } from "./toasts";
 import type { LiquidParams } from "./liquid";
 import { draftOps, type DraftOp } from "../../../packages/server/src/drafts";
 import { documentProblem } from "../../../packages/server/src/coach-documents";
@@ -45,7 +50,7 @@ import { speak, stopSpeaking, useDictation } from "./voice";
 import { LiquidPanel, useLiquidPanelToggle, useLiquidParams } from "./liquid-panel";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-  Button, Hint, List, Spinner, Textarea, cn,
+  Button, Hint, Input, List, Spinner, Textarea, cn,
 } from "./ui";
 
 /** Accepted in the picker (the server checks again, by kind). */
@@ -79,6 +84,24 @@ export function HideCoachBar() { useHiddenCoachBar(); return null; }
 export const useCoachBarOpen = () => useSyncExternalStore(barState.subscribe, () => barState.get().open);
 /** Back to the button in the corner. */
 const closeCoachBar = () => update({ open: false });
+
+/**
+ * 2026-12: deciding one pending item where it shows (a row, a card, a calendar block), stable across renders.
+ * A delete is decided in the Coach bar only (it asks to confirm); what the server leaves out (a clash) toasts why.
+ */
+export function usePendingDecide(userId: string, drafts: readonly DraftDto[] | undefined) {
+  const cache = useQueryClient();
+  const writes = useMemo(() => draftMutations(coach, cache, userId), [cache, userId]);
+  const latest = useRef(drafts);
+  latest.current = drafts;
+  return useMemo(() => (item: Pick<DraftItemDto, "id">, accept: boolean) => {
+    const draft = latest.current?.find(row => row.items.some(entry => entry.id === item.id));
+    if (!draft) return;
+    void writes.decide({ draftId: draft.id, accept, itemIds: [item.id] }).then(result => {
+      if (result.message) toasts.add({ title: result.message });
+    }, () => toasts.add({ title: accept ? "The change could not be accepted. Try again." : "The change could not be dropped. Try again." }));
+  }, [writes]);
+}
 
 /** Only with a Coach provider connected: without one there is no bar. */
 export function CoachBar({ userId }: { userId: string }) {
@@ -148,7 +171,9 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   useEffect(() => {
     if (!focus) return;
     if (prompt) setText(prompt);
-    field.current?.focus();
+    // preventScroll: the bar is already in view (sticky). Without it iOS pans the page to the field, the
+    // keyboard inset reads 0 (software-keyboard.ts), and the fixed liquid canvas drifts off the bar.
+    field.current?.focus({ preventScroll: true });
   }, [focus, prompt]);
   /** A message that didn't go through comes back into the field, unless something new was typed meanwhile. */
   const restore = (body: string) => setText(current => current.trim() ? current : body);
@@ -227,7 +252,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
   const chatDraft = drafts.data?.drafts.filter(item => item.kind === "chat" && (item.items.some(row => row.state === "pending") || item.overflow)).at(-1) ?? null;
   // 2026-12 Plan mode: else the Plan sidebar's day/week draft, decided here like a chat draft (pill, review).
   const planDraft = offer?.draftId ? drafts.data?.drafts.find(item => item.id === offer.draftId && (item.items.some(row => row.state === "pending") || item.overflow)) ?? null : null;
-  const draft = chatDraft ?? planDraft;
+  // 2026-12: the chat adds to the draft being planned (the newest open one), so that one is decided here.
+  const draft = [chatDraft, planDraft].filter((row): row is DraftDto => row !== null).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1) ?? null;
   useEffect(() => { if (planDraft) setBeat("act"); }, [planDraft?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- a new plan only
   // A: offered beside the closed Sprout (dismissable per plan kind); B: a chip in the open bar.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -310,6 +336,8 @@ function Bar({ userId, params }: { userId: string; params: LiquidParams }) {
       </section>}
       {open && offer?.drafting && <section aria-live="polite" data-plan-drafting="" className="flex items-center gap-1.5 rounded-xl border border-border bg-background p-3 text-sm text-muted-foreground shadow-popover"><Spinner />{planning}</section>}
       {open && draft && draft === planDraft && planDraft.summary && !reviewing && <section aria-label="The Coach's plan" data-plan-summary="" className="rounded-xl border border-border bg-background p-3 text-sm shadow-popover">{planDraft.summary}</section>}
+      {/* 2026-12: the new tasks proposed, editable in place before accepting (the review lists every change). */}
+      {open && draft && !reviewing && <ProposedTasks userId={userId} draft={draft} deciding={decide.isPending} onDecide={onDecide} />}
       {draft && reviewing && <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-background p-1 shadow-popover" data-coach-review="">
         <ChangeGroups draft={draft} deciding={decide.isPending || overflow.isPending}
           onDecide={onDecide} onOverflow={(schedule) => overflow.mutate({ draftId: draft.id, schedule })} />
@@ -418,11 +446,12 @@ function ChangeGroups({ draft, deciding, onDecide, onOverflow }: { draft: DraftD
               <span className={cn("truncate text-sm", item.op === "delete" && "text-destructive line-through", (item.op === "remove" || item.op === "complete") && "line-through")}>
                 <span className="sr-only">{opLabels[item.op]}: </span>{item.title}</span>
               <span className="text-xs text-muted-foreground">{draftTime(item, dayKey(new Date(item.start)) !== dayKey(new Date()), parentTitle(item))}</span>
+              <PendingConflict change={item} />
               {item.reason && <span className="text-xs text-muted-foreground">{item.reason}</span>}
             </div>
             <Button type="button" variant="ghost" size="icon-xs" disabled={deciding} aria-label={`Decline: ${opLabels[item.op].toLowerCase()} ${item.title}`} title="Decline"
               onClick={() => onDecide(false, [item.id])} data-draft-action="decline"><X /></Button>
-            <Button type="button" variant="ghost" size="icon-xs" disabled={deciding} aria-label={`Accept: ${opLabels[item.op].toLowerCase()} ${item.title}`} title="Accept"
+            <Button type="button" variant="ghost" size="icon-xs" disabled={deciding} aria-label={`Accept: ${opLabels[item.op].toLowerCase()} ${item.title}`} title={item.conflict ? `Accept anyway: ${item.conflict.reason}` : "Accept"}
               onClick={() => onDecide(true, [item.id])} data-draft-action="accept"><Check /></Button>
           </li>)}</List>}
       </section>;
@@ -433,6 +462,92 @@ function ChangeGroups({ draft, deciding, onDecide, onOverflow }: { draft: DraftD
       <Button type="button" size="sm" disabled={deciding} onClick={() => onOverflow(true)} data-draft-action="overflow-schedule">Yes</Button>
     </div>}
   </div>;
+}
+
+/** A proposed new task: a time slot, or only a day; `start`/`end` as the server takes them. */
+function slotOf(fields: Pick<DateFields, "date" | "start" | "end">) {
+  if (!fields.start) return { start: localInstant(fields.date), end: null };
+  const start = localInstant(fields.date, fields.start);
+  const end = fields.end ? localInstant(fields.date, fields.end) : "";
+  return { start, end: end > start ? end : new Date(Date.parse(start) + 30 * 60_000).toISOString() };
+}
+const clock = (iso: string) => { const date = new Date(iso); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
+
+/**
+ * 2026-12 interactive planning: the new tasks the Coach proposes, compact, each editable in place before it is
+ * accepted: its title, its day and from–to (the app's date picker), its project. "Add a task" puts one more in
+ * the proposal; ✓ and × decide one; "Accept these" all of them (a clash only warns).
+ */
+function ProposedTasks({ userId, draft, deciding, onDecide }: { userId: string; draft: DraftDto; deciding: boolean; onDecide(accept: boolean, itemIds?: string[]): void }) {
+  const cache = useQueryClient();
+  const writes = useMemo(() => draftMutations(coach, cache, userId), [cache, userId]);
+  const projects = useQuery(projectReads.list(userId)).data ?? [];
+  const edit = useMutation({ mutationFn: writes.editItem, meta: { action: () => "change the proposed task" } });
+  const [adding, setAdding] = useState("");
+  const proposed = draft.items.filter(item => item.state === "pending" && item.op === "add" && !item.taskId && !item.parentItemId);
+  if (!proposed.length) return null;
+  const save = (item: DraftItemDto | null, next: { title?: string; fields?: Pick<DateFields, "date" | "start" | "end">; projectId?: string | null }) => {
+    const fields = next.fields ?? (item ? { date: dateInputValue(item.start), start: item.end ? clock(item.start) : "", end: item.end ? clock(item.end) : "" } : { date: dayKey(new Date()), start: "", end: "" });
+    edit.mutate({ draftId: draft.id, itemId: item?.id ?? null, title: next.title ?? item?.title ?? "", ...slotOf(fields),
+      projectId: next.projectId !== undefined ? next.projectId : item?.place?.projectId ?? null });
+  };
+  const ids = proposed.map(item => item.id);
+  const clashing = proposed.filter(item => item.conflict).length;
+  return <section aria-label="Proposed tasks" data-proposed-tasks="" className="flex max-h-[40vh] flex-col overflow-y-auto rounded-xl border border-border bg-background p-1 shadow-popover">
+    {/* The app's task rows (views.tsx TaskRowBody): circle, title, then the date and the project on the meta line; content-visibility off so the date picker isn't clipped. */}
+    <ul aria-label="Tasks the Coach proposes">{proposed.map(item => <ProposedRow key={item.id} item={item} projects={projects} disabled={deciding || edit.isPending}
+      onSave={(next) => save(item, next)} onDecide={(accept) => onDecide(accept, [item.id])} />)}</ul>
+    <form className="flex items-center gap-3 px-2 pt-1" onSubmit={(event) => { event.preventDefault(); const title = adding.trim(); if (title) { save(null, { title }); setAdding(""); } }}>
+      <span className="flex w-5 shrink-0 justify-center text-muted-foreground"><Plus aria-hidden="true" className="size-4" /></span>
+      <Input aria-label="Add a task to the proposal" placeholder="Add a task" value={adding} maxLength={200} onChange={(event) => setAdding(event.target.value)}
+        className="h-7 border-0 px-0 text-sm shadow-none focus-visible:ring-0" data-proposed-add="" />
+      <Button type="button" size="xs" className="shrink-0 rounded-full" disabled={deciding} title={clashing ? `${clashing} of these clash: accepted as they are` : undefined}
+        onClick={() => onDecide(true, ids)} data-draft-action="accept-proposed"><Check />Accept these</Button>
+    </form>
+  </section>;
+}
+
+function ProposedRow({ item, projects, disabled, onSave, onDecide }: {
+  item: DraftItemDto; projects: { id: string; name: string }[]; disabled: boolean;
+  onSave(next: { title?: string; fields?: Pick<DateFields, "date" | "start" | "end">; projectId?: string | null }): void; onDecide(accept: boolean): void;
+}) {
+  const phone = usePhone();
+  const [title, setTitle] = useState(item.title);
+  const [dating, setDating] = useState(false);
+  useEffect(() => setTitle(item.title), [item.title]);
+  const fields: DateFields = { date: dateInputValue(item.start), start: item.end ? clock(item.start) : "", end: item.end ? clock(item.end) : "", recurrence: null };
+  const change = (next: Partial<DateFields>) => { if (next.date === "") return; onSave({ fields: { date: next.date ?? fields.date, start: next.start ?? fields.start, end: next.end ?? fields.end } }); };
+  const commit = () => { const next = title.trim(); if (next && next !== item.title) onSave({ title: next }); else setTitle(item.title); };
+  // As a task row's date chip: "Today 17:00-17:30", in the date's colour.
+  const due = { dueDate: item.start, dueDateEnd: item.end };
+  const when = shortDateLabel(due);
+  const dateClass = isOverdue(due) ? "pill due overdue" : isDueToday(due) ? "pill due today" : "pill due";
+  const project = item.place?.projectId ?? "";
+  const projectName = projects.find(row => row.id === project)?.name;
+  const action = "icon-button shrink-0 text-muted-foreground hover:text-foreground disabled:opacity-40";
+  return <li className="task-row mx-0 [content-visibility:visible] last:border-b-0" data-proposed-task={item.id} data-conflict={item.conflict ? item.conflict.hard ? "hard" : "soft" : undefined}>
+    <span className="checkbox" aria-hidden="true" />
+    <div className="row-body">
+      <Input aria-label="Task title" value={title} maxLength={200} disabled={disabled} onChange={(event) => setTitle(event.target.value)} onBlur={commit}
+        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } if (event.key === "Escape") setTitle(item.title); }}
+        className="task-title h-6 rounded-none border-0 p-0 text-base shadow-none focus-visible:ring-0" />
+      <div className="row-meta">
+        {phone ? <button type="button" className={dateClass} aria-label={`Date: ${when}`} disabled={disabled} onClick={() => setDating(true)}><CalendarDays />{when}</button>
+          : <Popover label={`Date: ${when}`} triggerClassName={dateClass} trigger={<><CalendarDays />{when}</>}>
+            {close => <DatePicker popover label={when} value={fields} onChange={change} close={close} />}
+          </Popover>}
+        {dating && <DateSheet label={when} value={fields} onChange={change} onClose={() => setDating(false)} />}
+        <PendingConflict change={item} />
+        <span className="ml-auto">
+          <Dropdown label="Project" value={project} className="pill project" options={[{ value: "", label: "Inbox" }, ...projects.map(row => ({ value: row.id, label: row.name }))]}
+            onChange={(value) => onSave({ projectId: value || null })} triggerContent={<>{projectName ?? "Inbox"}{projectName ? <Hash /> : <Inbox />}</>} />
+        </span>
+      </div>
+    </div>
+    <button type="button" className={action} disabled={disabled} aria-label={`Drop: ${item.title}`} title="Drop" onClick={() => onDecide(false)} data-draft-action="decline"><X /></button>
+    <button type="button" className={action} disabled={disabled} aria-label={`Accept: ${item.title}`} title={item.conflict ? `Accept anyway: ${item.conflict.reason}` : "Accept"}
+      onClick={() => onDecide(true)} data-draft-action="accept"><Check /></button>
+  </li>;
 }
 
 /** The Coach's reply: its key point first, the rest as a short list, the words that matter in bold; `brief`: the key point only. */

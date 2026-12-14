@@ -6,6 +6,7 @@ import type { TaskDetailsInput } from "../../../packages/server/src/task-input";
 import { AccountTransportError, nativeAccountError } from "./errors";
 import type { Feedback } from "./feedback";
 import { confirmingCriteria } from "./goals";
+import { subtreeIds, taskTree } from "../../../packages/db/src/task-parent-validation";
 
 export type { RecurrenceDto, TaskDto, TodayDto };
 /** Goals ticket 31: the horizons as the user reads them. */
@@ -269,7 +270,7 @@ export function taskMutations(transport: TaskTransport, cache: QueryClient, user
     return run;
   };
   const completed = optimistic<Completion, TaskDto | null>(cache, {
-    apply: ({ task }) => taskChanges(userId, tasks => tasks.map(item => item.id === task.id ? { ...item, status: "done" as const, completedAt: new Date().toISOString() } : item)),
+    apply: ({ task }) => taskChanges(userId, completeInList(task)),
     reconcile: (task) => task ? saved(task) : [],
     refresh: ({ task }, failed) => refresh(task.id, failed),
   });
@@ -460,6 +461,15 @@ export const todayDone = {
   get enabled() { try { return localStorage.getItem("todalo:today-done") !== "false"; } catch { return true; } },
   set(on: boolean) { try { localStorage.setItem("todalo:today-done", String(on)); } catch { /* private mode: unchanged */ } doneListeners.forEach(listener => listener()); },
   subscribe(listener: () => void) { doneListeners.add(listener); return () => { doneListeners.delete(listener); }; },
+};
+
+/**
+ * Optimistic completion in a task list (check-off and board drop into Done): a task done for good takes its
+ * open sub-tasks along (server completeSubtasks); a recurring one moves on and leaves them (the refresh shows its next date).
+ */
+export const completeInList = (task: Pick<TaskDto, "id" | "recurrence">) => (tasks: TaskDto[]): TaskDto[] => {
+  const done = new Set(task.recurrence ? [task.id] : subtreeIds(task.id, taskTree(tasks))), at = new Date().toISOString();
+  return tasks.map(item => done.has(item.id) && item.status !== "done" ? { ...item, status: "done" as const, completedAt: at } : item);
 };
 
 /** Reporting: completed tasks by the local day they were completed, latest day and latest task first. */

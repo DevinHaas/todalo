@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import {
-  accountShowEventsInput, calendarVisibilityInput,
-  type CalendarAccountDto, type CalendarEventDto, type CalendarVisibilityInput, type LiveTopic,
+  accountShowEventsInput, calendarEventMoveInput, calendarVisibilityInput,
+  type CalendarAccountDto, type CalendarEventDto, type CalendarEventMoveInput, type CalendarVisibilityInput, type LiveTopic,
 } from "@todalo/server/calendar-input";
 import type { NudgeDto } from "@todalo/server/nudges";
 import type { LiveChange } from "@todalo/server/live";
@@ -9,7 +9,7 @@ import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
 
 /** A cached provider event row as packages/server reads it (dates as Date). */
-export interface CalendarEventRecord { id: string; title: string; start: Date; end: Date; allDay: boolean; htmlLink: string | null; color: string }
+export interface CalendarEventRecord { id: string; title: string; start: Date; end: Date; allDay: boolean; htmlLink: string | null; color: string; readOnly?: string | null }
 
 export interface CalendarStore {
   /** Resolves the session user from cookies (browser) or bearer token (native). */
@@ -17,6 +17,8 @@ export interface CalendarStore {
   /** Browser origins allowed to write with an ambient cookie session (CSRF). */
   allowedOrigins: ReadonlySet<string>;
   events(userId: string): Promise<CalendarEventRecord[]>;
+  /** Moves an event in Google; null for a missing or foreign one, "read_only" when Todalo may not move it. */
+  moveEvent(userId: string, eventId: string, input: CalendarEventMoveInput): Promise<unknown>;
   accounts(userId: string): Promise<CalendarAccountDto[]>;
   /** Each write is false for a missing or foreign account (404). */
   setShowEvents(userId: string, accountId: string, show: boolean): Promise<boolean>;
@@ -39,11 +41,15 @@ const UNAUTHENTICATED = { code: "UNAUTHENTICATED", message: "Please sign in agai
 const FORBIDDEN = { code: "FORBIDDEN_ORIGIN", message: "This request was not sent by todalo." } as const;
 const INVALID = { code: "INVALID_INPUT", message: "Check your entry and try again." } as const;
 const NOT_FOUND = { code: "NOT_FOUND", message: "This calendar account does not exist or you do not have access to it." } as const;
+const READ_ONLY = { code: "EVENT_READ_ONLY", message: "You can't move this event from Todalo." } as const;
+const EVENT_NOT_FOUND = { code: "NOT_FOUND", message: "This event no longer exists. It may have been deleted in Google Calendar." } as const;
 const SAVE_FAILED = { code: "SAVE_FAILED", message: "Your changes could not be saved. Try again." } as const;
 
 export const toCalendarEventDto = (event: CalendarEventRecord): CalendarEventDto => ({
   id: event.id, title: event.title, start: event.start.toISOString(), end: event.end.toISOString(),
   allDay: event.allDay, htmlLink: event.htmlLink, color: event.color,
+  // Only when set: a movable event's DTO is unchanged for older clients.
+  ...(event.readOnly && { readOnly: (["calendar", "organizer", "type"] as const).find(reason => reason === event.readOnly) ?? "calendar" }),
 });
 
 /** Only the header that authenticated the request: bearer wins and cookies are then ignored. */
@@ -76,6 +82,19 @@ export function createCalendarRoutes(store: CalendarStore) {
       const userId = await store.verify(request.headers);
       if (!userId) return status(401, UNAUTHENTICATED);
       return { events: (await store.events(userId)).map(toCalendarEventDto) };
+    })
+    .patch("/calendar/events/:id", async ({ request, params, body, status }) => {
+      const userId = await writeUser(store, request);
+      if (userId === "forbidden") return status(403, FORBIDDEN);
+      if (!userId) return status(401, UNAUTHENTICATED);
+      const input = calendarEventMoveInput.safeParse(body);
+      if (!input.success) return status(400, INVALID);
+      let moved: unknown;
+      try { moved = await store.moveEvent(userId, params.id, input.data); } catch { return status(502, SAVE_FAILED); }
+      if (moved === null) return status(404, EVENT_NOT_FOUND);
+      if (moved === "read_only") return status(409, READ_ONLY);
+      store.publish(userId, "calendar");
+      return { ok: true as const };
     })
     .get("/calendar/accounts", async ({ request, status }) => {
       const userId = await store.verify(request.headers);

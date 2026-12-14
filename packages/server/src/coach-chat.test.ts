@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CoachModelError } from "./coach";
 import { chatExtras, chatFacts, chatMessages, chatSchema, parseChatReply, replyBlocks, tidyIntent } from "./coach-chat";
-import { weekPlan, type DraftTask } from "./drafts";
+import { draftConflicts, weekPlan, type DraftRecord, type DraftTask } from "./drafts";
 import { staleTasks } from "./task-dto";
 
 // Zurich, Monday 9 Feb 2026, 09:10 local.
@@ -306,6 +306,48 @@ describe("stale tasks (ticket 32)", () => {
 
   it("keeps only in a tidy-up", () => {
     expect(parseChatReply(reply([item("keep", { task: "t1" })]), plan).reply).toMatch(/keeping t1/);
+  });
+});
+
+describe("interactive planning (2026-12)", () => {
+  const context = { tasks: [task("run"), task("talk", { dueDate: new Date("2026-02-09T13:00:00Z"), dueDateEnd: new Date("2026-02-09T14:00:00Z") })] };
+  const pending = (id: string, title: string, start: string, end: string, extra: Partial<DraftRecord["items"][number]> = {}) =>
+    ({ id, op: "add" as const, taskId: null, title, startAt: new Date(start), endAt: new Date(end), goalId: null, reason: "", seenUpdatedAt: null, state: "pending" as const, ...extra });
+  const draft = (items: DraftRecord["items"]): DraftRecord => ({ id: "d", kind: "chat", period: "2026-02-09", summary: "", createdAt: now, items });
+
+  it("marks clashes: with a task or event (hard), the clock or midnight (hard), another proposal (soft); a moved task frees its slot", () => {
+    const events = [{ title: "Dentist", start: new Date("2026-02-10T09:00:00Z"), end: new Date("2026-02-10T10:00:00Z"), allDay: false }];
+    const conflicts = draftConflicts([draft([
+      pending("talk-clash", "Call", "2026-02-09T13:15:00Z", "2026-02-09T13:45:00Z"),
+      pending("event", "Gym", "2026-02-10T09:30:00Z", "2026-02-10T10:30:00Z"),
+      pending("past", "Late", "2026-02-09T07:00:00Z", "2026-02-09T07:30:00Z"),
+      pending("night", "Night", "2026-02-09T22:30:00Z", "2026-02-09T23:30:00Z"),
+      pending("a", "Read", "2026-02-11T08:00:00Z", "2026-02-11T09:00:00Z"),
+      pending("b", "Write", "2026-02-11T08:30:00Z", "2026-02-11T09:30:00Z"),
+      pending("fine", "Walk", "2026-02-12T08:00:00Z", "2026-02-12T09:00:00Z"),
+    ])], { ...context, events }, zone, now);
+    expect(Object.fromEntries(conflicts)).toEqual({
+      "talk-clash": { reason: "Overlaps “talk” (14:00–15:00)", hard: true },
+      event: { reason: "Overlaps a calendar event (10:00–11:00)", hard: true },
+      past: { reason: "Starts in the past", hard: true },
+      night: { reason: "Runs past midnight", hard: true },
+      a: { reason: "Overlaps “Write” (09:30–10:30), also proposed", hard: false },
+      b: { reason: "Overlaps “Read” (09:00–10:00), also proposed", hard: false },
+    });
+    // Moving "talk" elsewhere frees 14:00 for the call.
+    const moved = draftConflicts([draft([pending("talk-clash", "Call", "2026-02-09T13:15:00Z", "2026-02-09T13:45:00Z"), pending("m", "talk", "2026-02-10T13:00:00Z", "2026-02-10T14:00:00Z", { op: "move", taskId: "talk" })])], context, zone, now);
+    expect(moved.size).toBe(0);
+  });
+
+  it("tells the Coach where its pending changes clash", () => {
+    const open = [draft([pending("i1", "Call", "2026-02-09T13:15:00Z", "2026-02-09T13:45:00Z")])];
+    const extras = { ...chatExtras(plan, context, [], open), conflicts: draftConflicts(open, context, zone, now) };
+    const facts = chatFacts(plan, new Map(), extras);
+    expect(facts.pending).toEqual([{ ref: "c1", op: "add", title: "Call", day: "2026-02-09", start: "14:15", minutes: 30, conflict: "Overlaps “talk” (14:00–15:00)" }]);
+  });
+
+  it("a new task over another clashes but is kept (draftConflicts marks it), not rejected", () => {
+    expect(parseChatReply(reply([item("add", { title: "Clash", day: "2026-02-09", start: "14:15", minutes: 30 })]), plan).draft!.items).toHaveLength(1);
   });
 });
 

@@ -102,7 +102,7 @@ export function DueRitualsNav({ due, onStart }: { due: readonly RitualKind[]; on
  */
 export function ReadyRituals({ due, onStart, onDismiss }: { due: readonly RitualKind[]; onStart: (kind: RitualKind) => void; onDismiss: (kind: RitualKind) => void }) {
   if (!due.length) return null;
-  return <section className="ui mt-3 mb-1 flex flex-col rounded-2xl border border-border bg-card/60 py-1 pr-1.5 pl-1.5 md:hidden" aria-label="Ready rituals" data-region="ready-rituals">
+  return <section className="ui mb-6 flex flex-col rounded-2xl border border-border bg-card/60 py-1 pr-1.5 pl-1.5 md:hidden" aria-label="Ready rituals" data-region="ready-rituals">
     {due.map(kind => {
       const Icon = ritualIcons[kind];
       return <div key={kind} className="flex items-center gap-1">

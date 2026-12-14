@@ -140,6 +140,35 @@ describe("calendar settings writes", () => {
   });
 });
 
+describe("moving an event", () => {
+  type Event = { id: string; start: string; end: string; allDay: boolean; readOnly?: string };
+  const events = async (user: string) => ((await (await call("GET", "/api/v1/calendar/events", { user })).json()) as { events: Event[] }).events;
+  const move = (id: string, body: unknown, user = "alice") => call("PATCH", `/api/v1/calendar/events/${encodeURIComponent(id)}`, { user, body });
+
+  it("moves a timed event keeping its length, and an all-day one by whole days", async () => {
+    expect((await move("cal-work:standup", { allDay: false, start: "2026-10-16T14:00:00.000Z" })).status).toBe(200);
+    expect((await move("cal-home:trip", { allDay: true, start: "2026-10-20" })).status).toBe(200);
+    expect((await events("alice")).map(({ id, start, end, allDay }) => ({ id, start, end, allDay }))).toEqual([
+      { id: "cal-work:standup", start: "2026-10-16T14:00:00.000Z", end: "2026-10-16T14:15:00.000Z", allDay: false },
+      { id: "cal-home:trip", start: "2026-10-20T00:00:00.000Z", end: "2026-10-21T00:00:00.000Z", allDay: true },
+    ]);
+  });
+
+  it("takes an explicit end, refuses read-only, foreign and malformed moves", async () => {
+    expect((await move("cal-work:standup", { allDay: false, start: "2026-10-15T10:00:00Z", end: "2026-10-15T11:30:00Z" })).status).toBe(200);
+    expect((await events("alice"))[0]).toMatchObject({ start: "2026-10-15T10:00:00.000Z", end: "2026-10-15T11:30:00.000Z" });
+    google.get("bob@cal")![0]!.readOnly = "organizer";
+    await fixture.store.resync("bob", "acct-bob");
+    expect((await events("bob"))[0]).toMatchObject({ readOnly: "organizer" });
+    expect((await move("cal-bob:secret", { allDay: false, start: "2026-10-15T12:00:00Z" }, "bob")).status).toBe(409);
+    expect((await move("cal-bob:secret", { allDay: false, start: "2026-10-15T12:00:00Z" })).status).toBe(404);
+    for (const body of [{}, { allDay: true, start: "2026-10-20T00:00:00Z" }, { allDay: false, start: "2026-10-20" }, { allDay: false, start: "2026-10-15T12:00:00Z", end: "2026-10-15T11:00:00Z" }]) {
+      expect((await move("cal-work:standup", body)).status).toBe(400);
+    }
+    expect((await call("PATCH", "/api/v1/calendar/events/cal-work:standup", { cookie: "alice", origin: "https://evil.example", body: { allDay: true, start: "2026-10-20" } })).status).toBe(403);
+  });
+});
+
 /** Reads SSE frames from a stream response until `count` non-heartbeat frames arrived. */
 async function frames(response: Response, count: number) {
   const reader = response.body!.getReader();

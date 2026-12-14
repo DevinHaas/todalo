@@ -292,7 +292,7 @@ export const slideStyle = (offset: number, phase: SlidePhase): CSSProperties => 
 
 /**
  * The cue behind the + (styles.css .coach-rail): at rest a small glass tab peeks out to the left
- * with the Coach's face; pressed, it opens into the track, chevrons drifting left; dragged,
+ * with the Coach's face; once the + starts sliding, it opens into the track, chevrons drifting left; dragged,
  * the face at its end grows and fills in as the + nears it.
  */
 export function CoachRail({ size, progress, phase, teach }: { size: number; progress: number; phase: SlidePhase; teach: boolean }) {

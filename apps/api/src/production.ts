@@ -4,27 +4,34 @@ import { labels, projects, userSettings } from "@todalo/db/schema";
 import { eq } from "drizzle-orm";
 import { connectSpeech } from "./speech";
 import { commitRambleTodos } from "./commit";
-import { createSemanticProcessor } from "./semantic-llm";
+import { createSemanticProcessor, pickSemantic } from "./semantic-llm";
 import { getVoiceSettings } from "@todalo/server/voice-store";
+import { getCoachProvider } from "@todalo/server/coach-store";
+import { createCoachModel } from "@todalo/server/coach";
 import type { ApiDependencies } from "./app";
 
 export function productionDependencies(): ApiDependencies {
   const authUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
   const origins = (process.env.RAMBLE_ALLOWED_ORIGINS ?? new URL(authUrl).origin).split(",").map((origin) => origin.trim());
+  const semantic = createSemanticProcessor();
   return {
     allowedOrigins: new Set(origins),
     verify: async (headers) => (await auth.api.getSession({ headers }))?.user.id ?? null,
     preferences: async (userId) => {
-      const [settings, owned, ownedLabels, voice] = await Promise.all([
+      const [settings, owned, ownedLabels, voice, own] = await Promise.all([
         db.select().from(userSettings).where(eq(userSettings.userId, userId)),
         db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.userId, userId)),
         db.select({ id: labels.id, name: labels.name }).from(labels).where(eq(labels.userId, userId)),
         getVoiceSettings(userId).catch(() => null),
+        getCoachProvider(userId).catch(() => null),
       ]);
-      return { smartRecognition: settings[0]?.smartDateRecognitionEnabled ?? true, projectIds: new Set(owned.map((project) => project.id)), projects: owned, labels: ownedLabels, speechKey: voice?.apiKey ?? null, speechHosted: voice?.hosted ?? false };
+      // voice.hosted is the paid-plan check (Pro, Lifetime, trial), shared with hosted voice.
+      const hosted = voice?.hosted ?? false;
+      return { smartRecognition: settings[0]?.smartDateRecognitionEnabled ?? true, projectIds: new Set(owned.map((project) => project.id)), projects: owned, labels: ownedLabels, speechKey: voice?.apiKey ?? null, speechHosted: hosted,
+        semantic: pickSemantic(semantic, hosted, own && createCoachModel(own)) };
     },
     speech: connectSpeech,
-    semantic: createSemanticProcessor(),
+    semantic,
     commit: commitRambleTodos,
   };
 }

@@ -1,7 +1,7 @@
 // Pure connected-calendar schemas, DTOs and the live-stream contract (zod only, client-safe).
 import { z } from "zod";
 
-/** A provider event as Today/Upcoming render it: read-only, opened through `htmlLink`. */
+/** A provider event as Today/Upcoming render it, opened through `htmlLink`; movable unless `readOnly`. */
 export interface CalendarEventDto {
   id: string;
   title: string;
@@ -11,6 +11,41 @@ export interface CalendarEventDto {
   allDay: boolean;
   htmlLink: string | null;
   color: string;
+  /** Why it can't be moved from Todalo: a read-only calendar, someone else's event, or a kind Google keeps fixed (birthdays). */
+  readOnly?: EventReadOnly | null;
+}
+export type EventReadOnly = "calendar" | "organizer" | "type";
+
+/**
+ * PATCH /api/v1/calendar/events/:id — move an event (only that occurrence of a
+ * recurring one). All-day: `start` is the day (yyyy-MM-dd). Timed: an ISO instant.
+ * Without `end` the event keeps its length.
+ */
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoInstant = z.string().max(40).refine(value => !Number.isNaN(Date.parse(value)) && value.includes("T"));
+export const calendarEventMoveInput = z.union([
+  z.object({ allDay: z.literal(true), start: isoDay, end: isoDay.optional() }).strict(),
+  z.object({ allDay: z.literal(false), start: isoInstant, end: isoInstant.optional() }).strict(),
+]).refine(input => !input.end || (input.allDay ? input.end > input.start : Date.parse(input.end) > Date.parse(input.start)), "end must be after start");
+export type CalendarEventMoveInput = z.infer<typeof calendarEventMoveInput>;
+
+const DAY_MS = 86_400_000;
+/**
+ * Where a move puts the event, in the DTO's terms (all-day days as UTC midnights).
+ * Shared by the server's Google write and the client's optimistic move, so both agree.
+ * Its length is kept: whole days for all-day, the exact span for timed; an all-day
+ * event given a time lasts an hour, a timed one made all-day one day.
+ */
+export function movedEvent(event: Pick<CalendarEventDto, "start" | "end" | "allDay">, input: CalendarEventMoveInput): Pick<CalendarEventDto, "start" | "end" | "allDay"> {
+  const length = Date.parse(event.end) - Date.parse(event.start);
+  if (input.allDay) {
+    const start = Date.parse(`${input.start}T00:00:00.000Z`);
+    const end = input.end ? Date.parse(`${input.end}T00:00:00.000Z`) : start + (event.allDay ? Math.max(1, Math.round(length / DAY_MS)) * DAY_MS : DAY_MS);
+    return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), allDay: true };
+  }
+  const start = Date.parse(input.start);
+  const end = input.end ? Date.parse(input.end) : start + (event.allDay ? 3_600_000 : length);
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), allDay: false };
 }
 
 /** One linked Google account on the settings screen. Never carries provider tokens. */

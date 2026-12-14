@@ -17,7 +17,7 @@ const SAVE_FAILED = { code: "SAVE_FAILED", message: "Your changes could not be s
 
 export interface ApiDependencies {
   verify(headers: Headers): Promise<string | null>;
-  preferences(userId: string): Promise<{ smartRecognition: boolean; projectIds: Set<string>; projects: SemanticProject[]; labels: SemanticProject[]; speechKey?: string | null; speechHosted?: boolean }>;
+  preferences(userId: string): Promise<{ smartRecognition: boolean; projectIds: Set<string>; projects: SemanticProject[]; labels: SemanticProject[]; speechKey?: string | null; speechHosted?: boolean; /** This user's task model (pickSemantic); the server's when omitted. */ semantic?: SemanticProcessor }>;
   speech: typeof connectSpeech;
   semantic: SemanticProcessor;
   commit: typeof commitRambleTodos;

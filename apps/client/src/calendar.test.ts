@@ -4,10 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import {
-  browserCalendarTransport, browserLiveTransport, calendarKeys, calendarMutations, eventDayKey, nativeLiveTransport, parseAccounts, parseEvents, reopenLive, startLiveUpdates,
+  browserCalendarTransport, browserLiveTransport, calendarKeys, calendarMutations, dropMove, eventDayKey, eventFields, pickedMove, nativeLiveTransport, parseAccounts, parseEvents, reopenLive, startLiveUpdates,
   type CalendarAccountDto, type CalendarEventDto, type CalendarTransport, type LiveListener,
 } from "./calendar";
-import { CalendarSettings, type CalendarActions } from "./calendar-views";
+import { CalendarSettings, EventMoveProvider, EventRow, type CalendarActions } from "./calendar-views";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
 import { AccountTransportError } from "./errors";
@@ -68,6 +68,7 @@ describe("calendar settings writes", () => {
     showEvents: async () => { if (fail) throw new AccountTransportError("SAVE_FAILED"); },
     setVisible: async () => { if (fail) throw new AccountTransportError("SAVE_FAILED"); },
     resync: async () => {}, disconnect: async () => {},
+    moveEvent: async () => { if (fail) throw new AccountTransportError("EVENT_READ_ONLY"); },
   });
 
   it("flips toggles at once, rolls back a failed save and refetches events", async () => {
@@ -83,6 +84,80 @@ describe("calendar settings writes", () => {
     await run(ok.showEvents, { accountId: "a", showEvents: false });
     expect(cache.getQueryData<CalendarAccountDto[]>(calendarKeys.accounts("u"))![0].showEvents).toBe(false);
     expect(cache.getQueryState(calendarKeys.events("u"))!.isInvalidated).toBe(true);
+  });
+});
+
+describe("moving an event", () => {
+  const standup = event("Standup", "2026-12-14T09:00:00.000Z", "2026-12-14T09:30:00.000Z");
+  const lunch = event("Lunch", "2026-12-14T12:00:00.000Z", "2026-12-14T13:00:00.000Z", { id: "lunch" });
+  const transport = (move: CalendarTransport["moveEvent"]): CalendarTransport => ({
+    events: async () => [], accounts: async () => [], showEvents: async () => {}, setVisible: async () => {}, resync: async () => {}, disconnect: async () => {}, moveEvent: move,
+  });
+  const run = (cache: QueryClient, writes: ReturnType<typeof calendarMutations>, input: unknown) => cache.getMutationCache().build(cache, writes.moveEvent as never).execute(input as never);
+
+  it("moves it at once, keeping its length and the list in time order", async () => {
+    const cache = new QueryClient();
+    cache.setQueryData(calendarKeys.events("u"), [standup, lunch]);
+    let release!: () => void;
+    const sent = vi.fn(() => new Promise<void>(resolve => { release = resolve; }));
+    const moving = run(cache, calendarMutations(transport(sent), cache, "u"), { event: standup, input: { allDay: false, start: "2026-12-14T14:00:00.000Z" } });
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith(standup.id, { allDay: false, start: "2026-12-14T14:00:00.000Z" }));
+    expect(cache.getQueryData<CalendarEventDto[]>(calendarKeys.events("u"))!.map(item => [item.title, item.start, item.end])).toEqual([
+      ["Lunch", lunch.start, lunch.end], ["Standup", "2026-12-14T14:00:00.000Z", "2026-12-14T14:30:00.000Z"]]);
+    release();
+    await moving;
+  });
+
+  it("puts it back when Google refuses", async () => {
+    const cache = new QueryClient();
+    cache.setQueryData(calendarKeys.events("u"), [standup, lunch]);
+    const refused = run(cache, calendarMutations(transport(async () => { throw new AccountTransportError("EVENT_READ_ONLY"); }), cache, "u"), { event: standup, input: { allDay: true, start: "2026-12-20" } });
+    await expect(refused).rejects.toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(cache.getQueryData(calendarKeys.events("u"))).toEqual([standup, lunch]);
+  });
+
+  it("turns a date-picker change into a move: new day keeps the length, no time is all-day, an end only when set", () => {
+    process.env.TZ = "Europe/Zurich";
+    const meeting = event("Meeting", "2026-12-14T09:00:00.000Z", "2026-12-14T10:30:00.000Z"); // 10:00–11:30 local
+    expect(eventFields(meeting)).toEqual({ date: "2026-12-14", start: "10:00", end: "11:30", recurrence: null });
+    expect(pickedMove(meeting, { date: "2026-12-16" })).toEqual({ allDay: false, start: "2026-12-16T09:00:00.000Z" });
+    expect(pickedMove(meeting, { start: "", end: "" })).toEqual({ allDay: true, start: "2026-12-14" });
+    expect(pickedMove(meeting, { end: "12:00" })).toEqual({ allDay: false, start: "2026-12-14T09:00:00.000Z", end: "2026-12-14T11:00:00.000Z" });
+    expect(pickedMove(meeting, { end: "09:00" })).toBeNull(); // before the start: ignored, nothing changes
+    expect(pickedMove(meeting, { date: "" })).toBeNull();
+    const holiday = event("Holiday", "2026-12-24T00:00:00.000Z", "2026-12-25T00:00:00.000Z", { allDay: true });
+    expect(pickedMove(holiday, { date: "2026-12-26" })).toEqual({ allDay: true, start: "2026-12-26" });
+    expect(pickedMove(holiday, { date: "2026-12-24", start: "15:00" })).toEqual({ allDay: false, start: "2026-12-24T14:00:00.000Z" });
+  });
+
+  it("turns a drop into a move by time, never by a stored order", () => {
+    process.env.TZ = "Europe/Zurich";
+    const meeting = event("Meeting", "2026-12-14T09:00:00.000Z", "2026-12-14T09:30:00.000Z"); // 10:00 local
+    const lunch = { start: "2026-12-15T11:00:00.000Z", end: "2026-12-15T12:00:00.000Z", allDay: false };
+    expect(dropMove(meeting, { kind: "grid", day: "2026-12-15", minutes: 14 * 60 + 15 })).toEqual({ allDay: false, start: "2026-12-15T13:15:00.000Z" });
+    expect(dropMove(meeting, { kind: "month", day: "2026-12-18" })).toEqual({ allDay: false, start: "2026-12-18T09:00:00.000Z" });
+    expect(dropMove(meeting, { kind: "allDay", day: "2026-12-18" })).toEqual({ allDay: true, start: "2026-12-18" });
+    expect(dropMove(meeting, { kind: "list", day: "2026-12-15", before: lunch })).toEqual({ allDay: false, start: "2026-12-15T12:00:00.000Z" });
+    expect(dropMove(meeting, { kind: "list", day: "2026-12-15", after: lunch })).toEqual({ allDay: false, start: "2026-12-15T10:30:00.000Z" });
+    expect(dropMove(meeting, { kind: "list", day: "2026-12-16" })).toEqual({ allDay: false, start: "2026-12-16T09:00:00.000Z" });
+    expect(dropMove(meeting, { kind: "list", day: "2026-12-14" })).toBeNull();
+    const holiday = event("Holiday", "2026-12-24T00:00:00.000Z", "2026-12-25T00:00:00.000Z", { allDay: true });
+    expect(dropMove(holiday, { kind: "list", day: "2026-12-27", before: lunch })).toEqual({ allDay: true, start: "2026-12-27" });
+    expect(dropMove(holiday, { kind: "grid", day: "2026-12-24", minutes: 9 * 60 })).toEqual({ allDay: false, start: "2026-12-24T08:00:00.000Z" });
+  });
+
+  it("offers the date button on movable events and says why a read-only one can't move", () => {
+    const row = (item: CalendarEventDto) => renderToStaticMarkup(createElement(EventMoveProvider, { value: () => {} }, createElement(EventRow, { event: item })));
+    expect(row(standup)).toContain('aria-label="Change date of Standup"');
+    const fixed = row({ ...standup, readOnly: "organizer" });
+    expect(fixed).toContain('title="Only the organizer can move this event."');
+    expect(fixed).not.toContain("Change date");
+    expect(renderToStaticMarkup(createElement(EventRow, { event: standup }))).not.toContain("Change date"); // no mover: a plain link
+  });
+
+  it("keeps only known read-only reasons from the server", () => {
+    const parsed = parseEvents({ events: [{ ...standup, readOnly: "organizer" }, { ...lunch, readOnly: "<script>" }] });
+    expect(parsed.map(item => item.readOnly)).toEqual(["organizer", undefined]);
   });
 });
 

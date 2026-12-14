@@ -135,12 +135,25 @@ export async function completeTask(userId: string, id: string, request: Completi
       .returning();
     if (!row) continue;
     written?.(row);
+    if (plan.patch.status === "done") await completeSubtasks(userId, id);
     // The occurrence just completed (`task` is the row before a recurring one moved on).
     await recordTaskProgress(userId, task);
     if (plan.patch.dueDate) syncToCalendarLater(userId, id);
     return "completed";
   }
   return "changed";
+}
+
+/**
+ * A task done for good takes its open sub-tasks (all levels) with it, as in Todoist. A recurring
+ * task that moves on to its next date is not done, so its sub-tasks stay as they are (they are
+ * ordinary tasks; nothing resets them). Undoing the parent does not reopen them.
+ * ponytail: no progress events for the sub-tasks; the parent's completion is the one that counts.
+ */
+async function completeSubtasks(userId: string, id: string) {
+  const descendants = subtreeIds(id, taskTree(await ownedTaskTree(userId))).slice(1);
+  if (descendants.length) await db.update(tasks).set({ status: "done", completedAt: new Date() })
+    .where(and(inArray(tasks.id, descendants), eq(tasks.userId, userId), ne(tasks.status, "done")));
 }
 
 const same = <T,>(column: Parameters<typeof eq>[0], value: T | null) => value === null ? isNull(column) : eq(column, value);
@@ -210,7 +223,7 @@ export async function updateTask(userId: string, input: UpdateTaskInput, options
   // What the event shows changed (two-way sync keeps title and times in step).
   if (["dueDate", "dueDateEnd", "title", "description"].some(field => field in data) && (owned.dueDate || owned.googleCalendarEventId || data.dueDate)) syncToCalendarLater(userId, id);
   if (row) written?.(row);
-  if (row && data.status === "done" && owned.status !== "done") await recordTaskProgress(userId, owned);
+  if (row && data.status === "done" && owned.status !== "done") await Promise.all([recordTaskProgress(userId, owned), completeSubtasks(userId, id)]);
   if (row && reopened) await forgetTaskProgress(userId, id);
   return "updated";
 }

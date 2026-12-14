@@ -7,7 +7,8 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { calendar_v3 } from "googleapis";
 import { db } from "@todalo/db";
 import { account, calendarEvents, syncedCalendars, tasks } from "@todalo/db/schema";
-import { inboundPatch, listEventChanges } from "./calendar-inbound";
+import { eventReadOnly, googleTimes, inboundPatch, listEventChanges } from "./calendar-inbound";
+import { movedEvent, type CalendarEventMoveInput } from "./calendar-input";
 
 type SyncedCalendar = typeof syncedCalendars.$inferSelect;
 
@@ -61,7 +62,7 @@ type CalendarClient = Awaited<ReturnType<typeof getCalendarClientForAccount>>;
 // its changes flow back into the tasks pushed to that calendar.
 export async function syncCalendar(cal: SyncedCalendar, client?: Pick<CalendarClient, "events">): Promise<{ changed: boolean }> {
   const calendar = client ?? await getCalendarClientForAccount(cal.userId, cal.accountId);
-  const { items, nextSyncToken, reset } = await listEventChanges((params) => calendar.events.list(params), cal.googleCalendarId, cal.syncToken ?? null);
+  const { items, nextSyncToken, reset, accessRole } = await listEventChanges((params) => calendar.events.list(params), cal.googleCalendarId, cal.syncToken ?? null);
   let changed = reset;
   if (cal.tasksOnly) changed = await applyTaskEvents(cal.userId, items);
   else {
@@ -86,6 +87,7 @@ export async function syncCalendar(cal: SyncedCalendar, client?: Pick<CalendarCl
         allDay: !event.start?.dateTime,
         eventType: event.eventType ?? null,
         htmlLink: event.htmlLink ?? null,
+        readOnly: eventReadOnly(event, accessRole),
       });
     }
     for (let i = 0; i < cancelled.length; i += 500)
@@ -94,13 +96,42 @@ export async function syncCalendar(cal: SyncedCalendar, client?: Pick<CalendarCl
       await db.insert(calendarEvents).values(rows.slice(i, i + 500)).onConflictDoUpdate({
         target: [calendarEvents.calendarId, calendarEvents.googleEventId],
         set: { title: sql`excluded.title`, start: sql`excluded.start`, end: sql`excluded."end"`, allDay: sql`excluded.all_day`,
-          eventType: sql`excluded.event_type`, htmlLink: sql`excluded.html_link`, updatedAt: new Date() },
+          eventType: sql`excluded.event_type`, htmlLink: sql`excluded.html_link`, readOnly: sql`excluded.read_only`, updatedAt: new Date() },
       });
     if (cancelled.length || rows.length) changed = true;
   }
 
   await db.update(syncedCalendars).set({ syncToken: nextSyncToken, syncedAt: new Date() }).where(eq(syncedCalendars.id, cal.id));
   return { changed };
+}
+
+/**
+ * Moves one cached event in Google (the user dragged or re-dated it) and caches
+ * Google's answer at once. A recurring event's row is one instance (listed with
+ * singleEvents), so patching its ID edits only that occurrence. Guests are told,
+ * as when the organizer moves it in Google Calendar. null: no such event of this
+ * user's; "read_only": Todalo may not move it (Google's 403 marks it so too).
+ */
+export async function moveCalendarEvent(userId: string, id: string, input: CalendarEventMoveInput, client?: Pick<CalendarClient, "events">) {
+  const [event] = await db.select().from(calendarEvents).where(and(eq(calendarEvents.id, id), eq(calendarEvents.userId, userId)));
+  const [cal] = event ? await db.select().from(syncedCalendars).where(and(eq(syncedCalendars.id, event.calendarId), eq(syncedCalendars.userId, userId))) : [];
+  if (!event || !cal) return null;
+  if (event.readOnly) return "read_only" as const;
+  const moved = movedEvent({ start: event.start.toISOString(), end: event.end.toISOString(), allDay: event.allDay }, input);
+  const calendar = client ?? await getCalendarClientForAccount(userId, cal.accountId);
+  let data: calendar_v3.Schema$Event;
+  try {
+    ({ data } = await calendar.events.patch({ calendarId: cal.googleCalendarId, eventId: event.googleEventId, sendUpdates: "all", requestBody: googleTimes(moved) }));
+  } catch (error) {
+    if ((error as { code?: unknown })?.code !== 403) throw error;
+    await db.update(calendarEvents).set({ readOnly: "organizer" }).where(eq(calendarEvents.id, id));
+    return "read_only" as const;
+  }
+  const start = new Date(data.start?.dateTime ?? data.start?.date ?? moved.start);
+  const end = new Date(data.end?.dateTime ?? data.end?.date ?? moved.end);
+  const allDay = data.start ? !data.start.dateTime : moved.allDay;
+  await db.update(calendarEvents).set({ start, end, allDay }).where(eq(calendarEvents.id, id));
+  return { start, end, allDay };
 }
 
 /**

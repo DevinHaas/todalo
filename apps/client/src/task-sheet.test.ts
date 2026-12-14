@@ -107,7 +107,7 @@ describe("task sheet", () => {
 describe("⌘E quick add editor", () => {
   it("starts from the task: title, its time slot, priority, and a Save button", () => {
     const slot = task("bath", { title: "Clean Bathroom", priority: 2, dueDate: new Date(2026, 10, 6, 19).toISOString(), dueDateEnd: new Date(2026, 10, 6, 19, 45).toISOString() });
-    const html = render(createElement(Composer, { startOpen: true, quick: true, editing: slot, dueDate: () => slot.dueDate, onUpdate: async () => {} }));
+    const html = render(createElement(Composer, { startOpen: true, editing: slot, dueDate: () => slot.dueDate, onUpdate: async () => {} }));
     expect(html).toContain('value="Clean Bathroom"');
     expect(html).toContain("19:00-19:45");
     expect(html).toContain("Priority 2");

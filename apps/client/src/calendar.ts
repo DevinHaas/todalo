@@ -1,15 +1,18 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CalendarAccountDto, CalendarEventDto, CalendarVisibilityInput } from "../../../packages/server/src/calendar-input";
+import { movedEvent, type CalendarAccountDto, type CalendarEventDto, type CalendarEventMoveInput, type CalendarVisibilityInput, type EventReadOnly } from "../../../packages/server/src/calendar-input";
 import type { NudgeDto } from "../../../packages/server/src/nudges";
 import type { TaskDto } from "./tasks";
 import { localZone } from "./seasons";
 import { browserNotifies, canNotify } from "./ritual-notify";
 import { AccountTransportError, nativeAccountError, type AccountErrorCode } from "./errors";
-import { dayKey } from "./schedule";
+import { dayKey, parseDayKey } from "./schedule";
+import { localInstant } from "./tasks";
+import type { DateFields } from "./date-sheet";
 import { change, optimistic } from "./optimistic";
 
-export type { CalendarAccountDto, CalendarEventDto, CalendarVisibilityInput };
+export type { CalendarAccountDto, CalendarEventDto, CalendarEventMoveInput, CalendarVisibilityInput };
+export { movedEvent };
 
 /** Connected Google calendars (ticket 20). Provider tokens stay on the server. */
 export interface CalendarTransport {
@@ -19,9 +22,11 @@ export interface CalendarTransport {
   setVisible(accountId: string, calendar: CalendarVisibilityInput): Promise<void>;
   resync(accountId: string): Promise<void>;
   disconnect(accountId: string): Promise<void>;
+  /** Moves an event in Google (only this occurrence of a recurring one). */
+  moveEvent(eventId: string, input: CalendarEventMoveInput): Promise<void>;
 }
 
-const statusCodes: Record<number, AccountErrorCode> = { 400: "INVALID_INPUT", 401: "UNAUTHENTICATED", 403: "SAVE_FAILED", 404: "CALENDAR_NOT_FOUND" };
+const statusCodes: Record<number, AccountErrorCode> = { 400: "INVALID_INPUT", 401: "UNAUTHENTICATED", 403: "SAVE_FAILED", 404: "CALENDAR_NOT_FOUND", 409: "EVENT_READ_ONLY" };
 
 export function browserCalendarTransport(fetcher: typeof fetch = fetch): CalendarTransport {
   async function request(method: string, path: string, body?: unknown) {
@@ -43,6 +48,7 @@ export function browserCalendarTransport(fetcher: typeof fetch = fetch): Calenda
     setVisible: async (id, calendar) => { await request("PATCH", `${account(id)}/calendars`, calendar); },
     resync: async (id) => { await request("POST", `${account(id)}/resync`); },
     disconnect: async (id) => { await request("DELETE", account(id)); },
+    moveEvent: async (id, input) => { await request("PATCH", `/events/${encodeURIComponent(id)}`, input); },
   };
 }
 
@@ -60,6 +66,7 @@ export function calendarTransport(): CalendarTransport {
     setVisible: async (accountId, calendar) => { await command("set_calendar_visibility", { accountId, calendar }); },
     resync: async (accountId) => { await command("resync_calendar_account", { accountId }); },
     disconnect: async (accountId) => { await command("disconnect_calendar_account", { accountId }); },
+    moveEvent: async (eventId, event) => { await command("move_calendar_event", { eventId, event }); },
   };
 }
 
@@ -78,7 +85,77 @@ const list = (body: unknown, key: string) => {
 export const parseEvents = (body: unknown): CalendarEventDto[] => list(body, "events").map(event => ({
   id: text(event.id), title: text(event.title), start: instant(event.start), end: instant(event.end),
   allDay: event.allDay === true, htmlLink: httpsLink(event.htmlLink), color: hex(event.color),
+  ...(readOnlyReasons.includes(event.readOnly as EventReadOnly) && { readOnly: event.readOnly as EventReadOnly }),
 }));
+const readOnlyReasons: EventReadOnly[] = ["calendar", "organizer", "type"];
+
+/** Why an event can't be moved, for its hover text; null when it can. */
+export const readOnlyReason = (event: CalendarEventDto) => event.readOnly ? ({
+  calendar: "You can only view this calendar, so its events can't be moved here.",
+  organizer: "Only the organizer can move this event.",
+  type: "Google Calendar keeps this event's date fixed.",
+} as const)[event.readOnly] : null;
+
+const hhmm = (date: Date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+/** An event as the date picker's fields: its day, and its local start and end times when timed. */
+export const eventFields = (event: CalendarEventDto): DateFields => event.allDay
+  ? { date: event.start.slice(0, 10), start: "", end: "", recurrence: null }
+  : { date: dayKey(new Date(event.start)), start: hhmm(new Date(event.start)), end: hhmm(new Date(event.end)), recurrence: null };
+
+/** Same start, same kind: nothing to write. */
+const unchanged = (event: CalendarEventDto, input: CalendarEventMoveInput) => !input.end && input.allDay === event.allDay
+  && (input.allDay ? input.start === event.start.slice(0, 10) : Date.parse(input.start) === Date.parse(event.start));
+
+/**
+ * A date-picker change as a move. No time makes it all-day; an end is sent only when the
+ * user set one (later than the start), otherwise the event keeps its length.
+ */
+export function pickedMove(event: CalendarEventDto, next: Partial<DateFields>): CalendarEventMoveInput | null {
+  const fields = eventFields(event);
+  const date = next.date ?? fields.date, time = next.start ?? fields.start;
+  if (!date) return null; // "No date": an event always has one
+  const start = time ? localInstant(date, time) : date;
+  const end = time && next.end ? localInstant(date, next.end) : undefined;
+  const input: CalendarEventMoveInput = time
+    ? { allDay: false, start, ...(end && Date.parse(end) > Date.parse(start) && { end }) }
+    : { allDay: true, start };
+  return unchanged(event, input) ? null : input;
+}
+
+/** Where a dragged event was dropped (calendar-views.tsx works it out from the page). */
+export type EventDrop =
+  /** A schedule column, `minutes` after midnight (snapped). */
+  | { kind: "grid"; day: string; minutes: number }
+  /** The schedule's all-day row. */
+  | { kind: "allDay"; day: string }
+  /** A month cell: the day changes, the time stays. */
+  | { kind: "month"; day: string }
+  /** A list day (Today, Upcoming) between the events listed around it. */
+  | { kind: "list"; day: string; before?: Pick<CalendarEventDto, "start" | "end" | "allDay">; after?: Pick<CalendarEventDto, "start" | "end" | "allDay"> };
+
+/**
+ * A drop as a move. Lists have no manual order for events, only time: dropped after a
+ * timed event it starts when that one ends; before one, it ends when that one starts;
+ * otherwise it keeps its time of day. An all-day event in a list or month only changes day.
+ */
+export function dropMove(event: CalendarEventDto, drop: EventDrop): CalendarEventMoveInput | null {
+  const start = new Date(event.start), length = Date.parse(event.end) - start.getTime();
+  const sameTime = (day: string) => localInstant(day, hhmm(start));
+  let input: CalendarEventMoveInput;
+  if (drop.kind === "grid") {
+    const at = parseDayKey(drop.day);
+    at.setMinutes(drop.minutes);
+    input = { allDay: false, start: at.toISOString() };
+  } else if (drop.kind === "allDay" || event.allDay) input = { allDay: true, start: drop.day };
+  else if (drop.kind === "month") input = { allDay: false, start: sameTime(drop.day) };
+  else if (drop.before && !drop.before.allDay) input = { allDay: false, start: drop.before.end };
+  else if (drop.after && !drop.after.allDay) input = { allDay: false, start: new Date(Date.parse(drop.after.start) - length).toISOString() };
+  else input = { allDay: false, start: sameTime(drop.day) };
+  return unchanged(event, input) ? null : input;
+}
+
+/** Events in start order (the server's order), so a moved one takes its place by time. */
+const byStart = (events: CalendarEventDto[]) => [...events].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
 export const parseAccounts = (body: unknown): CalendarAccountDto[] => list(body, "accounts").map(account => ({
   id: text(account.id), email: text(account.email), needsConsent: account.needsConsent === true,
@@ -112,6 +189,7 @@ export const calendarQueries = (transport: CalendarTransport) => ({
 });
 
 type Accounts = CalendarAccountDto[];
+export interface EventMove { event: CalendarEventDto; input: CalendarEventMoveInput }
 /**
  * Toggles flip and a disconnected account goes at once (optimistic.ts); a failure takes back only that change.
  * Every write refetches accounts and events; the live stream also tells the
@@ -136,6 +214,15 @@ export function calendarMutations(transport: CalendarTransport, cache: QueryClie
     // Nothing to show before the server has synced; only the toast on failure.
     resync: { mutationFn: (accountId: string) => transport.resync(accountId), ...accounts<string>(list => list), meta: { action: () => "resync the calendar" } },
     disconnect: { mutationFn: (accountId: string) => transport.disconnect(accountId), ...accounts<string>((list, accountId) => list.filter(account => account.id !== accountId)), meta: { action: () => "disconnect the calendar account" } },
+    // Moves at once (the same rule the server writes with); a refusal or failure puts it back with a toast.
+    moveEvent: {
+      mutationFn: ({ event, input }: EventMove) => transport.moveEvent(event.id, input),
+      ...optimistic<EventMove>(cache, {
+        apply: ({ event, input }) => [change<CalendarEventDto[] | undefined>(calendarKeys.events(userId), list => list && byStart(list.map(item => item.id === event.id ? { ...item, ...movedEvent(item, input) } : item)))],
+        refresh: () => [{ queryKey: calendarKeys.events(userId) }],
+      }),
+      meta: { action: ({ event }: EventMove) => `move "${event.title}"` },
+    },
   };
 }
 

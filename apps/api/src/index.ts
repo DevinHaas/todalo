@@ -61,7 +61,7 @@ import { createMetadataRoutes } from "./metadata-routes";
 import { createSearchRoutes } from "./search-routes";
 import { createCalendarRoutes } from "./calendar-routes";
 import * as calendar from "@todalo/server/calendar-connections";
-import { handleCalendarWebhook, startCalendarMaintenance } from "@todalo/server/calendar-sync";
+import { handleCalendarWebhook, moveCalendarEvent, startCalendarMaintenance } from "@todalo/server/calendar-sync";
 import { getSyncDelta } from "@todalo/server/sync";
 import { createSyncRoutes } from "./sync-routes";
 import * as live from "@todalo/server/live";
@@ -328,6 +328,8 @@ const app = createApi(dependencies)
   dayContext: drafts.getDayContext,
   drafts: drafts.getOpenDrafts,
   save: drafts.saveDraft,
+  extend: drafts.extendDraft,
+  revise: drafts.reviseDraft,
   tasks: drafts.getDraftTasks,
   resolve: drafts.resolveDraft,
   settleOverflow: drafts.settleOverflow,
@@ -347,6 +349,7 @@ const app = createApi(dependencies)
   append: coachChat.appendChatMessages,
   clear: coachChat.clearChat,
   saveDraft: drafts.saveDraft,
+  extendDraft: drafts.extendDraft,
   drafts: drafts.getOpenDrafts,
   revise: drafts.reviseDraft,
   patterns: coachPatterns.getPatterns,
@@ -432,6 +435,7 @@ const app = createApi(dependencies)
   verify,
   allowedOrigins: dependencies.allowedOrigins,
   events: calendar.getCalendarEventsForUser,
+  moveEvent: (userId, eventId, input) => moveCalendarEvent(userId, eventId, input),
   accounts: calendar.getCalendarAccounts,
   setShowEvents: calendar.setAccountShowEvents,
   setVisible: calendar.setCalendarVisible,

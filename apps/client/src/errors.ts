@@ -31,6 +31,7 @@ const messages = {
   CALENDAR_UNAVAILABLE: "Your calendars could not be loaded. Try again.",
   CALENDAR_NOT_FOUND: "This calendar account does not exist or you do not have access to it.",
   CALENDAR_OPEN_FAILED: "Cannot open Google Calendar. Try again.",
+  EVENT_READ_ONLY: "Google Calendar doesn't let you move this event.",
   INVALID_RESPONSE: "The server returned an invalid response.",
   INVALID_INPUT: "Check your entry and try again.",
   SAVE_FAILED: "Your changes could not be saved. Try again.",

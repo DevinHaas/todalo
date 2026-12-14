@@ -55,7 +55,7 @@ describe("smart quick add composer", () => {
   });
 
   it("quick add: chips, Inbox chip, and Ramble (empty) with no description/Cancel/Add task text buttons", () => {
-    const html = render(createElement(MemoryRouter, null, createElement(Composer, { startOpen: true, quick: true, dueDate: () => new Date(new Date().setHours(0, 0, 0, 0)).toISOString(), onCreate: async () => {} })));
+    const html = render(createElement(MemoryRouter, null, createElement(Composer, { variant: "modal", dueDate: () => new Date(new Date().setHours(0, 0, 0, 0)).toISOString(), onCreate: async () => {} })));
     expect(html).toContain('class="composer-form quick"');
     for (const name of ["More options", "Date: Today", "Clear date", "Deadline: none", "Priority: Priority 4 — normal", "Project: Inbox", "Close", "Open Ramble"]) expect(html).toContain(`aria-label="${name}"`);
     for (const chip of [">Deadline<", ">Priority<", 'aria-label="Reminders"']) expect(html).toContain(chip);

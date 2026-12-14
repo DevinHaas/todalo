@@ -8,9 +8,9 @@ import { StatusBoard } from "./board-views";
 import { TaskDialogs } from "./views";
 import type { TaskDto } from "./tasks";
 
-export function BoardScreen({ account, tasks }: { account: Account; tasks: TaskDto[] }) {
+export function BoardScreen({ account, tasks, pendingDay }: { account: Account; tasks: TaskDto[]; /** 2026-12: Today's day, for the Coach's proposed new tasks. */ pendingDay?: string }) {
   const order = useReorder(account.user.id);
   // The shell's full task sheet (sub-tasks, comments, goals, milestone), as list rows open it.
   const dialog = useContext(TaskDialogs);
-  return <StatusBoard tasks={tasks} onOpen={(open) => dialog?.open(open.id)} onMove={order.move} />;
+  return <StatusBoard tasks={tasks} onOpen={(open) => dialog?.open(open.id)} onMove={order.move} pendingDay={pendingDay} />;
 }

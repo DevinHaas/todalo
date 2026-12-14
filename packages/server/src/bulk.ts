@@ -8,9 +8,9 @@ import { db } from "@todalo/db";
 import { taskLabels, tasks } from "@todalo/db/schema";
 import { deleteTaskFromCalendar } from "./calendar";
 import { assertOwnedLabels } from "./task-labels";
-import { completeTask, syncToCalendar } from "./tasks";
+import { completeTask, syncToCalendar, updateTask } from "./tasks";
 import { manualOrder } from "./today";
-import { criteriaAllowDone, tasksWithOpenCriteria } from "./milestones";
+import { tasksWithOpenCriteria } from "./milestones";
 import { bulkIds, planReorder, type BulkCompletionDto, type ReorderInput } from "./bulk-input";
 import type { Horizon } from "./task-dto";
 
@@ -95,7 +95,7 @@ export const inCollection = (projectId: string | null) => projectId ? eq(tasks.p
  * renumbered in one batch, so concurrent reorders leave the last writer's
  * complete order rather than a mix, and a retry rewrites the same numbers.
  * Renumbering keeps `updatedAt` (open editors stay valid); a status change
- * (legacy status board, ticket 17) is an edit and moves it, in the same batch.
+ * (legacy status board, ticket 17) is an edit and moves it; into Done it is a completion.
  * Without an anchor the task goes to the end of its collection, so a retried
  * drop is a no-op. "criteria": a drop into Done of a milestone with open done
  * criteria without `confirmCriteria`; nothing was written.
@@ -107,13 +107,19 @@ export async function reorderTask(userId: string, id: string, move: ReorderInput
   const anchor = pair.find(row => row.id === anchorId);
   if (!task || (anchorId && !anchor)) return "missing";
   if (anchor && (id === anchorId || task.projectId !== anchor.projectId)) return "invalid";
-  // Goals ticket 06: a board drop into Done follows the completion rule.
-  if (move.status === "done" && task.status !== "done" && !await criteriaAllowDone(userId, id, move.confirmCriteria)) return "criteria";
   const collection = await db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.userId, userId), inCollection(task.projectId))).orderBy(...manualOrder);
   const order = planReorder(collection.map(row => row.id), id, anchorId, move.position);
   if (!order) return "missing";
+  // A drop into Done is a completion (criteria, sub-tasks, a recurring task moving on, progress); out of
+  // Done is a reopen through the status edit (sub-tasks stay as they are). Both before the renumbering.
+  // ponytail: no longer one batch with the renumbering; a failed renumber leaves the status change in place.
+  if (move.status && move.status !== task.status) {
+    const result = move.status === "done"
+      ? await completeTask(userId, id, { confirmCriteria: move.confirmCriteria })
+      : await updateTask(userId, { id, status: move.status });
+    if (result === "criteria" || result === "missing") return result;
+  }
   const writes: BatchItem<"pg">[] = [];
-  if (move.status && move.status !== task.status) writes.push(db.update(tasks).set({ status: move.status }).where(and(eq(tasks.id, id), eq(tasks.userId, userId))));
   // sql self-reference: without it drizzle's $onUpdate would move every row's updatedAt.
   // A task moved to another collection meanwhile keeps its own number.
   for (const [sortOrder, taskId] of order.entries()) writes.push(db.update(tasks).set({ sortOrder, updatedAt: sql`${tasks.updatedAt}` }).where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), inCollection(task.projectId))));

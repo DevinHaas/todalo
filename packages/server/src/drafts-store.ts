@@ -63,15 +63,20 @@ export async function getOpenDrafts(userId: string, draftId?: string): Promise<D
   return drafts.map(draft => ({ ...draft, items: items.filter(item => item.draftId === draft.id) }));
 }
 
+/** New items as rows of draft `draftId`, from `offset` on. */
+function itemRows(userId: string, draftId: string, newItems: NewDraft["items"], offset = 0) {
+  const ids = newItems.map(() => crypto.randomUUID());
+  // Ticket 29: a sub-task or attachment under a new task of this draft points at that task's item; coach actions: a task in a new project at that project's.
+  return newItems.map(({ parentIndex, projectIndex, ...item }, index) => ({
+    ...item, criteria: item.criteria ?? null, changes: item.changes ?? null, parentItemId: parentIndex === undefined ? null : ids[parentIndex]!, id: ids[index]!, userId, draftId, position: offset + index, state: "pending" as const,
+    ...(projectIndex !== undefined && item.place && { place: { ...item.place, projectItemId: ids[projectIndex]! } }),
+  }));
+}
+
 /** Stores a new draft, closing the open one of the same kind and period in the same batch. */
 export async function saveDraft(userId: string, draft: NewDraft): Promise<DraftRecord> {
   const id = crypto.randomUUID();
-  const ids = draft.items.map(() => crypto.randomUUID());
-  // Ticket 29: a sub-task or attachment under a new task of this draft points at that task's item; coach actions: a task in a new project at that project's.
-  const items = draft.items.map(({ parentIndex, projectIndex, ...item }, position) => ({
-    ...item, criteria: item.criteria ?? null, changes: item.changes ?? null, parentItemId: parentIndex === undefined ? null : ids[parentIndex]!, id: ids[position]!, userId, draftId: id, position, state: "pending" as const,
-    ...(projectIndex !== undefined && item.place && { place: { ...item.place, projectItemId: ids[projectIndex]! } }),
-  }));
+  const items = itemRows(userId, id, draft.items);
   const writes: BatchItem<"pg">[] = [
     db.update(coachDrafts).set({ status: "closed" }).where(and(eq(coachDrafts.userId, userId), eq(coachDrafts.kind, draft.kind), eq(coachDrafts.period, draft.period), eq(coachDrafts.status, "open"))),
     db.insert(coachDrafts).values({ id, userId, kind: draft.kind, period: draft.period, summary: draft.summary, overflow: draft.overflow ?? null }),
@@ -79,6 +84,24 @@ export async function saveDraft(userId: string, draft: NewDraft): Promise<DraftR
   if (items.length) writes.push(db.insert(coachDraftItems).values(items));
   await atomically(writes);
   return (await getOpenDrafts(userId, id))[0]!;
+}
+
+/**
+ * 2026-12 interactive planning: the Coach's next proposals join the open draft being planned, so the
+ * user keeps deciding item by item while the conversation goes on. A newer change to an existing task
+ * replaces (declines) its older pending one; new overflow replaces the old.
+ */
+export async function extendDraft(userId: string, draft: DraftRecord, add: Pick<NewDraft, "summary" | "items" | "overflow">): Promise<DraftRecord> {
+  const own = (item: { taskId: string | null; op: string }) => item.taskId && item.op !== "subtask" && item.op !== "attach" ? item.taskId : null;
+  const next = new Set(add.items.map(own).filter(Boolean));
+  const replaced = draft.items.filter(item => item.state === "pending" && next.has(own(item))).map(item => item.id);
+  const writes: BatchItem<"pg">[] = [];
+  const set = { ...(add.summary && { summary: add.summary }), ...(add.overflow?.length && { overflow: add.overflow }) };
+  if (Object.keys(set).length) writes.push(db.update(coachDrafts).set(set).where(and(eq(coachDrafts.id, draft.id), eq(coachDrafts.userId, userId))));
+  if (add.items.length) writes.push(db.insert(coachDraftItems).values(itemRows(userId, draft.id, add.items, draft.items.length)));
+  if (replaced.length) writes.push(db.update(coachDraftItems).set({ state: "declined" }).where(and(eq(coachDraftItems.userId, userId), eq(coachDraftItems.draftId, draft.id), inArray(coachDraftItems.id, replaced))));
+  await atomically(writes);
+  return (await getOpenDrafts(userId, draft.id))[0]!;
 }
 
 /**
@@ -215,8 +238,8 @@ export async function settleOverflow(userId: string, draft: DraftRecord) {
  * ponytail: two statements when both kinds come at once (no interactive transactions).
  */
 export async function reviseDraft(userId: string, draft: DraftRecord, revisions: readonly DraftRevision[]) {
-  const writes: BatchItem<"pg">[] = revisions.filter(revision => !revision.drop && (revision.startAt || revision.rename)).map(revision => db.update(coachDraftItems)
-    .set({ ...(revision.startAt && { startAt: revision.startAt, endAt: revision.endAt ?? null }), ...(revision.rename && { title: revision.rename }) })
+  const writes: BatchItem<"pg">[] = revisions.filter(revision => !revision.drop && (revision.startAt || revision.rename || revision.place !== undefined)).map(revision => db.update(coachDraftItems)
+    .set({ ...(revision.startAt && { startAt: revision.startAt, endAt: revision.endAt ?? null }), ...(revision.rename && { title: revision.rename }), ...(revision.place !== undefined && { place: revision.place }) })
     .where(and(eq(coachDraftItems.id, revision.itemId), eq(coachDraftItems.userId, userId), eq(coachDraftItems.draftId, draft.id), eq(coachDraftItems.state, "pending"))));
   if (writes.length) await atomically(writes);
   const dropped = revisions.filter(revision => revision.drop).map(revision => revision.itemId);

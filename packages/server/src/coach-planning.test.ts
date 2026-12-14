@@ -51,10 +51,7 @@ describe("parsePlanningDraft", () => {
   });
 
   it.each([
-    ["a task overlapping the schedule", { tasks: [task({ day: "2026-02-09", start: "10:15" })] }],
     ["a task after the listed days", { tasks: [task({ day: "2026-02-16" })] }],
-    ["a task already past", { tasks: [task({ day: "2026-02-09", start: "07:00" })] }],
-    ["two tasks overlapping", { tasks: [task(), task({ title: "Stretch", start: "07:15" })] }],
     ["a milestone before today", { milestones: [milestone({ day: "2026-02-08" })] }],
     ["a milestone after the last day", { milestones: [milestone({ day: "2026-04-27" })] }],
     ["an impossible day", { milestones: [milestone({ day: "2026-02-30" })] }],
@@ -65,16 +62,25 @@ describe("parsePlanningDraft", () => {
   ])("rejects the whole draft for %s", (_, value) => {
     expect(() => parsePlanningDraft(draft(value), plan, "fit", lastDay)).toThrow(CoachModelError);
   });
+
+  // 2026-12: clashes no longer reject the plan; draftConflicts marks them where it shows.
+  it.each([
+    ["a task overlapping the schedule", { tasks: [task({ day: "2026-02-09", start: "10:15" })] }],
+    ["a task already past", { tasks: [task({ day: "2026-02-09", start: "07:00" })] }],
+    ["two tasks overlapping", { tasks: [task(), task({ title: "Stretch", start: "07:15" })] }],
+  ])("keeps the draft for %s", (_, value) => {
+    expect(parsePlanningDraft(draft(value), plan, "fit", lastDay).items.length).toBeGreaterThan(0);
+  });
 });
 
 describe("calendar events in a planning session (ticket 28)", () => {
   const busy = weekPlan({ zone, now, start: "2026-02-09", context: { ...context, events: [{ title: "Dentist", start: new Date("2026-02-10T06:00:00Z"), end: new Date("2026-02-10T07:00:00Z"), allDay: false }] } });
   const facts = (target = busy) => planningFacts(target, { goalId: "fit", title: "Become fit", description: null, season: null, openTasks: [], milestones: [] }, "goal", lastDay);
 
-  it("sends events as busy times (no titles unless shared) and rejects a task over one", () => {
+  it("sends events as busy times (no titles unless shared) and keeps a task over one (marked on read)", () => {
     expect(facts().events).toEqual([{ day: "2026-02-10", start: "07:00", minutes: 60 }]);
     expect(JSON.stringify(facts())).not.toContain("Dentist");
-    expect(() => parsePlanningDraft(draft({ tasks: [task()] }), busy, "fit", lastDay)).toThrow("calendar event");
+    expect(parsePlanningDraft(draft({ tasks: [task()] }), busy, "fit", lastDay).items).toHaveLength(1);
   });
 
   it("returns tasks that do not fit as overflow for the goal", () => {

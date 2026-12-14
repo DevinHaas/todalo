@@ -90,6 +90,18 @@ const app = createDraftRoutes({
     drafts.push(saved);
     return structuredClone(saved);
   },
+  // 2026-12: the user's own edits of a proposal (extendDraft, reviseDraft in production).
+  extend: async (userId, draft, add) => {
+    const stored = drafts.find(row => row.id === draft.id && row.userId === userId)!;
+    stored.items.push(...add.items.map((row, index) => ({ ...row, id: `${draft.id}-x${stored.items.length + index + 1}`, state: "pending" as const })));
+    return structuredClone(stored);
+  },
+  revise: async (userId, draft, revisions) => {
+    const stored = drafts.find(row => row.id === draft.id && row.userId === userId)!;
+    for (const revision of revisions) Object.assign(stored.items.find(row => row.id === revision.itemId)!, {
+      ...(revision.rename && { title: revision.rename }), ...(revision.startAt && { startAt: revision.startAt, endAt: revision.endAt ?? null }), ...(revision.place !== undefined && { place: revision.place }),
+    });
+  },
   tasks: async (userId, ids) => [...tasks.values()].filter(row => row.userId === userId && ids.includes(row.id)),
   // The production batch's effect: tasks written, decisions recorded, closed when nothing is pending.
   resolve: async (userId, draft, { accepted, declined }) => {
@@ -180,15 +192,18 @@ describe("drafting today's plan", () => {
     expect(facts).not.toContain("bobs");
   });
 
-  it("rejects an invalid draft as a whole and stores nothing", async () => {
+  // 2026-12: a draft that does not fit is kept, its clash marked; accepting it stays the user's call.
+  it("keeps a draft that overlaps the schedule, marks the clash, and accepts it when asked", async () => {
     reply = (facts) => JSON.stringify({ summary: "x", items: [
       item("add", { task: ref(facts.toPlan, "run"), start: "11:30", minutes: 45 }),
       item("add", { title: "Clash", start: "10:15", minutes: 30 }), // over the 10:00 meeting
     ] });
-    const result = await draftDay();
-    expect(result.draft).toBeNull();
-    expect(result.message).toContain("overlap");
-    expect(await open()).toEqual([]);
+    const { draft } = await draftDay();
+    expect(draft!.items.map(row => [row.title, row.conflict?.hard ?? null])).toEqual([["run", null], ["Clash", true]]);
+    const all = await (await call("POST", `/coach/drafts/${draft!.id}/accept`, { user: "alice", body: {} })).json() as DraftDayDto;
+    expect(all.draft).toBeNull(); // both accepted, the clash too
+    expect(all.message).toBeUndefined();
+    expect([...tasks.values()].some(row => row.title === "Clash")).toBe(true);
   });
 
   it("explains provider failures and an empty draft without storing one", async () => {
@@ -408,12 +423,9 @@ describe("calendar events and overflow (ticket 28)", () => {
     expect(facts().allDayEvents).toEqual([{ title: "Holiday" }]);
   });
 
-  it("rejects a draft that overlaps a calendar event, as it does overlapping tasks; all-day events block nothing", async () => {
+  it("marks a draft item over a calendar event, as over a task; all-day events block nothing", async () => {
     reply = () => JSON.stringify({ summary: "x", items: [item("add", { title: "Clash", start: "13:30", minutes: 30 })] });
-    const result = await draftDay();
-    expect(result.draft).toBeNull();
-    expect(result.message).toContain("calendar event");
-    expect(await open()).toEqual([]);
+    expect((await draftDay()).draft!.items[0]!.conflict).toMatchObject({ hard: true, reason: expect.stringMatching(/^Overlaps a calendar event/) });
     reply = () => JSON.stringify({ summary: "x", items: [item("add", { title: "Fits", start: "14:00", minutes: 30 })] });
     expect((await draftDay()).draft).not.toBeNull();
   });
@@ -655,5 +667,24 @@ describe("Update schedule on a recommendation (ticket 21)", () => {
     advice.set("alice:gone", "Do it.");
     expect((await update("gone")).status).toBe(404);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("editing a proposal (2026-12 interactive planning)", () => {
+  it("edits a proposed new task, adds one more to the proposal, and refuses an unknown project or an existing task's change", async () => {
+    task("alice", "meeting", { dueDate: new Date("2026-02-09T09:00:00Z"), dueDateEnd: new Date("2026-02-09T10:00:00Z") });
+    reply = () => JSON.stringify({ summary: "x", items: [item("add", { title: "Stretch", start: "15:00", minutes: 30 })] });
+    const { draft } = await draftDay();
+    const id = draft!.items[0]!.id;
+    const edit = (body: unknown) => call("POST", `/coach/drafts/${draft!.id}/items?timeZone=${zone}`, { user: "alice", body });
+    const edited = await (await edit({ itemId: id, title: "Long stretch", start: "2026-02-09T15:00:00.000Z", end: "2026-02-09T16:00:00.000Z", projectId: null })).json() as DraftDayDto;
+    expect(edited.draft!.items[0]).toMatchObject({ title: "Long stretch", start: "2026-02-09T15:00:00.000Z", end: "2026-02-09T16:00:00.000Z" });
+    // Moved over the meeting: marked, as the Coach's own clash would be.
+    const clash = await (await edit({ itemId: id, title: "Long stretch", start: "2026-02-09T09:30:00.000Z", end: "2026-02-09T10:30:00.000Z", projectId: null })).json() as DraftDayDto;
+    expect(clash.draft!.items[0]!.conflict?.hard).toBe(true);
+    const added = await (await edit({ itemId: null, title: "Water plants", start: "2026-02-10T00:00:00.000Z", end: null, projectId: null })).json() as DraftDayDto;
+    expect(added.draft!.items.map(row => [row.op, row.title, row.taskId])).toEqual([["add", "Long stretch", null], ["add", "Water plants", null]]);
+    expect((await edit({ itemId: null, title: "x", start: "2026-02-10T00:00:00.000Z", end: null, projectId: "nope" })).status).toBe(400);
+    expect((await edit({ itemId: id, title: "x", start: "2026-02-10T10:00:00.000Z", end: "2026-02-10T09:00:00.000Z", projectId: null })).status).toBe(400);
   });
 });

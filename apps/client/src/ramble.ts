@@ -17,6 +17,8 @@ export interface RambleView {
   /** Finalized phrases still being understood. */
   pending: number;
   understandingFailed: boolean;
+  /** No task model for this account (Free without its own key): Ramble offers to connect one. */
+  needsSetup: boolean;
   error: string | null;
   /** Tasks saved, once status is "committed". */
   committed: number | null;
@@ -79,7 +81,7 @@ export const SAVE_UNCONFIRMED = "The tasks could not be confirmed as added. They
  */
 export function createRambleRecorder(dependencies: RambleRecorderDependencies, onChange: (view: RambleView) => void) {
   let deviceId = "";
-  const fresh = (): RambleView => ({ status: "connecting", connected: false, state: null, provisionalIds: [], pending: 0, understandingFailed: false, error: null, committed: null, deviceId, analyser: null, heard: "", partial: "" });
+  const fresh = (): RambleView => ({ status: "connecting", connected: false, state: null, provisionalIds: [], pending: 0, understandingFailed: false, needsSetup: false, error: null, committed: null, deviceId, analyser: null, heard: "", partial: "" });
   let view = fresh();
   const update = (next: Partial<RambleView>) => { view = { ...view, ...next }; onChange(view); };
   // Only model-confirmed tasks are ever saved, as the server's own commit.
@@ -218,7 +220,7 @@ export function createRambleRecorder(dependencies: RambleRecorderDependencies, o
       const code = message.code ?? "";
       if (code === "speech_unavailable" || code === "save_failed" || code.startsWith("understanding_")) { ready = false; started = false; }
       fail(typeof message.message === "string" && message.message ? message.message : "Ramble could not continue. Try again.");
-      update({ understandingFailed: code === "understanding_failed" });
+      update({ understandingFailed: code === "understanding_failed", needsSetup: code === "understanding_setup" });
     }
   }
 

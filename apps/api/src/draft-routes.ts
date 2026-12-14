@@ -1,13 +1,14 @@
 import { Elysia } from "elysia";
 import { CoachModelError, coachErrorDto, coachProviderInfo, keyUnreadable, type CoachConfig, type CoachErrorDto, type CoachModel } from "@todalo/server/coach";
 import {
-  dayDraftMessages, dayDraftSchema, dayPlan, draftCurrent, draftDecisionInput, localParts, overflowDraft, parseDayDraft, parseWeekDraft, planAccept, planDecline, staleItems, toDraftDto,
+  dayDraftMessages, dayDraftSchema, dayPlan, draftConflicts, draftCurrent, draftDecisionInput, draftItemInput, localParts, overflowDraft, parseDayDraft, parseWeekDraft, planAccept, planDecline, staleItems, toDraftDto,
   weekDraftMessages, weekDraftSchema, weekDraftStart, weekPlan,
-  type AcceptedWrite, type DayContext, type DraftDayDto, type DraftKind, type DraftRecord, type DraftsDto, type DraftTask, type NewDraft,
+  type AcceptedWrite, type DayContext, type DraftConflict, type DraftDayDto, type DraftKind, type DraftRecord, type DraftsDto, type DraftTask, type NewDraft,
 } from "@todalo/server/drafts";
 import { recommendationDraftMessages, recommendationWeek } from "@todalo/server/coach-recommendations";
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
 import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
+import type { DraftRevision } from "@todalo/server/coach-chat";
 import { writeUser } from "./project-routes";
 import { zoneOrUtc } from "./season-routes";
 
@@ -22,6 +23,10 @@ export interface DraftStore {
   drafts(userId: string, draftId?: string): Promise<DraftRecord[]>;
   /** The Coach's only write: closes the open draft of the same kind and period. */
   save(userId: string, draft: NewDraft): Promise<DraftRecord>;
+  /** 2026-12 interactive planning: the user adds a task to a proposal (extend) or edits a proposed one (revise). */
+  extend?(userId: string, draft: DraftRecord, add: Pick<NewDraft, "summary" | "items">): Promise<DraftRecord>;
+  revise?(userId: string, draft: DraftRecord, revisions: DraftRevision[]): Promise<void>;
+
   tasks(userId: string, ids: string[]): Promise<DraftTask[]>;
   /** Applies accepted items and records decisions atomically, then pushes the calendar. */
   resolve(userId: string, draft: DraftRecord, decision: { accepted: AcceptedWrite[]; declined: string[] }): Promise<Record<string, string> | void>;
@@ -57,6 +62,14 @@ export function createDraftRoutes(store: DraftStore) {
   const now = store.now ?? (() => new Date());
   const writer = (request: Request) => writeUser(store, request);
   const zoneOf = (request: Request) => zoneOrUtc(new URL(request.url).searchParams.get("timeZone"));
+  /**
+   * 2026-12: where the open drafts' pending slots clash (draftConflicts), by item ID; the schedule is
+   * only read when some pending change has a time slot.
+   */
+  async function conflictsOf(userId: string, drafts: readonly DraftRecord[], zone: string): Promise<Map<string, DraftConflict>> {
+    if (!drafts.some(draft => draft.items.some(item => item.state === "pending" && item.endAt))) return new Map();
+    return draftConflicts(drafts, await store.dayContext(userId), zone, now());
+  }
 
   async function decide(request: Request, id: string, body: unknown, accept: boolean, status: (code: number, body: unknown) => unknown) {
     const userId = await writer(request);
@@ -96,7 +109,7 @@ export function createDraftRoutes(store: DraftStore) {
     const created = await store.resolve(userId, draft, decision);
     if (accept) await declineStale(userId, draft.id, decision.accepted);
     const [after] = await store.drafts(userId, id);
-    return { draft: after ? toDraftDto(after) : null, ...(message && { message }), ...(created && Object.keys(created).length > 0 && { projects: created }) } satisfies DraftDayDto;
+    return { draft: after ? toDraftDto(after, await conflictsOf(userId, await store.drafts(userId), zoneOf(request))) : null, ...(message && { message }), ...(created && Object.keys(created).length > 0 && { projects: created }) } satisfies DraftDayDto;
   }
 
   /**
@@ -169,7 +182,8 @@ export function createDraftRoutes(store: DraftStore) {
       throw error;
     }
     if (!drafted.items.length && !drafted.overflow) return { draft: null, message: drafted.summary || `${ask.works}: the Coach has nothing to change.` } satisfies DraftDayDto;
-    return { draft: toDraftDto(await store.save(userId, { kind, period: ask.period, ...drafted })) } satisfies DraftDayDto;
+    const made = await store.save(userId, { kind, period: ask.period, ...drafted });
+    return { draft: toDraftDto(made, await conflictsOf(userId, (await store.drafts(userId)).filter(row => draftCurrent(row, today)), zone)) } satisfies DraftDayDto;
   }
 
   return new Elysia({ prefix: "/api/v1" })
@@ -180,7 +194,36 @@ export function createDraftRoutes(store: DraftStore) {
       const userId = await store.verify(request.headers);
       if (!userId) return status(401, UNAUTHENTICATED);
       const today = localParts(now(), zoneOf(request)).day;
-      return { drafts: (await store.drafts(userId)).filter(draft => draftCurrent(draft, today)).map(toDraftDto) } satisfies DraftsDto;
+      const drafts = (await store.drafts(userId)).filter(draft => draftCurrent(draft, today));
+      const conflicts = await conflictsOf(userId, drafts, zoneOf(request));
+      return { drafts: drafts.map(draft => toDraftDto(draft, conflicts)) } satisfies DraftsDto;
+    })
+    // 2026-12 interactive planning: the user edits a proposed new task, or adds one more to the proposal.
+    .post("/coach/drafts/:id/items", async ({ request, params, body, status }) => {
+      const userId = await writer(request);
+      if (userId === "forbidden") return status(403, FORBIDDEN);
+      if (!userId) return status(401, UNAUTHENTICATED);
+      const input = draftItemInput.safeParse(body ?? {});
+      if (!input.success || !store.extend || !store.revise) return status(400, INVALID);
+      const [draft] = await store.drafts(userId, params.id);
+      if (!draft) return status(404, NOT_FOUND);
+      const { itemId, title, start, end, projectId } = input.data;
+      const context = await store.dayContext(userId);
+      const project = projectId ? context.destinations?.projects.find(row => row.id === projectId) : null;
+      if (project === undefined) return status(400, INVALID);
+      const place = project ? { projectId: project.id, sectionId: null, label: project.name.slice(0, 200) } : null;
+      const [startAt, endAt] = [new Date(start), end ? new Date(end) : null];
+      if (itemId) {
+        const item = draft.items.find(row => row.id === itemId);
+        // Only a proposed new task, still pending (an existing task is edited in its own sheet).
+        if (!item || item.state !== "pending" || item.op !== "add" || item.taskId) return status(404, NOT_FOUND);
+        await store.revise(userId, draft, [{ draftId: draft.id, itemId, title: item.title, rename: title, startAt, endAt, place }]);
+      } else {
+        await store.extend(userId, draft, { summary: "", items: [{ op: "add", taskId: null, title, startAt, endAt, goalId: null, reason: "", seenUpdatedAt: null, ...(place && { place }) }] });
+      }
+      const drafts = (await store.drafts(userId)).filter(row => draftCurrent(row, localParts(now(), zoneOf(request)).day));
+      const after = drafts.find(row => row.id === draft.id);
+      return { draft: after ? toDraftDto(after, await conflictsOf(userId, drafts, zoneOf(request))) : null } satisfies DraftDayDto;
     })
     .post("/coach/drafts/day", ({ request, status }) => propose(request, status, "day"))
     .post("/coach/drafts/week", ({ request, status }) => propose(request, status, "week"))

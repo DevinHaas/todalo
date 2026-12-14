@@ -3,6 +3,7 @@ import {
   type RambleSessionState, type RambleTodo,
 } from "@todalo/ramble";
 import type { SpeechCallbacks, SpeechConnection } from "./elevenlabs";
+import { SemanticSetupError } from "./semantic-llm";
 import { applySemanticOperations, type SemanticProcessor, type SemanticProject } from "@todalo/ramble/semantic";
 import { rambleOperationId, rambleTodoInput } from "@todalo/ramble/commit";
 
@@ -174,7 +175,11 @@ export class RambleConnection {
       this.dictation = options.dictation === true;
       if (!this.dictation) {
         try { this.dependencies.semantic.assertConfigured(); }
-        catch { this.error("understanding_unavailable", "Task understanding is not configured on this server."); return; }
+        catch (error) {
+          if (error instanceof SemanticSetupError) this.error("understanding_setup", error.message);
+          else this.error("understanding_unavailable", "Task understanding is unavailable right now. Try again later.");
+          return;
+        }
       }
       const projectId = typeof options.projectId === "string" ? options.projectId : null;
       if (projectId && !this.dependencies.projectIds.has(projectId)) { this.error("invalid_project", "That project is not available."); return; }

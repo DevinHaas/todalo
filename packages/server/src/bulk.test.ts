@@ -91,6 +91,20 @@ describe("reorderTask", () => {
     expect(task("c")?.status).toBe("done");
   });
 
+  it("a drop into Done completes like a check-off: sub-tasks along, recurring moves on, out of Done leaves sub-tasks", async () => {
+    boundary.rows.tasks.push(row("c1", { parentId: "c", sortOrder: 6 }), row("c2", { parentId: "c1", sortOrder: 7 }), row("b1", { parentId: "b", sortOrder: 8 }));
+    expect(await reorderTask("alice", "c", { status: "done" })).toBe("reordered");
+    for (const id of ["c", "c1", "c2"]) expect(task(id)).toMatchObject({ status: "done", completedAt: expect.any(Date) });
+    // Recurring: rolls to its next date, not done; its sub-task stays open.
+    expect(await reorderTask("alice", "b", { status: "done" })).toBe("reordered");
+    expect(task("b")).toMatchObject({ status: "todo", dueDate: new Date("2026-10-07T00:00:00.000Z") });
+    expect(task("b1")?.status).toBe("todo");
+    // Out of Done reopens the task only.
+    expect(await reorderTask("alice", "c", { status: "in_progress" })).toBe("reordered");
+    expect(task("c")).toMatchObject({ status: "in_progress", completedAt: null });
+    expect(task("c1")?.status).toBe("done");
+  });
+
   it("writes nothing for a missing or foreign task or anchor, or across collections", async () => {
     const before = snapshot();
     expect(await reorderTask("alice", "a", { anchorId: "bob-task", position: "after" })).toBe("missing");

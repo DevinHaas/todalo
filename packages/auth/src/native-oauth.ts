@@ -18,7 +18,7 @@ const token = z.string().regex(/^[A-Za-z0-9_-]{43,128}$/);
 const key = { attempt: (id: string) => `native-oauth:attempt:${id}`, started: (id: string) => `native-oauth:started:${id}`, code: (id: string) => `native-oauth:code:${id}` };
 
 type Intent = "sign-in" | "link";
-interface Attempt { intent: Intent; challenge: string; state: string; userId?: string; email?: string; startedAt?: number }
+interface Attempt { intent: Intent; challenge: string; state: string; port?: number; userId?: string; email?: string; startedAt?: number }
 interface Handoff { intent: Intent; challenge: string; userId: string }
 
 const random = () => randomBytes(32).toString("base64url");
@@ -38,13 +38,15 @@ export function nativeOAuth(options: { appRedirect?: string } = {}) {
   if (appRedirect.search || appRedirect.hash || ["http:", "javascript:", "data:"].includes(appRedirect.protocol)) {
     throw new Error("Native OAuth redirect must be a fixed app scheme or HTTPS universal link");
   }
-  const toApp = (params: Record<string, string>) => `${appRedirect.href}?${new URLSearchParams(params)}`;
+  // `port`: a debug Mac build (`tauri dev`) can't receive app-scheme links (macOS routes them to
+  // the installed bundle), so it listens on loopback instead (RFC 8252); the code stays verifier-bound.
+  const toApp = (params: Record<string, string>, port?: number) => `${port ? `http://127.0.0.1:${port}/oauth/callback` : appRedirect.href}?${new URLSearchParams(params)}`;
   // A page rather than a bare 302: the browser asks to open the app, and the
   // link stays tappable if that prompt is dismissed or the app was not running
   // (tao 0.37 drops the URL that cold-launches an iOS scene; a second tap
   // reaches the now-running app). The code is single-use and verifier-bound.
-  const returnPage = (params: Record<string, string>) => {
-    const href = toApp(params).replaceAll("&", "&amp;");
+  const returnPage = (params: Record<string, string>, port?: number) => {
+    const href = toApp(params, port).replaceAll("&", "&amp;");
     return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=${href}"><title>Return to todalo</title><p><a id="return" href="${href}">Return to todalo</a></p>`, {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'" },
     });
@@ -56,7 +58,7 @@ export function nativeOAuth(options: { appRedirect?: string } = {}) {
     endpoints: {
       nativeOAuthBegin: createAuthEndpoint("/native-oauth/begin", {
         method: "POST",
-        body: z.object({ intent: z.enum(["sign-in", "link"]), challenge: token, state: token }),
+        body: z.object({ intent: z.enum(["sign-in", "link"]), challenge: token, state: token, port: z.number().int().min(1024).max(65535).optional() }),
       }, async (ctx) => {
         let link: Pick<Attempt, "userId" | "email"> = {};
         if (ctx.body.intent === "link") {
@@ -68,7 +70,7 @@ export function nativeOAuth(options: { appRedirect?: string } = {}) {
           link = { userId: session.user.id, email: session.user.email };
         }
         const id = random();
-        const attempt: Attempt = { intent: ctx.body.intent, challenge: ctx.body.challenge, state: ctx.body.state, ...link };
+        const attempt: Attempt = { intent: ctx.body.intent, challenge: ctx.body.challenge, state: ctx.body.state, port: ctx.body.port, ...link };
         await ctx.context.internalAdapter.createVerificationValue({ identifier: key.attempt(id), value: JSON.stringify(attempt), expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS) });
         ctx.setHeader("cache-control", "no-store");
         return ctx.json({ authorizeURL: `${ctx.context.baseURL}/native-oauth/authorize?attempt=${id}` });
@@ -105,14 +107,14 @@ export function nativeOAuth(options: { appRedirect?: string } = {}) {
         if (!row) return unavailable();
         const attempt: Attempt = JSON.parse(row.value);
         ctx.setHeader("cache-control", "no-store");
-        if (ctx.query.error) return returnPage({ state: attempt.state, error: appError(ctx.query.error) });
+        if (ctx.query.error) return returnPage({ state: attempt.state, error: appError(ctx.query.error) }, attempt.port);
         let userId = attempt.userId;
         if (attempt.intent === "sign-in") {
           const browser = await getSessionFromCtx(ctx, { disableCookieCache: true });
           // Only the session Google's callback just created counts; a session
           // this browser already had must not be handed to the app.
           if (!browser || new Date(browser.session.createdAt).getTime() < attempt.startedAt!) {
-            return returnPage({ state: attempt.state, error: "failed" });
+            return returnPage({ state: attempt.state, error: "failed" }, attempt.port);
           }
           userId = browser.user.id;
           // The app gets its own session; don't leave a new one in the browser.
@@ -120,12 +122,12 @@ export function nativeOAuth(options: { appRedirect?: string } = {}) {
           deleteSessionCookie(ctx);
         } else {
           const accounts = await ctx.context.internalAdapter.findAccounts(userId!);
-          if (!accounts.some((account) => account.providerId === "google")) return returnPage({ state: attempt.state, error: "failed" });
+          if (!accounts.some((account) => account.providerId === "google")) return returnPage({ state: attempt.state, error: "failed" }, attempt.port);
         }
         const code = random();
         const handoff: Handoff = { intent: attempt.intent, challenge: attempt.challenge, userId: userId! };
         await ctx.context.internalAdapter.createVerificationValue({ identifier: key.code(code), value: JSON.stringify(handoff), expiresAt: new Date(Date.now() + CODE_TTL_MS) });
-        return returnPage({ state: attempt.state, code });
+        return returnPage({ state: attempt.state, code }, attempt.port);
       }),
 
       nativeOAuthExchange: createAuthEndpoint("/native-oauth/exchange", {

@@ -753,6 +753,8 @@ export const calendarEvents = pgTable(
     allDay: boolean("all_day").default(false).notNull(),
     eventType: text("event_type"),
     htmlLink: text("html_link"),
+    // Why Todalo can't move it (calendar-inbound.ts eventReadOnly): "calendar" | "organizer" | "type"; null = movable.
+    readOnly: text("read_only"),
     updatedAt: timestamp("updated_at")
       .defaultNow()
       .$onUpdate(() => new Date())

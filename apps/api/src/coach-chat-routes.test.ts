@@ -163,14 +163,14 @@ describe("chatting with the Coach", () => {
     expect(snapshot()).toBe(before);
   });
 
-  it("keeps the reply but makes no draft when the changes do not fit", async () => {
+  // 2026-12: a draft that does not fit is kept and shown, its clash marked; the reply says so.
+  it("keeps a draft that does not fit, marks the clash and says so", async () => {
     reply = (facts) => answer("Let me move things.", [
       item("add", { title: "Clash", day: "2026-02-09", start: "10:15", minutes: 30 }), // over the 10:00 meeting
     ], "x");
     const result = await send("Move things");
-    expect(result.draft).toBeNull();
-    expect(drafts).toEqual([]);
-    expect(result.messages.at(-1)!.content).toMatch(/^Let me move things\.\n\n\(.*overlap.*\)$/);
+    expect(result.draft!.items[0]!.conflict).toMatchObject({ hard: true, reason: expect.stringMatching(/^Overlaps “/) });
+    expect(result.messages.at(-1)!.content).toMatch(/1 proposed time clashes \(marked where it shows\): ask me to fix it\.$/);
   });
 
   it("stores nothing when the model fails, and says why", async () => {
@@ -340,11 +340,10 @@ describe("revising pending changes from the chat", () => {
   });
 
   it("checks a revision by the draft rules, and drops one when asked", async () => {
-    reply = () => answer("Moved.", [item("move", { task: "c1", day: "2026-02-09", start: "10:15", minutes: 30 })]); // over the 10:00 meeting
-    expect((await send("Move it to 10:15")).messages.at(-1)!.content).toMatch(/overlap/);
-    reply = () => answer("Done.", [item("add", { title: "Clash", day: "2026-02-09", start: "14:45", minutes: 30 })]); // over the pending block
-    expect((await send("Add a clash")).draft).toBeNull();
-    expect(qr()).toMatchObject({ startAt: new Date("2026-02-09T13:30:00Z"), state: "pending" });
+    // 2026-12: a revision over the 10:00 meeting is applied all the same (marked as a clash where it shows).
+    reply = () => answer("Moved.", [item("move", { task: "c1", day: "2026-02-09", start: "10:15", minutes: 30 })]);
+    expect((await send("Move it to 10:15")).messages.at(-1)!.content).toMatch(/Updated the plan/);
+    expect(qr()).toMatchObject({ startAt: new Date("2026-02-09T09:15:00Z"), state: "pending" });
     reply = () => answer("Dropped it.", [item("remove", { task: "c1" })]);
     const result = await send("Drop it");
     expect(qr().state).toBe("declined");

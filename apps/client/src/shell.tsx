@@ -14,12 +14,12 @@ import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
 import { DisplayMenu, DisplayProvider, LayoutSwitcher, useDisplay, useShownTasks } from "./schedule-views";
 import { planLocked } from "./paywall";
-import { PlanEntryElsewhere, TodayCalendar } from "./schedule-screens";
+import { TodayCalendar, TodayPlan } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
 import { TaskAttachmentsScreen } from "./attachment-screens";
 import { TaskOrganizerScreen, useOrganizationMutations } from "./organization-screens";
 import { Popover } from "./popover";
-import { LiveUpdates, SyncRow, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
+import { EventMoves, LiveUpdates, SyncRow, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
 import { appVersion, lastSeenKey, showWhatsNew } from "./releases";
 import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
 import { ShortcutKeys } from "./keyboard-views";
@@ -40,11 +40,11 @@ import { openRitual, RitualHost, RitualsSidebar, TodayRituals, useRitualTaskIds 
 import { CoachChatButton, CoachChatHost } from "./coach-chat-screens";
 import { FavoritesSidebar } from "./metadata-screens";
 import { ProjectsSidebar } from "./project-screens";
-import { CoachBar, useCoachBarOpen } from "./coach-bar";
+import { CoachBar, useCoachBarOpen, usePendingDecide } from "./coach-bar";
 import { TabBar, useCaptureRequests, usePhone } from "./mobile-nav";
 import { PendingChangesContext, pendingChanges } from "./pending-changes";
+import { dayKey } from "./schedule";
 import { PlanningHost } from "./planning-screens";
-import { useCommandDrag } from "./quick-add-drag";
 import { SidebarResizer } from "./sidebar-resizer";
 import { cn } from "./ui";
 import { openFeedback, useFeedbackBoard } from "./feedback-board";
@@ -79,26 +79,7 @@ const startOfToday = () => { const day = new Date(); day.setHours(0, 0, 0, 0); r
 /** Legacy sidebar quick add: an undated task goes to the Inbox. */
 function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { create } = useTaskWrites(userId);
-  const drag = useCommandDrag();
-  // Phone: the sheet rises (styles.css .risen) the moment the keyboard starts up, or after a beat
-  // when no on-screen keyboard comes (hardware keyboard, desktop). Set on the node: no render in the way.
-  const sheet = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const view = window.visualViewport;
-    const rise = () => sheet.current?.classList.add("risen");
-    const keyboard = () => { if (document.documentElement.hasAttribute("data-keyboard")) rise(); };
-    view?.addEventListener("resize", keyboard);
-    const fallback = setTimeout(rise, 600);
-    return () => { view?.removeEventListener("resize", keyboard); clearTimeout(fallback); };
-  }, []);
-  return <div className="dialog-backdrop pt-0" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    {drag.guides}
-    {/* 40% from the top by default; ⌘-drag moves it (quick-add-drag.tsx). */}
-    <div ref={sheet} role="dialog" aria-modal="true" aria-label="Add task" className={cn("dialog quick-add mt-[40vh]", drag.dragging && "cursor-grabbing select-none")}
-      style={drag.style} onPointerDown={drag.onPointerDown} data-region="quick-add">
-      <Composer startOpen quick dueDate={() => null} onCancel={onClose} onCreate={async (task) => { await create.mutateAsync(task); onClose(); }} />
-    </div>
-  </div>;
+  return <Composer variant="modal" dueDate={() => null} onCancel={onClose} onCreate={async (task) => { await create.mutateAsync(task); onClose(); }} />;
 }
 
 const connectionCopy = { online: "", offline: "You're offline. Changes can't be saved until you reconnect.", unreachable: "Can't reach todalo. Changes can't be saved right now." };
@@ -160,7 +141,9 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
   const coachConnected = Boolean(useQuery(coachReads.provider(userId)).data?.provider);
   const coachOpen = useCoachBarOpen();
   const openDrafts = useQuery({ ...coachReads.drafts(userId), enabled: coachConnected }).data?.drafts;
-  const pending = useMemo(() => pendingChanges(coachConnected && coachOpen ? openDrafts ?? [] : []), [coachConnected, coachOpen, openDrafts]);
+  // 2026-12: each pending change is decided where it shows, too.
+  const decidePending = usePendingDecide(userId, openDrafts);
+  const pending = useMemo(() => pendingChanges(coachConnected && coachOpen ? openDrafts ?? [] : [], decidePending), [coachConnected, coachOpen, openDrafts, decidePending]);
   // Opening a ritual's item (Check-in, Evening review; list row, schedule block) starts that ritual instead.
   const ritualItems = useRitualTaskIds(userId);
   const { pathname } = useLocation();
@@ -179,14 +162,13 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
   const edit = useCallback((next: string) => { setInserting(null); setEditing(next); }, []);
   const dialog = useMemo<TaskDialog>(() => ({
     open, edit,
-    editor: (task) => editing === task.id ? <div className="dialog quick-add inline-quick-add row-edit" aria-label={`Edit ${task.title}`}>
-      <Composer key={task.id} startOpen quick editing={task} dueDate={() => task.dueDate} projectId={task.projectId} sectionId={task.sectionId}
+    editor: (task) => editing === task.id
+      ? <Composer key={task.id} startOpen variant="edit" className="row-edit" editing={task} dueDate={() => task.dueDate} projectId={task.projectId} sectionId={task.sectionId}
         onCancel={() => { setEditing(null); focusRow(task.id, null); }}
         onUpdate={async (details, projectId) => {
           await update({ id: task.id, details });
           if (projectId !== task.projectId) await reorganize({ task, change: { projectId, sectionId: null } });
-        }} />
-    </div> : null,
+        }} /> : null,
     slot: (anchor, edge) => inserting?.task.id === anchor && inserting.edge === edge
       ? <InsertComposer edge={edge} task={inserting.task} onClose={() => { setInserting(null); focusRow(anchor, opener.current); }}
         // The composer follows the task just added, as the next draft does (legacy onCreated).
@@ -197,7 +179,7 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
   const task = id ? query.data : null;
   const sheet = useTaskSheet(account, task, close);
   return <TaskDialogs.Provider value={dialog}><TaskTree.Provider value={all}><TaskTreeStores.Provider value={treeStore}><MilestoneTasks.Provider value={milestones}><TaskGoals.Provider value={goalOfTask}><PendingChangesContext.Provider value={pending}>
-    <TaskContextMenu userId={userId} onOpen={dialog.open}>{children}</TaskContextMenu>
+    <TaskContextMenu userId={userId} onOpen={dialog.open}><EventMoves userId={userId}>{children}</EventMoves></TaskContextMenu>
     {/* Saving keeps the sheet open (Previous/Next and sub-tasks switch the task in place). */}
     {task && <TaskEditor key={task.id} task={task} labels={extras.labels} shareUrl={extras.shareUrl} onClose={close} {...sheet}
       navigation={{ previous: Boolean(neighbour(-1)), next: Boolean(neighbour(1)), go: (step) => { const next = neighbour(step); if (next) setId(next); } }}
@@ -342,11 +324,11 @@ export function TodayScreen({ account }: { account: Account }) {
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
   const showDone = useSyncExternalStore(todayDone.subscribe, () => todayDone.enabled);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}
-    titleActions={<>{!phone && <ProgressChip userId={account.user.id} />}{display.layout !== "calendar" && <PlanEntryElsewhere userId={account.user.id} scope="day" />}</>}
+    titleActions={<>{!phone && <ProgressChip userId={account.user.id} />}{display.layout !== "calendar" && <TodayPlan account={account} tasks={state.data?.tasks ?? []} />}</>}
     banner={<><PrimaryTimeBanner userId={account.user.id} tasks={query.data?.tasks ?? []} days={1} /><GettingStartedCard userId={account.user.id} /><TodayRituals userId={account.user.id} /></>}
     // `calendar` renders any non-list layout over the whole collection (legacy Today's ViewSwitcher).
     showCompleted={display.showCompleted} showDone={showDone} calendar={display.layout === "calendar" ? (tasks) => <TodayCalendar account={account} tasks={tasks} />
-      : display.layout === "board" ? (tasks) => <BoardScreen account={account} tasks={tasks} /> : undefined}
+      : display.layout === "board" ? (tasks) => <BoardScreen account={account} tasks={tasks} pendingDay={dayKey(new Date())} /> : undefined}
     composer={<Composer dueDate={startOfToday} onCreate={(task) => writes.create.mutateAsync(task)} />} />;
 }
 

@@ -11,7 +11,7 @@ import { navigateViewDate as legacyNavigate } from "../../web/lib/view-navigatio
 import type { TaskDto } from "./tasks";
 import {
   addDays, addMonths, blockFor, datedDetails, dayKey, planGroups, rescheduledDetails, dragRange, dropRange, dueDetails, durationOf, nextFreeSlot, goalOf, nextSlot, overlapColumns, scheduledDetails, unscheduledDetails, rangeAt, spanFor, taskItem, eachDay, extendWindow, labels, monthGrid, navigateViewDate, nextLayout, slotAt, tasksByDay,
-  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek, movedDetails, smartOrder,
+  upcomingSections, upcomingWindow, weekOf, freeMinutesLeft, startOfWeek, movedDetails, smartOrder, HOUR_HEIGHT, minutesForOffset,
 } from "./schedule";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
@@ -30,7 +30,12 @@ describe("Smart sort", () => {
   it("puts time blocks first by start time, untimed tasks below in server order", () => {
     const at = (h: number, day = 10) => new Date(2026, 11, day, h).toISOString();
     const tasks = [task("a"), task("late", { dueDate: at(15) }), task("b", { dueDate: at(0) }), task("early", { dueDate: at(9) }), task("tomorrow", { dueDate: at(8, 11) })];
-    expect(smartOrder(tasks).map(t => t.id)).toEqual(["early", "late", "tomorrow", "a", "b"]);
+    expect(smartOrder(tasks).map(t => t.id)).toEqual(["early", "late", "b", "tomorrow", "a"]);
+  });
+  it("orders Overdue oldest day first, each day's blocks early to late, untimed after them", () => {
+    const at = (day: number, h = 0, m = 0) => new Date(2026, 11, day, h, m).toISOString();
+    const tasks = [task("11 09:30", { dueDate: at(11, 9, 30) }), task("7 untimed", { dueDate: at(7) }), task("7 15:00", { dueDate: at(7, 15) }), task("7 08:00", { dueDate: at(7, 8) })];
+    expect(smartOrder(tasks).map(t => t.id)).toEqual(["7 08:00", "7 15:00", "7 untimed", "11 09:30"]);
   });
 });
 // DST changes in 2026: EU 29 Mar / 25 Oct, US 8 Mar / 1 Nov, AU/NZ 5 Apr / 4 Oct (Sydney) 27 Sep (Auckland).
@@ -292,6 +297,17 @@ describe("dragging tasks onto the schedule (goals ticket 08)", () => {
     expect([labels.time(start), labels.time(end)]).toEqual(["09:30", "10:00"]);
     const late = dropRange(day, 24 * 48, 60);
     expect([labels.time(late.start), late.end.getTime()]).toEqual(["23:00", addDays(day, 1).getTime()]);
+  });
+
+  it("lands every grid drag on quarter hours, never only full hours", () => {
+    const day = new Date(2026, 11, 14), at = (h: number, m = 0) => new Date(2026, 11, 14, h, m);
+    const quarter = HOUR_HEIGHT / 4;
+    // Sidebar drop, Google event drop (minutesForOffset) and click at y for 10:15.
+    expect(labels.time(dropRange(day, 10 * HOUR_HEIGHT + quarter).start)).toBe("10:15");
+    expect(minutesForOffset(10 * HOUR_HEIGHT + 3 * quarter)).toBe(10 * 60 + 45);
+    // Block move and resize by one quarter.
+    expect(labels.time(dragRange("move", at(10), at(11), quarter).start)).toBe("10:15");
+    expect(labels.time(dragRange("resize", at(10), at(11), -quarter).end)).toBe("10:45");
   });
 
   it.each([

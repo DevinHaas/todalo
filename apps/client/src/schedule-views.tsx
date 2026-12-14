@@ -17,12 +17,13 @@ import { ComposerChoices } from "./composer";
 import { filterProjectTasks, sortProjectTasks } from "./projects";
 import { defaultProjectDisplay } from "../../../packages/server/src/project-dto";
 import { useLocation } from "react-router";
-import { EventBlock, EventChip, EventRow } from "./calendar-views";
+import { EventBlock, EventChip, EventRow, useEventGhost } from "./calendar-views";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "./ui";
 import { Calendar, Popover } from "./popover";
 import { startTaskSelection } from "./bulk-views";
 import { useRowBudget } from "./views";
-import { CoachMark } from "./pending-changes";
+import { CoachMark, PendingConflict, PendingDecide } from "./pending-changes";
+import type { DraftConflict } from "../../../packages/server/src/drafts";
 import { usePhone } from "./mobile-nav";
 import { DisplaySheet, type DisplaySheetRow } from "./display-sheet";
 
@@ -179,7 +180,7 @@ export interface PlannerSlots {
 }
 
 /** One pending draft item on the grid: where it puts the task (add, move) or which block it takes off (remove). */
-export interface DraftBlock { itemId: string; /** Ticket 30: complete and delete mark the task's own block. */ op: "add" | "move" | "remove" | "complete" | "delete"; taskId: string | null; title: string; start: Date; end: Date | null; color: string | null }
+export interface DraftBlock { itemId: string; /** Ticket 30: complete and delete mark the task's own block. */ op: "add" | "move" | "remove" | "complete" | "delete"; taskId: string | null; title: string; start: Date; end: Date | null; color: string | null; /** 2026-12: where its time clashes. */ conflict?: DraftConflict }
 
 /** Legacy UpcomingListView: week strip, scroll-spy and one section per day for a year. */
 export function UpcomingList({ tasks, events = [], slots, composer, now = new Date(), onReschedule }: {
@@ -422,7 +423,9 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
   const drafted = planner?.draft ?? [];
   // A task the draft moves fades at its old time; one it removes shows dashed and struck through.
   const draftOf = new Map(drafted.flatMap(block => block.taskId && block.op !== "add" ? [[block.taskId, block.op as Exclude<DraftBlock["op"], "add">] as const] : []));
-  const shown = ghost ?? (incoming ? { ...dropRange(parseDayKey(incoming.day), incoming.y, durationOf(incoming.task)), title: incoming.task.title, color: planner.taskColor(incoming.task) } : null);
+  // A Google event dragged over a column (calendar-views.tsx): the same ghost, for the event's own duration.
+  const eventGhost = useEventGhost();
+  const shown = ghost ?? eventGhost ?? (incoming ? { ...dropRange(parseDayKey(incoming.day), incoming.y, durationOf(incoming.task)), title: incoming.task.title, color: planner.taskColor(incoming.task) } : null);
 
   return <>
     {planner?.toolbar && (titleSlot ? createPortal(planner.toolbar, titleSlot) : <div className="ui flex items-start justify-end gap-2 pb-2">{planner.toolbar}</div>)}
@@ -444,13 +447,18 @@ function ScheduleGrid({ days, byDay, eventDays, slots, header }: { days: Date[];
             {events.map((event, index) => <EventBlock key={event.id} event={event} style={sideBySide(layout[index]!)} />)}
             {tasks.map((item, index) => <BlockView key={item.key} item={item} style={sideBySide(layout[events.length + index]!)} draggable={Boolean(planner)} lifted={ghost?.key === item.key}
               draft={draftOf.get(item.task.id)} onOpen={() => open(item)} onDrag={(mode, event) => itemDown(item, mode, event)} />)}
-            {placed.map((block, index) => <div key={block.itemId} data-draft-block={block.op} data-draft-item={block.itemId} role="img"
-              aria-label={`Draft: ${block.op === "add" ? "add" : "move"} ${block.title}, ${labels.time(block.start)}–${labels.time(block.end)}`}
+            {placed.map((block, index) => <div key={block.itemId} data-draft-block={block.op} data-draft-item={block.itemId} data-conflict={block.conflict ? block.conflict.hard ? "hard" : "soft" : undefined}
+              aria-label={`Draft: ${block.op === "add" ? "add" : "move"} ${block.title}, ${labels.time(block.start)}–${labels.time(block.end)}${block.conflict ? `. ${block.conflict.reason}` : ""}`}
               className="timed-block pointer-events-none z-[1] border border-dotted border-brand/65"
               // Ticket 29: the pending frame (pending-changes.tsx), dotted all round in the goal's colour, the Coach in its corner.
-              style={{ ...spanFor(block.start, block.end), ...tone(block.color), ...(block.color && { borderColor: block.color }), ...sideBySide(layout[events.length + tasks.length + index]!) }}>
+              // 2026-12: a clash with the schedule draws it in the destructive colour, and says with what.
+              style={{ ...spanFor(block.start, block.end), ...tone(block.color), ...(block.color && { borderColor: block.color }), ...(block.conflict?.hard && { borderColor: "var(--color-destructive)", borderStyle: "dashed" }), ...sideBySide(layout[events.length + tasks.length + index]!) }}>
               <CoachMark />
               <span className="timed-title pr-4">{block.title}</span><span className="timed-range">{labels.time(block.start)}–{labels.time(block.end)}</span>
+              {block.conflict && <PendingConflict change={block} className="min-w-0 [&>svg]:shrink-0" />}
+              {/* Centred at the right; in a short block (30 min is 24px) the buttons shrink to stay inside it. */}
+              <PendingDecide change={{ id: block.itemId, op: block.op, title: block.title, conflict: block.conflict }}
+                className="pointer-events-auto absolute inset-y-0.5 right-1 [&_svg]:max-h-[70%] [&>button]:aspect-square [&>button]:h-[min(1rem,100%)] [&>button]:w-auto" />
             </div>)}
             {shown && sameDay(shown.start, day) && <div aria-hidden="true" data-ghost="" className="timed-block pointer-events-none z-[2] border border-dashed border-primary shadow-popover"
               style={{ ...spanFor(shown.start, shown.end), ...tone(shown.color) }}>
@@ -506,7 +514,7 @@ export function TodaySchedule({ tasks, events = [], slots, now = new Date() }: {
   const allDay = [...shown.filter(task => isOverdue(task, now) && !isDueToday(task, now) && (showCompleted || task.status !== "done")), ...today.filter(task => !isTimed(task))];
   const todayEvents = eventsByDay(events).get(dayKey(now)) ?? [];
   return <ScheduleGrid days={[startOfDay(now)]} byDay={new Map([[dayKey(now), today]])} eventDays={new Map([[dayKey(now), todayEvents]])} slots={slots} header={
-    <div className="all-day single"><span className="all-day-label">All day</span><div className="all-day-cell">
+    <div className="all-day single"><span className="all-day-label">All day</span><div className="all-day-cell" data-drop-day={dayKey(now)}>
       {todayEvents.filter(event => event.allDay).map(event => <EventRow key={event.id} event={event} />)}
       {allDay.map(task => <AllDayRow key={task.id} task={task} slots={slots} />)}
     </div></div>
@@ -532,7 +540,7 @@ function WeekSchedule({ tasks, events, anchor, onNavigate, slots, now }: { tasks
         {days.map(day => <div key={dayKey(day)} className={sameDay(day, now) ? "today" : undefined}>{labels.weekday(day)} {day.getDate()}</div>)}
       </div>
       <div className="all-day" style={{ gridTemplateColumns: template }}><span className="all-day-label">All day</span>
-        {days.map(day => <div key={dayKey(day)} className="all-day-cell">
+        {days.map(day => <div key={dayKey(day)} className="all-day-cell" data-drop-day={dayKey(day)}>
           {(eventDays.get(dayKey(day)) ?? []).filter(event => event.allDay).map(event => <EventRow key={event.id} event={event} />)}
           {(byDay.get(dayKey(day)) ?? []).filter(task => !isTimed(task)).map(task => <AllDayRow key={task.id} task={task} slots={slots} />)}
         </div>)}
@@ -562,7 +570,7 @@ function MonthGrid({ tasks, events, month, setMonth, onNavigate, slots, now }: {
       {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(name => <div key={name} className="month-weekday">{name}</div>)}
       {monthGrid(month).map(day => {
         const classes = ["month-day", day.getMonth() === month.getMonth() ? "" : "outside", day >= weekStart && day <= weekEnd ? "current-week" : ""].filter(Boolean).join(" ");
-        return <div key={dayKey(day)} className={classes}>
+        return <div key={dayKey(day)} className={classes} data-drop-day={dayKey(day)}>
           <div className={sameDay(day, now) ? "month-date today" : "month-date"}>{day.getDate()}</div>
           {eventDays.get(dayKey(day))?.map(event => <EventChip key={event.id} event={event} />)}
           {(byDay.get(dayKey(day)) ?? []).map(task => <TaskChip key={task.id} task={task} slots={slots} />)}

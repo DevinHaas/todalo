@@ -3,9 +3,9 @@
 // calendar) behind the same owner checks, visibility and echo filters, and the
 // webhook channel verification. No provider credentials or network.
 import type { CalendarEventRecord, CalendarStore } from "../src/calendar-routes";
-import type { CalendarAccountDto } from "../../../packages/server/src/calendar-input";
+import { movedEvent, type CalendarAccountDto } from "../../../packages/server/src/calendar-input";
 
-export interface StubGoogleEvent { id: string; title: string; start: Date; end: Date; allDay?: boolean; htmlLink?: string }
+export interface StubGoogleEvent { id: string; title: string; start: Date; end: Date; allDay?: boolean; htmlLink?: string; readOnly?: "calendar" | "organizer" | "type" }
 export interface StubAccount {
   id: string; userId: string; email: string;
   /** The provider's calendar list; `null` models a missing or revoked calendar grant. */
@@ -34,7 +34,7 @@ export function memoryCalendarStore(options: {
   function sync(cal: Synced) {
     for (const [key, event] of cache) if (key.startsWith(`${cal.id}:`)) cache.delete(key);
     for (const event of google.get(cal.googleCalendarId) ?? []) {
-      cache.set(`${cal.id}:${event.id}`, { id: `${cal.id}:${event.id}`, googleEventId: event.id, title: event.title, start: event.start, end: event.end, allDay: event.allDay ?? false, htmlLink: event.htmlLink ?? null, color: cal.color });
+      cache.set(`${cal.id}:${event.id}`, { id: `${cal.id}:${event.id}`, googleEventId: event.id, title: event.title, start: event.start, end: event.end, allDay: event.allDay ?? false, htmlLink: event.htmlLink ?? null, color: cal.color, ...(event.readOnly && { readOnly: event.readOnly }) });
     }
     cal.syncedAt = new Date();
   }
@@ -53,6 +53,18 @@ export function memoryCalendarStore(options: {
         })
         .sort((a, b) => a.start.getTime() - b.start.getTime())
         .map(({ googleEventId: _, ...event }) => event);
+    },
+    async moveEvent(userId, eventId, input) {
+      const cached = cache.get(eventId);
+      const cal = synced.find(row => eventId.startsWith(`${row.id}:`));
+      if (!cached || !cal || cal.userId !== userId) return null;
+      if (cached.readOnly) return "read_only";
+      const moved = movedEvent({ start: cached.start.toISOString(), end: cached.end.toISOString(), allDay: cached.allDay }, input);
+      const event = google.get(cal.googleCalendarId)?.find(item => item.id === cached.googleEventId);
+      if (!event) return null;
+      Object.assign(event, { start: new Date(moved.start), end: new Date(moved.end), allDay: moved.allDay });
+      sync(cal);
+      return moved;
     },
     async accounts(userId) {
       return accounts.filter(item => item.userId === userId).map((acct): CalendarAccountDto => {

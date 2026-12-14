@@ -12,6 +12,7 @@ import { treeOrder, type TaskDto } from "./tasks";
 import { MilestoneTasks, TaskGoals } from "./task-tree";
 import { GoalIcon } from "./goal-views";
 import { MilestoneMark } from "./views";
+import { CoachMark, PendingChip, PendingConflict, PendingDecide, PendingNewTasks, pendingRowClass, usePendingChanges } from "./pending-changes";
 
 // The card under the pointer wins over its column; keyboard drags (no pointer) take the nearest corners.
 const collision: CollisionDetection = (args) => {
@@ -31,14 +32,20 @@ function Column({ status, label, target, children }: { status: TaskStatus; label
 function Card({ task, onOpen }: { task: TaskDto; onOpen?: (task: TaskDto) => void }) {
   const milestone = useContext(MilestoneTasks).has(task.id);
   const goal = useContext(TaskGoals)(task);
-  return <div className={task.parentId ? "board-card sub-task" : "board-card"} data-task-id={task.id}>
+  // 2026-12 interactive planning: a Coach change to this task shows on its card, decided there too.
+  const change = usePendingChanges().byTask.get(task.id);
+  return <div className={[task.parentId ? "board-card sub-task" : "board-card", pendingRowClass(change)].filter(Boolean).join(" ")} data-task-id={task.id} data-pending={change?.op}>
+    {change && <CoachMark />}
     <button type="button" className="board-card-title" onClick={() => onOpen?.(task)}>{task.title}{milestone && <MilestoneMark />}</button>
     {goal && <span className="ui mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><GoalIcon color={goal.color} icon={goal.icon} size="xs" />{goal.title}</span>}
+    {change && <span className="ui mt-1 flex flex-wrap items-center gap-1.5"><PendingChip change={change} /><PendingConflict change={change} /><PendingDecide change={change} className="ml-auto" /></span>}
   </div>;
 }
 
-export function StatusBoard({ tasks, onOpen, onMove }: {
+export function StatusBoard({ tasks, onOpen, onMove, pendingDay }: {
   tasks: TaskDto[]; onOpen: (task: TaskDto) => void;
+  /** 2026-12: Today's board shows the Coach's proposed new tasks for that day in To do. */
+  pendingDay?: string;
   /** A drop that changes something (boardDrop); without it cards are not draggable. */
   onMove?: (task: TaskDto, move: ReorderInput) => void;
 }) {
@@ -72,6 +79,7 @@ export function StatusBoard({ tasks, onOpen, onMove }: {
               ? <SortableRow key={task.id} id={task.id} title={task.title}><Card task={task} onOpen={onOpen} /></SortableRow>
               : <Card key={task.id} task={task} onOpen={onOpen} />)}
           </SortableContext>
+          {column.status === "todo" && pendingDay && <PendingNewTasks day={pendingDay} />}
         </Column>;
       })}
     </div>

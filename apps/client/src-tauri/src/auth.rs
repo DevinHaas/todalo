@@ -353,6 +353,9 @@ impl NativeAuth {
             StatusCode::CONFLICT if path.ends_with("/energy") => {
                 Err("Rate it once it has started or is done.")
             }
+            StatusCode::CONFLICT if path.starts_with("/api/v1/calendar/events/") => {
+                Err("Google Calendar doesn't let you move this event.")
+            }
             // An empty success (PUT/DELETE /api/v1/push); 404 stays Ok(None).
             StatusCode::NO_CONTENT => Ok(Some(serde_json::Value::Null)),
             status if status.is_success() => response

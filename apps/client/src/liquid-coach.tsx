@@ -187,10 +187,16 @@ export function LiquidCoach({ open, onOpenChange, onSlideRelease, params = liqui
     };
   }, [active]);
 
-  // Closing from inside the bar hands the focus back to the button.
+  // Closing from inside the bar hands the focus back to the button, quietly: Escape would otherwise
+  // light its focus ring. Tabbing (or any later keyboard focus) shows the ring again.
   const wasOpen = useRef(open);
   useEffect(() => {
-    if (wasOpen.current && !open && host.current?.contains(document.activeElement) && document.activeElement !== blob.current) blob.current?.focus({ preventScroll: true });
+    const button = blob.current;
+    if (wasOpen.current && !open && button && host.current?.contains(document.activeElement) && document.activeElement !== button) {
+      button.dataset.quietFocus = "";
+      button.addEventListener("blur", () => delete button.dataset.quietFocus, { once: true });
+      button.focus({ preventScroll: true });
+    }
     wasOpen.current = open;
   }, [open]);
 

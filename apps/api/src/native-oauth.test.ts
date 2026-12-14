@@ -165,6 +165,17 @@ describe("native Google handoff", () => {
     expect((await request("/api/auth/native-oauth/exchange", json({ code: new URL(deepLink).searchParams.get("code"), verifier: fresh.client.verifier }))).status).toBe(400);
   });
 
+  it("returns to a debug Mac build's loopback port when it asks for one", async () => {
+    const { request } = fixture();
+    const client = pkce();
+    const started = await request("/api/auth/native-oauth/begin", json({ intent: "sign-in", challenge: client.challenge, state: client.state, port: 54321 }));
+    const { deepLink } = await browserLeg(request, ((await started.json()) as { authorizeURL: string }).authorizeURL);
+    const link = new URL(deepLink);
+    expect(`${link.origin}${link.pathname}`).toBe("http://127.0.0.1:54321/oauth/callback");
+    expect((await request("/api/auth/native-oauth/exchange", json({ code: link.searchParams.get("code"), verifier: client.verifier }))).status).toBe(200);
+    expect((await request("/api/auth/native-oauth/begin", json({ intent: "sign-in", challenge: client.challenge, state: client.state, port: 80 }))).status).toBe(400);
+  });
+
   it("returns cancellation to the app as a safe code with no handoff", async () => {
     const { request } = fixture();
     const { client, authorizeURL } = await begin(request, "sign-in");

@@ -128,11 +128,27 @@ export function withoutMention(title: string, mention: { start: number }, caret:
   return { title: before + title.slice(caret).replace(/^\s+/, ""), caret: before.length };
 }
 
-/** How close (px) a dragged box's center must come to the viewport's center line to snap onto it. */
-export const SNAP_PX = 8;
-/** Snaps a dragged box's center onto the viewport's center lines (Raycast-style) and says which guides to draw. */
-export function snapToCenter(center: { x: number; y: number }, viewport: { width: number; height: number }) {
-  const x = Math.min(Math.max(center.x, 0), viewport.width), y = Math.min(Math.max(center.y, 0), viewport.height);
-  const vertical = Math.abs(x - viewport.width / 2) <= SNAP_PX, horizontal = Math.abs(y - viewport.height / 2) <= SNAP_PX;
-  return { x: vertical ? viewport.width / 2 : x, y: horizontal ? viewport.height / 2 : y, vertical, horizontal };
+/** How close (px) a dragged card must come to a guide to snap onto it. */
+export const SNAP_PX = 12;
+type Point = { x: number; y: number };
+/** Where a card sits at its default spot (offset 0). */
+export type Box = { left: number; top: number; width: number; height: number };
+type Viewport = { width: number; height: number };
+
+/** Keeps a card moved `offset` px from its default spot fully on screen; too big to fit, its top-left stays visible. */
+export function fitOnScreen(offset: Point, home: Box, viewport: Viewport): Point {
+  const fit = (value: number, start: number, size: number, room: number) => Math.max(-start, Math.min(value, room - start - size));
+  return { x: fit(offset.x, home.left, home.width, viewport.width), y: fit(offset.y, home.top, home.height, viewport.height) };
+}
+
+/**
+ * Snaps a ⌘-dragged card's offset (px from its default spot) onto its guides, Raycast-style:
+ * horizontally centred in the viewport (`vertical`: the two edge guides) and back at its default top
+ * (`horizontal`). Within SNAP_PX it lands exactly on the guide; it always stays on screen.
+ */
+export function snapToGuides(offset: Point, home: Box, viewport: Viewport) {
+  const fitted = fitOnScreen(offset, home, viewport);
+  const centred = viewport.width / 2 - home.left - home.width / 2;
+  const vertical = Math.abs(fitted.x - centred) <= SNAP_PX, horizontal = Math.abs(fitted.y) <= SNAP_PX;
+  return { x: vertical ? centred : fitted.x, y: horizontal ? 0 : fitted.y, vertical, horizontal };
 }

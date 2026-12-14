@@ -292,10 +292,16 @@ export interface CollectionSlots {
 export function CollectionBody({ tasks, projectNames = {}, actions, now = new Date(), selection, layout }: CollectionSlots & { tasks: TaskDto[] }) {
   // The first screenful at once, the rest a frame later (views.tsx useRowBudget), shared across buckets.
   let left = useRowBudget();
+  // Upcoming and No date collapse like Today's Overdue (views.tsx); Today stays a plain heading.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   if (layout) return <>{layout(tasks)}</>;
+  const toggle = (label: string) => setClosed(prev => { const next = new Set(prev); if (!next.delete(label)) next.add(label); return next; });
   return <>{selection?.toolbar}<div className="sections" data-region="task-list">
-    {listBuckets(tasks, now).map(bucket => { const tree = listTree(bucket.items); const shown = bucket.items.slice(0, Math.max(0, left)); left -= bucket.items.length; return <section key={bucket.label}>
-      <h2 className="section-heading muted">{bucket.label}</h2>
+    {listBuckets(tasks, now).map(bucket => { const open = !closed.has(bucket.label); const tree = listTree(bucket.items); const shown = open ? bucket.items.slice(0, Math.max(0, left)) : []; if (open) left -= bucket.items.length; return <section key={bucket.label}>
+      {bucket.label === "Today" ? <h2 className="section-heading muted">{bucket.label}</h2>
+        : <button type="button" className="section-toggle" aria-expanded={open} onClick={() => toggle(bucket.label)}>
+          <ChevronDown className={open ? "" : "closed"} />{bucket.label}<span className="muted-count">{bucket.items.length}</span>
+        </button>}
       {shown.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
     </section>; })}
   </div></>;

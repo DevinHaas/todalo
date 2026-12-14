@@ -27,6 +27,8 @@ export type { ChatgptCompleteDto, ChatgptDto, ChatgptStartDto, CoachDto, CoachMo
 export { draftCounts } from "../../../packages/server/src/drafts";
 export { coachProviderInfo, coachProviderKinds, nextCoachProvider, ollamaDefaultUrl, ollamaUrl } from "../../../packages/server/src/coach";
 /** What Connect sends; an omitted apiKey keeps the saved key for the same provider. */
+/** A proposed new task as its row reads: `start` a time slot with `end`, else the due day's local midnight; projectId null: the Inbox. */
+export interface DraftItemInput { itemId: string | null; title: string; start: string; end: string | null; projectId: string | null }
 export interface CoachProviderInput { provider: CoachProviderKind; model: string; baseUrl?: string; apiKey?: string }
 export interface CoachTestResult { ok: boolean; message?: string; /** Ticket 17d. */ error?: CoachErrorDto }
 const noDraft: DraftDayDto = { draft: null, message: "Connect an AI provider first in Settings › Coach." };
@@ -71,8 +73,13 @@ export interface CoachTransport {
   dismissRecommendation(goalId: string): Promise<void>;
   /** Update schedule: a week draft carrying out the goal's recommendation; as draftWeek. */
   draftRecommendation(timeZone: string, goalId: string): Promise<DraftDayDto>;
-  /** Accept or decline some items (all when omitted); the draft after, null once decided. TASK_CHANGED when a task changed since. */
-  decide(draftId: string, accept: boolean, itemIds?: string[]): Promise<DraftDayDto>;
+  /**
+   * Accept or decline some items (all when omitted); the draft after, null once decided. TASK_CHANGED when a task changed since.
+   * 2026-12: `timeZone` is the user's day, for the clashes marked on the draft after.
+   */
+  decide(draftId: string, accept: boolean, itemIds?: string[], timeZone?: string): Promise<DraftDayDto>;
+  /** 2026-12 interactive planning: the user's edit of a proposed new task, or (itemId null) one more task for the proposal. */
+  editDraftItem(timeZone: string, draftId: string, input: DraftItemInput): Promise<DraftDayDto>;
   /** Ticket 28: "Schedule them tomorrow?" Yes (a day draft of the overflow comes back as `next`) or No (dropped). */
   overflow(timeZone: string, draftId: string, schedule: boolean): Promise<DraftDayDto>;
   /** Ticket 22: the Coach chat, oldest first. */
@@ -129,7 +136,9 @@ export function browserCoachTransport(fetcher: typeof fetch = fetch): CoachTrans
     recommendations: (timeZone) => request("GET", `/api/v1/coach/recommendations?${new URLSearchParams({ timeZone })}`),
     dismissRecommendation: async (goalId) => { await request("POST", `/api/v1/coach/recommendations/${encodeURIComponent(goalId)}/dismiss`); },
     draftRecommendation: (timeZone, goalId) => request<DraftDayDto | null>("POST", `/api/v1/coach/recommendations/${encodeURIComponent(goalId)}/draft?${new URLSearchParams({ timeZone })}`).then(result => result ?? noRecommendation),
-    decide: (draftId, accept, itemIds) => request<DraftDayDto | null>("POST", `/api/v1/coach/drafts/${encodeURIComponent(draftId)}/${accept ? "accept" : "decline"}`, itemIds ? { itemIds } : {})
+    decide: (draftId, accept, itemIds, timeZone) => request<DraftDayDto | null>("POST", `/api/v1/coach/drafts/${encodeURIComponent(draftId)}/${accept ? "accept" : "decline"}${timeZone ? `?${new URLSearchParams({ timeZone })}` : ""}`, itemIds ? { itemIds } : {})
+      .then(result => result ?? { draft: null }),
+    editDraftItem: (timeZone, draftId, input) => request<DraftDayDto | null>("POST", `/api/v1/coach/drafts/${encodeURIComponent(draftId)}/items?${new URLSearchParams({ timeZone })}`, input)
       .then(result => result ?? { draft: null }),
     overflow: (timeZone, draftId, schedule) => request<DraftDayDto | null>("POST", `/api/v1/coach/drafts/${encodeURIComponent(draftId)}/${schedule ? "accept" : "decline"}?${new URLSearchParams({ timeZone })}`, { overflow: true })
       .then(result => result ?? { draft: null }),
@@ -182,7 +191,8 @@ export function coachTransport(): CoachTransport {
     recommendations: (timeZone) => command("coach_recommendations", { timeZone }),
     dismissRecommendation: async (goalId) => { await command("dismiss_recommendation", { goalId }); },
     draftRecommendation: async (timeZone, goalId) => (await command<DraftDayDto | null>("draft_recommendation", { timeZone, goalId })) ?? noRecommendation,
-    decide: async (draftId, accept, itemIds) => (await command<DraftDayDto | null>("decide_draft", { draftId, accept, itemIds: itemIds ?? null })) ?? { draft: null },
+    decide: async (draftId, accept, itemIds, timeZone) => (await command<DraftDayDto | null>("decide_draft", { draftId, accept, itemIds: itemIds ?? null, timeZone: timeZone ?? null })) ?? { draft: null },
+    editDraftItem: async (timeZone, draftId, input) => (await command<DraftDayDto | null>("edit_draft_item", { timeZone, draftId, ...input })) ?? { draft: null },
     overflow: async (timeZone, draftId, schedule) => (await command<DraftDayDto | null>("decide_draft", { draftId, accept: schedule, itemIds: null, overflow: true, timeZone })) ?? { draft: null },
     chat: () => command("coach_chat"),
     sendChat: async (timeZone, message) => (await command<CoachChatDto | null>("send_coach_chat", { timeZone, message })) ?? noChat,
@@ -285,7 +295,7 @@ export function draftMutations(transport: CoachTransport, cache: QueryClient, us
     },
     decide: async ({ draftId, accept, itemIds }: { draftId: string; accept: boolean; itemIds?: string[] }) => {
       try {
-        const result = await transport.decide(draftId, accept, itemIds);
+        const result = await transport.decide(draftId, accept, itemIds, localZone());
         replace(result.draft, draftId);
         return result;
       } finally {
@@ -293,6 +303,16 @@ export function draftMutations(transport: CoachTransport, cache: QueryClient, us
           cache.invalidateQueries({ queryKey: coachKeys.drafts(userId) }),
           accept && cache.invalidateQueries({ queryKey: taskKeys.user(userId), predicate: query => query.queryKey[2] !== "coach" }),
         ]);
+      }
+    },
+    /** 2026-12: the user edits a proposed new task, or adds one more to the proposal. */
+    editItem: async ({ draftId, ...input }: DraftItemInput & { draftId: string }) => {
+      try {
+        const result = await transport.editDraftItem(localZone(), draftId, input);
+        replace(result.draft, draftId);
+        return result;
+      } finally {
+        await cache.invalidateQueries({ queryKey: coachKeys.drafts(userId) });
       }
     },
     /** Ticket 28: the overflow answered; Yes adds its day draft. Tasks change only when that draft is accepted. */

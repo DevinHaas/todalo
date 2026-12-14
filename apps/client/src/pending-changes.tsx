@@ -7,8 +7,10 @@
 // (schedule-views DraftBlock). Shell provides it from the open drafts.
 // Ticket 30: a task to complete shows ticked and faded, one to delete red and
 // struck through; a move names its new project or section.
-import { createContext, useContext, type CSSProperties } from "react";
-import { ArrowRight, CornerDownRight, Paperclip, Sparkles } from "lucide-react";
+// 2026-12 interactive planning: each pending change also carries ✓ and × where it shows (PendingDecide), to
+// accept or drop that one change; one whose time clashes says with what (accepting it stays the user's call).
+import { createContext, useContext, type CSSProperties, type MouseEvent } from "react";
+import { ArrowRight, Check, CornerDownRight, Paperclip, Sparkles, TriangleAlert, X } from "lucide-react";
 import type { DraftDto, DraftItemDto } from "./coach";
 import { draftTime } from "./draft-views";
 import { dayKey } from "./schedule";
@@ -25,15 +27,20 @@ export interface PendingChanges {
   into: ReadonlyMap<string, DraftItemDto[]>;
   /** New projects, in draft order. */
   projects: DraftItemDto[];
+  /** 2026-12: each pending item's draft, for deciding it where it shows. */
+  draftOf: ReadonlyMap<string, string>;
+  /** Accepts or drops one pending item (coach-bar usePendingDecide, from Shell); absent: no controls. */
+  decide?: (item: Pick<DraftItemDto, "id">, accept: boolean) => void;
 }
-const none: PendingChanges = { byTask: new Map(), under: new Map(), added: [], into: new Map(), projects: [] };
+const none: PendingChanges = { byTask: new Map(), under: new Map(), added: [], into: new Map(), projects: [], draftOf: new Map() };
 export const PendingChangesContext = createContext<PendingChanges>(none);
 export const usePendingChanges = () => useContext(PendingChangesContext);
 
 /** Every open draft's pending items, grouped for the views. */
-export function pendingChanges(drafts: readonly DraftDto[]): PendingChanges {
+export function pendingChanges(drafts: readonly DraftDto[], decide?: PendingChanges["decide"]): PendingChanges {
   const byTask = new Map<string, DraftItemDto>(), under = new Map<string, DraftItemDto[]>(), added: DraftItemDto[] = [];
   const into = new Map<string, DraftItemDto[]>(), projects: DraftItemDto[] = [];
+  const draftOf = new Map(drafts.flatMap(draft => draft.items.map(item => [item.id, draft.id] as const)));
   for (const item of drafts.flatMap(draft => draft.items.filter(row => row.state === "pending"))) {
     const parent = item.parentId ?? item.parentItemId;
     if (item.op === "project") { projects.push(item); continue; }
@@ -44,9 +51,36 @@ export function pendingChanges(drafts: readonly DraftDto[]): PendingChanges {
     else if (item.taskId) byTask.set(item.taskId, item);
     else if (item.op === "add") added.push(item);
   }
-  return { byTask, under, added, into, projects };
+  return { byTask, under, added, into, projects, draftOf, ...(decide && { decide }) };
 }
 
+/** "Overlaps “Taxes” (14:00–15:00)": a hard clash in the destructive colour, one with another proposal muted. */
+export function PendingConflict({ change, className }: { change: Pick<DraftItemDto, "conflict">; className?: string }) {
+  if (!change.conflict) return null;
+  return <span className={cn("inline-flex items-center gap-1 text-xs", change.conflict.hard ? "text-destructive" : "text-muted-foreground", className)} data-pending-conflict={change.conflict.hard ? "hard" : "soft"}>
+    <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />{change.conflict.reason}
+  </span>;
+}
+
+/**
+ * ✓ and × for one pending change, where it shows. A clash only warns on ✓ (its title says with what); a delete
+ * is accepted in the Coach bar, which asks to confirm. Clicks stay off the row under it.
+ */
+export function PendingDecide({ change, className }: { change: Pick<DraftItemDto, "id" | "op" | "title" | "conflict">; className?: string }) {
+  const { decide } = usePendingChanges();
+  if (!decide) return null;
+  const stop = (run: () => void) => (event: MouseEvent) => { event.stopPropagation(); event.preventDefault(); run(); };
+  const warning = change.conflict ? `Accept anyway: ${change.conflict.reason.replace(/^./, letter => letter.toLowerCase())}` : null;
+  const button = "inline-flex size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground disabled:opacity-40 [&_svg]:size-3";
+  return <span className={cn("inline-flex items-center gap-0.5", className)} data-pending-decide={change.id} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    <button type="button" className={button} aria-label={`Drop: ${change.title}`} title="Drop" onClick={stop(() => decide(change, false))} data-pending-action="decline"><X /></button>
+    {change.op !== "delete" && <button type="button" className={cn(button, "hover:border-brand hover:text-brand")}
+      aria-label={`Accept: ${change.title}${warning ? ` (${change.conflict!.reason})` : ""}`} title={warning ?? "Accept"} onClick={stop(() => decide(change, true))} data-pending-action="accept"><Check /></button>}
+  </span>;
+}
+
+/** ✓ and × at a list row's end: centred in the row, clear of the Coach mark in its top corner. */
+export const pendingDecideEnd = "shrink-0 self-center pr-5";
 /** The frame every pending row shares: fine dots, a whisper of the brand, room for the Coach in the corner. */
 export const pendingFrame = "relative rounded-lg outline-1 outline-dotted -outline-offset-1 outline-brand/65 bg-brand/3";
 /**
@@ -61,6 +95,8 @@ export function pendingRowClass(change: DraftItemDto | undefined) {
 }
 /** A new date or time (not a move that only changes the place): the row strikes its current date. */
 export const changesDate = (change: DraftItemDto | undefined) => (change?.op === "move" || change?.op === "add" || change?.op === "remove") && !change.place?.keepsDate;
+/** Plan today in the list layout: the change puts its task on `day` (an Inbox task the Coach plans today joins Today's rows). */
+export const landsOn = (change: DraftItemDto | undefined, day: string) => (change?.op === "move" || change?.op === "add") && !change.place?.keepsDate && dayKey(new Date(change.start)) === day;
 
 /** The Coach's face in a pending frame's top corner (inside it: the rows clip what sticks out). */
 // Sprout's face stays on the Coach button only (2026-12): a proposal gets a quiet sparkle.
@@ -99,8 +135,10 @@ export function PendingTaskRow({ item, depth = 0, color }: { item: DraftItemDto;
           {(item.op === "add" || item.op === "move") && <span className="pill gap-1 font-medium text-brand-tint-foreground"><ArrowRight aria-hidden="true" />{nextState(item)}</span>}
           {item.op === "subtask" && <span className="pill"><CornerDownRight aria-hidden="true" />Sub-task</span>}
           <PendingAttachments items={below} />
+          <PendingConflict change={item} />
         </div>
       </div>
+      <PendingDecide change={item} className={pendingDecideEnd} />
     </div>
     {below.filter(child => child.op === "subtask").map(child => <PendingTaskRow key={child.id} item={child} depth={depth + 1} color={color} />)}
   </>;

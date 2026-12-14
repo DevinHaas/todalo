@@ -1,11 +1,11 @@
 // Connected calendars (ticket 20): the events read for Today/Upcoming, the live
 // stream for the signed-in user, and the Calendars section of the Account screen.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calendar, calendarReads, live, session, syncFor } from "./runtime";
-import { calendarMutations, startLiveUpdates, type CalendarEventDto } from "./calendar";
-import { CalendarSettings } from "./calendar-views";
+import { calendarMutations, startLiveUpdates, type CalendarEventDto, type CalendarEventMoveInput } from "./calendar";
+import { CalendarSettings, EventMoveProvider } from "./calendar-views";
 import { GoogleButton } from "./google";
 import { streamNudge } from "./push";
 import { inlineError } from "./toasts";
@@ -17,6 +17,14 @@ const none: CalendarEventDto[] = [];
 /** The user's visible provider events; a failed read just shows no events (tasks still render). */
 export function useCalendarEvents(userId: string) {
   return useQuery(calendarReads.events(userId)).data ?? none;
+}
+
+/** Lets every event below move (drag or date picker): at once on screen, then in Google; a failure puts it back with a toast. */
+export function EventMoves({ userId, children }: { userId: string; children: ReactNode }) {
+  const cache = useQueryClient();
+  const { mutate } = useMutation(useMemo(() => calendarMutations(calendar, cache, userId).moveEvent, [cache, userId]));
+  const move = useCallback((event: CalendarEventDto, input: CalendarEventMoveInput) => mutate({ event, input }), [mutate]);
+  return <EventMoveProvider value={move}>{children}</EventMoveProvider>;
 }
 
 /** One live stream while signed in; unmounting (sign-out) closes it. Its `sync` changes pull the delta; its nudges show (push.ts). */

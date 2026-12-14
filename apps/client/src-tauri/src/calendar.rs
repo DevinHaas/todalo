@@ -104,6 +104,33 @@ pub async fn disconnect_calendar_account(
     write(&state, Method::DELETE, &account_id, "", None).await
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventMove {
+    all_day: bool,
+    start: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end: Option<String>,
+}
+
+/// Moves a Google event (PATCH /api/v1/calendar/events/:id); the server validates the times.
+#[tauri::command]
+pub async fn move_calendar_event(
+    state: tauri::State<'_, NativeAuth>,
+    event_id: String,
+    event: EventMove,
+) -> Result<Value, String> {
+    const GONE: &str = "This event no longer exists. It may have been deleted in Google Calendar.";
+    if !valid_id(&event_id) {
+        return Err(GONE.to_owned());
+    }
+    let body = serde_json::to_value(&event).map_err(|_| INVALID.to_owned())?;
+    state
+        .write(Method::PATCH, &format!("/api/v1/calendar/events/{event_id}"), Some(body))
+        .await?
+        .ok_or_else(|| GONE.to_owned())
+}
+
 /// Opens an event's Google Calendar page in the system browser. Only https links
 /// on Google's calendar hosts are accepted, so this is not a general URL opener.
 #[tauri::command]

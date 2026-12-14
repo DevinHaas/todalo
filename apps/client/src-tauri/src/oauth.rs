@@ -205,10 +205,16 @@ impl GoogleFlow {
         use tauri_plugin_opener::OpenerExt;
         let origin = auth.origin()?;
         let (state, verifier) = (random_token()?, Zeroizing::new(random_token()?));
+        #[allow(unused_mut)]
+        let mut body = serde_json::json!({ "intent": intent, "challenge": challenge(&verifier), "state": state });
+        #[cfg(all(debug_assertions, target_os = "macos"))]
+        {
+            body["port"] = dev_loopback(app).await?.into();
+        }
         let mut request = auth
             .client
             .post(auth.url("/api/auth/native-oauth/begin")?)
-            .json(&serde_json::json!({ "intent": intent, "challenge": challenge(&verifier), "state": state }));
+            .json(&body);
         if intent == Intent::Link {
             let token = credentials::read(&origin)?.ok_or(NO_SESSION)?;
             request = request.bearer_auth(&*token);
@@ -362,6 +368,51 @@ async fn exchange(
         account,
         linked: false,
     })
+}
+
+/// `tauri dev` on macOS can't receive app-scheme links (only an installed bundle can, and
+/// that is the App Store build), so a debug Mac build takes the return on loopback instead:
+/// the server's return page points at `http://127.0.0.1:{port}/oauth/callback?…`, which is
+/// fed to `handle` as the app link it stands for. One callback, or the flow's lifetime.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+async fn dev_loopback(app: &AppHandle) -> Result<u16, &'static str> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    let port = listener.local_addr().map_err(|_| UNAVAILABLE)?.port();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = tokio::time::timeout(Duration::from_secs(PENDING_SECS), async {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buffer = [0u8; 4096];
+                let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buffer))
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .unwrap_or(0);
+                let query = std::str::from_utf8(&buffer[..read])
+                    .ok()
+                    .and_then(|head| head.lines().next())
+                    .and_then(|line| line.strip_prefix("GET /oauth/callback?"))
+                    .and_then(|rest| rest.split(' ').next())
+                    .map(str::to_owned);
+                let (status, text) = match query {
+                    Some(_) => ("200 OK", "Done. Return to todalo."),
+                    None => ("404 Not Found", ""),
+                };
+                let _ = stream
+                    .write_all(format!("HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len()).as_bytes())
+                    .await;
+                if let Some(query) = query {
+                    handle(&app, vec![format!("{SCHEME}://oauth/callback?{query}")]);
+                    return;
+                }
+            }
+        })
+        .await;
+    });
+    Ok(port)
 }
 
 /// Deep-link entry point for both cold launch (`get_current`) and warm returns.

@@ -22,11 +22,13 @@
  * data-slot) and `.ui` containers (screens built from the library). Legacy
  * screens keep browser defaults. It sits above the legacy layer, so legacy
  * element rules (input, label, form, svg sizes) never leak into components.
+ * A legacy `.task-row` inside a `.ui` container (the Coach bar's proposed tasks)
+ * keeps its legacy look: only its library parts (data-slot) are reset.
  */
 @layer base {
-  :where(.ui, .ui *, [data-slot], [data-slot] *),
-  :where(.ui, .ui *, [data-slot], [data-slot] *)::before,
-  :where(.ui, .ui *, [data-slot], [data-slot] *)::after {
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *),
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *)::before,
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *)::after {
     box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--color-border);
   }
   :where(.ui) { font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--text-sm--line-height); color: var(--color-foreground); }
@@ -34,20 +36,20 @@
   :where(.ui, [data-slot]) :where(ol, ul, menu) { list-style: none; }
   :where(.ui, [data-slot]) :where(a) { color: inherit; text-decoration: inherit; }
   :where(.ui, [data-slot]) :where(img, svg, video, canvas) { display: block; vertical-align: middle; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(button, input, select, optgroup, textarea, label, form, fieldset) {
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(button, input, select, optgroup, textarea, label, form, fieldset) {
     font: inherit; letter-spacing: inherit; color: inherit; background-color: transparent; border-radius: 0;
     min-height: 0; width: auto; box-shadow: none; display: revert; gap: normal;
   }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(input, textarea, select) { width: 100%; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(input[type="checkbox"], input[type="radio"]) { width: auto; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(button) { cursor: pointer; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *)::placeholder { color: var(--color-subtle-foreground); opacity: 1; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(textarea) { resize: vertical; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(label) { display: revert; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(form) { display: block; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(dl, dt, dd) { margin: 0; font-size: inherit; color: inherit; }
-  :where(.ui, .ui *, [data-slot], [data-slot] *):where(svg) { width: 1rem; height: 1rem; flex-shrink: 0; } /* lucide default, as legacy .app-shell svg */
-  :where(.ui, .ui *, [data-slot], [data-slot] *):focus-visible { outline: var(--focus-ring-width) solid var(--color-ring); outline-offset: var(--focus-ring-offset); }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(input, textarea, select) { width: 100%; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(input[type="checkbox"], input[type="radio"]) { width: auto; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(button) { cursor: pointer; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *)::placeholder { color: var(--color-subtle-foreground); opacity: 1; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(textarea) { resize: vertical; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(label) { display: revert; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(form) { display: block; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(dl, dt, dd) { margin: 0; font-size: inherit; color: inherit; }
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):where(svg) { width: 1rem; height: 1rem; flex-shrink: 0; } /* lucide default, as legacy .app-shell svg */
+  :where(.ui, .ui *:not(.task-row, .task-row *), [data-slot], [data-slot] *):focus-visible { outline: var(--focus-ring-width) solid var(--color-ring); outline-offset: var(--focus-ring-offset); }
 }
 
 /* Vendored from Toolcraft ui/styles.css (MIT): the variants and helpers its components use. */

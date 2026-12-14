@@ -3,7 +3,7 @@ import type { MutationOptions, QueryClient, QueryFilters } from "@tanstack/react
 import { optimistic, type Write } from "./optimistic";
 import { planReorder, type BulkCompletionDto, type BulkMetadataChange, type ReorderInput, type ReorderPosition, type TaskStatus } from "../../../packages/server/src/bulk-input";
 import { AccountTransportError, nativeAccountError } from "./errors";
-import { horizonNames, operationId as newOperationId, taskChanges, taskKeys, treeOrder, type TaskDto } from "./tasks";
+import { completeInList, horizonNames, operationId as newOperationId, taskChanges, taskKeys, treeOrder, type TaskDto } from "./tasks";
 import type { Feedback } from "./feedback";
 import { confirmingCriteria } from "./goals";
 
@@ -200,8 +200,12 @@ export function bulkMutations(transport: BulkTransport, cache: QueryClient, user
       // A drop into Done of a milestone with open criteria asks first; Cancel rolls the card back to its column.
       mutationFn: async ({ task, ...move }: Reorder) => written(await confirmingCriteria(confirm => transport.reorder(task.id, confirm ? { ...move, confirmCriteria: true } : move))),
       retry, retryDelay,
-      // Every list: the row moves (to the end for a board column) and takes the status.
-      ...lists<Reorder>(({ task, anchorId, position, status }) => tasks => reorderTasks(status ? matching({ tasks: [task] }, { status })(tasks) : tasks, task.id, anchorId ?? null, position)),
+      // Every list: the row moves (to the end for a board column) and takes the status. Into Done is a
+      // completion (sub-tasks along); out of Done reopens only the task itself.
+      ...lists<Reorder>(({ task, anchorId, position, status }) => tasks => reorderTasks(
+        status === "done" && task.status !== "done" ? completeInList(task)(tasks)
+          : status ? matching({ tasks: [task] }, { status, ...task.status === "done" ? { completedAt: null } : {} })(tasks) : tasks,
+        task.id, anchorId ?? null, position)),
       meta: { action: ({ task, status }: Reorder) => status ? `move "${task.title}" to ${statusNames[status]}` : `move "${task.title}"` },
     } satisfies MutationOptions<void, Error, Reorder, Write>,
   };

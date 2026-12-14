@@ -18,7 +18,7 @@ import { Dropdown, type Option } from "./popover";
 import { ComposerChoices } from "./composer";
 import { MilestoneTasks, TaskGoals, subtasksOf, treeIndex, useTaskTree, type TaskGoal } from "./task-tree";
 import { GoalIcon } from "./goal-views";
-import { CoachMark, PendingAttachments, PendingChip, PendingNewTasks, PendingSubtaskRows, changesDate, pendingRowClass, usePendingChanges } from "./pending-changes";
+import { CoachMark, PendingAttachments, PendingChip, PendingConflict, PendingDecide, PendingNewTasks, PendingSubtaskRows, changesDate, landsOn, pendingDecideEnd, pendingRowClass, usePendingChanges } from "./pending-changes";
 import { CalendarSkeleton, TaskDetailSkeleton, TaskListSkeleton } from "./skeletons";
 import { TodayEmpty } from "./today-empty";
 
@@ -167,6 +167,7 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
         {/* A pending new date: the current one struck through, the chip after it "→ the new one". */}
         {date && <span className={cn(isOverdue(task, now) ? "pill due overdue" : isDueToday(task, now) ? "pill due today" : "pill due", changesDate(change) && "text-muted-foreground! line-through")} data-pending-was={changesDate(change) || undefined}><CalendarDays />{date}</span>}
         {change && <PendingChip change={change} />}
+        {change && <PendingConflict change={change} />}
         <PendingAttachments items={under} />
         {task.recurrence && <span className="pill" aria-label={repeatLabel(task.recurrence)}><Repeat /></span>}
         {task.priority < 4 && <span className="pill priority" aria-label={`Priority ${task.priority}`}><Flag data-priority={task.priority} />P{task.priority}</span>}
@@ -185,6 +186,8 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
     </div>
     {tools}
     {actions && <button type="button" className="icon-button row-delete" aria-label={`Delete ${task.title}`} onClick={() => actions.remove(task)}><X /></button>}
+    {/* At the row's end, centred, as on a new task's dashed row (PendingTaskRow). */}
+    {change && <PendingDecide change={change} className={pendingDecideEnd} />}
   </div>;
 });
 
@@ -229,6 +232,7 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   const [overdueOpen, setOverdueOpen] = useState(true);
   const [doneOpen, setDoneOpen] = useState(false);
   const budget = useRowBudget();
+  const pending = usePendingChanges();
   const header = <><div className="project-header"><h1 className="page-title">Today</h1><div className="ui" data-title-actions>{titleActions}</div></div><p className="page-count">{state.data ? `${state.data.openCount} tasks` : " "}</p>{banner}</>;
   if (state.status === "pending") return <div>{header}{calendar ? <CalendarSkeleton days={1} /> : <TaskListSkeleton />}</div>;
   if (!state.data) return <div>{header}<Failure error={state.error} onRetry={onRetry} /></div>;
@@ -236,6 +240,9 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   const { overdue, today, done } = todaySections(state.data.tasks, now, showCompleted);
   const tree = listTree([...overdue, ...today]);
   const todayEvents = events.filter(event => eventDayKey(event) === dayKey(now));
+  // Plan today in the list: a task the Coach's draft puts on today (from the Inbox, a later day) shows with its draft time.
+  const listed = new Set([...overdue, ...today].map(task => task.id));
+  const planned = state.data.tasks.filter(task => task.status !== "done" && !listed.has(task.id) && landsOn(pending.byTask.get(task.id), dayKey(now)));
   // A failed refetch keeps the last list (and an open composer's draft) on screen.
   return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{selection?.toolbar}<div className="sections" data-region="task-list">
     {overdue.length > 0 && <section>
@@ -248,6 +255,7 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       <h2 className="section-heading">{todayHeading(now)}</h2>
       {todayEvents.map(event => <EventRow key={event.id} event={event} />)}
       {today.slice(0, Math.max(0, budget - (overdueOpen ? overdue.length : 0))).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} inToday {...tree(task)} />)}
+      {planned.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} inToday />)}
       <PendingNewTasks day={dayKey(now)} />
       {today.length === 0 && overdue.length === 0 && todayEvents.length === 0 && <TodayEmpty finished={done.length > 0} />}
       {composer ?? <span className="composer" aria-disabled="true"><Plus />Add task</span>}

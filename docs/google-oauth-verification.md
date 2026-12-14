@@ -60,7 +60,10 @@ Scopes (must match `packages/auth/src/index.ts` exactly; remove `calendar.readon
 > Todalo creates an event for it on their primary calendar ("time block"), updates it
 > when the task moves, and deletes it when the task is unscheduled or deleted. Todalo
 > registers a watch channel on those calendars so edits made in Google Calendar show
-> up in Todalo. It never edits or deletes events it did not create.
+> up in Todalo. When the user moves one of their own events in Todalo (drags it to
+> another time or day, or picks a new date and time), Todalo updates that event's start
+> and end in Google Calendar. It only does this on the user's explicit action, never
+> edits events the user cannot edit, and never deletes events it did not create.
 > calendar.events.owned would not show events from calendars shared with the user,
 > which they also plan around.
 

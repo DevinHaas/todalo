@@ -67,13 +67,9 @@ function useSchedule(account: Account, tasks: TaskDto[], { projectId = null, sel
   const planner = usePlanner(account.user.id, tasks, writes, scope, slots.open, projectNames);
   if (withPlanner) slots.planner = planner.slots;
   const overlay = <>
-    {slot && <div className="dialog-backdrop pt-0" onClick={(event) => { if (event.target === event.currentTarget) setSlot(null); }}>
-      <div role="dialog" aria-modal="true" aria-label="Add task" className="dialog mt-[60vh] -translate-y-1/2" data-region="dialog">
-        <Composer startOpen projectId={projectId} dueDate={() => slot.start.toISOString()} dueDateEnd={() => slot.end.toISOString()}
-          destination={dayDestination(slot.start, now)}
-          onCancel={() => setSlot(null)} onCreate={(created) => { setSlot(null); return writes.create.mutateAsync(created); }} />
-      </div>
-    </div>}
+    {slot && <Composer variant="modal" projectId={projectId} dueDate={() => slot.start.toISOString()} dueDateEnd={() => slot.end.toISOString()}
+      destination={dayDestination(slot.start, now)}
+      onCancel={() => setSlot(null)} onCreate={(created) => { setSlot(null); return writes.create.mutateAsync(created); }} />}
     {planner.overlay}
   </>;
   return { writes, slots, overlay, now, sidebar: planner.sidebar, reschedule: planner.reschedule };
@@ -126,7 +122,7 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
     return value;
   });
   const [projectId, setProjectId] = useState<string | null | undefined>(undefined);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ start: Date; end: Date } | null>(null);
   useEffect(() => {
     const show = () => setSidebarOpen(true);
     window.addEventListener(OPEN_PLAN, show);
@@ -213,15 +209,13 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
         quietly(write(task, scheduledDetails(task, start, new Date(start.getTime() + durationOf(task) * 60_000))));
       })(id),
       onDue: (id, day) => withTask(task => quietly(write(task, dueDetails(task, day))))(id),
-      onReschedule: reschedule, onAdd: () => setAdding(true),
+      onReschedule: reschedule, onAdd: () => setAdding(nextFreeSlot(tasks, undefined, new Date())),
       onClose: () => setSidebarOpen(false),
     }} />;
-  // The Plan's Add task: the Inbox composer over the page, as a slot's composer is.
-  const overlay = <>{drag.preview}{adding && <div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setAdding(false); }}>
-    <div role="dialog" aria-modal="true" aria-label="Add task to the Inbox" className="dialog" data-region="dialog">
-      <Composer startOpen dueDate={() => null} onCancel={() => setAdding(false)} onCreate={(task) => writes.create.mutateAsync(task)} />
-    </div>
-  </div>}</>;
+  // The Plan's Add task: the quick add, seeded with today's next free half hour
+  // (its date pill or "at 3pm" in the title changes the time). No Coach involved.
+  const overlay = <>{drag.preview}{adding && <Composer variant="modal" label="Add task to today's plan" dueDate={() => adding.start.toISOString()} dueDateEnd={() => adding.end.toISOString()}
+    destination={dayDestination(adding.start, now)} onCancel={() => setAdding(null)} onCreate={(task) => { setAdding(null); return writes.create.mutateAsync(task); }} />}</>;
   return { slots, overlay, sidebar: sidebar || null, reschedule };
 }
 
@@ -251,7 +245,16 @@ const PanelIcon = ({ open }: { open: boolean }) => <svg className="max-md:hidden
     style={{ transform: open ? "scaleX(1)" : "scaleX(0)" }} />
 </svg>;
 
-/** List or board: the Plan entry switches to the calendar (Upcoming: its week) with the sidebar open. */
+/**
+ * Today's list or board: the same Plan entry, sidebar and Coach offer as the calendar, on the layout shown
+ * (no switch). The draft shows on the rows (pending-changes: "→ 14:00–15:00") and is decided in the Coach bar.
+ */
+export function TodayPlan({ account, tasks }: { account: Account; tasks: TaskDto[] }) {
+  const { slots, overlay, sidebar } = useSchedule(account, tasks, { planner: "day" });
+  return <Planner sidebar={sidebar}>{slots.planner?.toolbar}{overlay}</Planner>;
+}
+
+/** Upcoming's list or board: the Plan entry switches to the calendar's week with the sidebar open. */
 export function PlanEntryElsewhere({ userId, scope }: { userId: string; scope: "day" | "week" }) {
   const display = useDisplay();
   return <PlanEntry scope={scope} open={false} onClick={() => {
@@ -295,7 +298,7 @@ function useCoachDraft(userId: string, enabled: boolean, scope: { kind: "day" | 
     // Ticket 30: a move that only changes the project or section leaves the schedule as it is; ticket 31: so does a new horizon (ticket 32: and a Keep; coach actions: new projects, labels and edits).
     // Only while the Coach bar is open (coach-bar useCoachBarOpen): left alone, suggestions go stale.
     blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => (coachOpen ? [...pending, ...chatPending] : []).flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "horizon" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
-      itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, start: new Date(item.start), end: item.end ? new Date(item.end) : null, color: color(item),
+      itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, start: new Date(item.start), end: item.end ? new Date(item.end) : null, color: color(item), ...(item.conflict && { conflict: item.conflict }),
     }]),
     // 2026-12 Plan mode: drafting and deciding moved to the Coach bar (plan-offer.ts); the sidebar only lists tasks.
     connected, drafting: propose.isPending, message,

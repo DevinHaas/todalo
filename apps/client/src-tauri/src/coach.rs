@@ -457,13 +457,56 @@ fn decision(
         if accept { "accept" } else { "decline" }
     );
     if overflow != Some(true) {
-        return Ok((body, path));
+        // 2026-12: the zone, when sent, lets the server judge clashes (a slot past midnight) in the user's day.
+        return Ok((body, match time_zone { Some(zone) => zoned(&path, zone)?, None => path }));
     }
     if body != serde_json::json!({}) {
         return Err(INVALID.to_owned());
     }
     let zone = time_zone.ok_or_else(|| INVALID.to_owned())?;
     Ok((serde_json::json!({ "overflow": true }), zoned(&path, zone)?))
+}
+
+/// 2026-12 interactive planning: the user's edit of a proposed new task (`item_id`), or one more task
+/// for the proposal (`item_id` None), as the row now reads. The body is rebuilt from typed fields;
+/// the server checks the dates, the project and the item.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn edit_draft_item(
+    state: tauri::State<'_, NativeAuth>,
+    time_zone: String,
+    draft_id: String,
+    item_id: Option<String>,
+    title: String,
+    start: String,
+    end: Option<String>,
+    project_id: Option<String>,
+) -> Result<Option<Value>, String> {
+    let (path, body) = draft_item(time_zone, &draft_id, item_id, title, start, end, project_id)?;
+    Ok(state.write(Method::POST, &path, Some(body)).await?)
+}
+
+fn draft_item(
+    time_zone: String,
+    id: &str,
+    item_id: Option<String>,
+    title: String,
+    start: String,
+    end: Option<String>,
+    project_id: Option<String>,
+) -> Result<(String, Value), String> {
+    if !draft_id(id)
+        || item_id.as_deref().is_some_and(|item| !draft_id(item))
+        || project_id.as_deref().is_some_and(|project| !draft_id(project))
+        || title.trim().is_empty()
+        || title.chars().count() > 200
+        || start.len() > 40
+        || end.as_deref().is_some_and(|end| end.len() > 40)
+    {
+        return Err(INVALID.to_owned());
+    }
+    let body = serde_json::json!({ "itemId": item_id, "title": title, "start": start, "end": end, "projectId": project_id });
+    Ok((zoned(&format!("/api/v1/coach/drafts/{id}/items"), time_zone)?, body))
 }
 
 fn decision_body(id: &str, item_ids: Option<Vec<String>>) -> Result<Value, &'static str> {
@@ -632,6 +675,21 @@ mod tests {
             decision("d-1", false, None, None, None).unwrap().1,
             "/api/v1/coach/drafts/d-1/decline"
         );
+        // 2026-12: an accept may carry the zone, for the server's clash check.
+        assert_eq!(
+            decision("d-1", true, None, None, Some("UTC".into())).unwrap().1,
+            "/api/v1/coach/drafts/d-1/accept?timeZone=UTC"
+        );
+    }
+
+    #[test]
+    fn edits_a_proposed_task_with_a_rebuilt_body() {
+        let (path, body) = draft_item("UTC".into(), "d-1", Some("i-1".into()), "Stretch".into(), "2026-02-09T15:00:00.000Z".into(), None, None).unwrap();
+        assert_eq!(path, "/api/v1/coach/drafts/d-1/items?timeZone=UTC");
+        assert_eq!(body, serde_json::json!({ "itemId": "i-1", "title": "Stretch", "start": "2026-02-09T15:00:00.000Z", "end": null, "projectId": null }));
+        assert!(draft_item("UTC".into(), "../x", None, "a".into(), "s".into(), None, None).is_err());
+        assert!(draft_item("UTC".into(), "d-1", None, " ".into(), "s".into(), None, None).is_err());
+        assert!(draft_item("UTC".into(), "d-1", None, "a".into(), "s".into(), None, Some("p/../x".into())).is_err());
     }
 
     #[test]

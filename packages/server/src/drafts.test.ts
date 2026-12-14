@@ -113,20 +113,27 @@ describe("parseDayDraft", () => {
     ["moving a fixed ritual item", [item("move", { task: "CHECK", start: "11:00", minutes: 30 })]],
     ["removing a new task", [item("remove")]],
     ["the same task twice", [item("add", { task: "RUN", start: "11:00", minutes: 30 }), item("add", { task: "RUN", start: "12:00", minutes: 30 })]],
-    ["a time that has passed", [item("add", { task: "RUN", start: "08:00", minutes: 30 })]],
     ["midnight (would read as all day)", [item("add", { task: "RUN", start: "00:00", minutes: 30 })]],
     ["a malformed time", [item("add", { task: "RUN", start: "9:30", minutes: 30 })]],
     ["too short", [item("add", { task: "RUN", start: "11:00", minutes: 5 })]],
-    ["past midnight", [item("add", { task: "RUN", start: "23:30", minutes: 60 })]],
-    ["overlapping a kept task", [item("add", { task: "RUN", start: "10:30", minutes: 30 })]],
-    ["overlapping a fixed item", [item("add", { task: "RUN", start: "09:15", minutes: 30 })]],
-    ["overlapping each other", [item("add", { task: "RUN", start: "12:00", minutes: 60 }), item("add", { title: "New", start: "12:30", minutes: 30 })]],
     ["a new task without a title", [item("add", { start: "12:00", minutes: 30 })]],
     ["an unknown goal", [item("add", { title: "New", start: "12:00", minutes: 30, goal: "g9" })]],
     ["too many changes", Array.from({ length: 21 }, (_, index) => item("add", { title: `New ${index}`, start: "12:00", minutes: 15 }))],
   ])("rejects the whole draft for %s", (_name, items) => {
     const real = JSON.parse(JSON.stringify(items).replaceAll("RUN", ref("run")).replaceAll("CHECK", ref("check-in")));
     expect(() => parse(real)).toThrow(CoachModelError);
+  });
+
+  // 2026-12: a draft that does not fit is kept; draftConflicts marks where.
+  it.each([
+    ["a time that has passed", [item("add", { task: "RUN", start: "08:00", minutes: 30 })]],
+    ["past midnight", [item("add", { task: "RUN", start: "23:30", minutes: 60 })]],
+    ["overlapping a kept task", [item("add", { task: "RUN", start: "10:30", minutes: 30 })]],
+    ["overlapping a fixed item", [item("add", { task: "RUN", start: "09:15", minutes: 30 })]],
+    ["overlapping each other", [item("add", { task: "RUN", start: "12:00", minutes: 60 }), item("add", { title: "New", start: "12:30", minutes: 30 })]],
+  ])("keeps the draft for %s", (_name, items) => {
+    const real = JSON.parse(JSON.stringify(items).replaceAll("RUN", ref("run")).replaceAll("CHECK", ref("check-in")));
+    expect(parse(real).items).toHaveLength(items.length);
   });
 
   it("an empty draft is valid (nothing to change)", () => expect(parse([]).items).toEqual([]));
@@ -153,8 +160,8 @@ describe("calendar events and overflow (ticket 28)", () => {
     });
   });
 
-  it("rejects an item over a timed event; all-day events block nothing", () => {
-    expect(() => parse([item({ title: "Clash", start: "13:45", minutes: 30 })])).toThrow("calendar event");
+  it("keeps an item over a timed event (draftConflicts marks it); all-day events block nothing", () => {
+    expect(parse([item({ title: "Clash", start: "13:45", minutes: 30 })]).items).toHaveLength(1);
     expect(parse([item({ title: "Fits", start: "14:00", minutes: 30 })]).items).toHaveLength(1);
   });
 
@@ -271,9 +278,6 @@ describe("parseWeekDraft", () => {
     ["shortening primary-goal work", [item("move", { task: "GYM", day: "2026-02-11", start: "07:00", minutes: 30 })]],
     ["a day outside the week", [item("add", { task: "RUN", day: "2026-02-16", start: "10:00", minutes: 30 })]],
     ["no day", [item("add", { task: "RUN", start: "10:00", minutes: 30 })]],
-    ["a time today that has passed", [item("add", { task: "RUN", day: "2026-02-09", start: "08:00", minutes: 30 })]],
-    ["past midnight of its day", [item("add", { task: "RUN", day: "2026-02-12", start: "23:30", minutes: 60 })]],
-    ["overlapping a kept task on its day", [item("add", { task: "RUN", day: "2026-02-11", start: "07:30", minutes: 30 })]],
     ["the same task twice", [item("add", { task: "RUN", day: "2026-02-10", start: "07:00", minutes: 30 }), item("add", { task: "RUN", day: "2026-02-11", start: "12:00", minutes: 30 })]],
   ])("rejects the whole draft for %s", (_name, items) => expect(() => parse(real(items))).toThrow(/did not fit your week/));
 });

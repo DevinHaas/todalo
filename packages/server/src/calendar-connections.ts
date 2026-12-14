@@ -29,6 +29,7 @@ export async function getCalendarEventsForUser(userId: string) {
       allDay: calendarEvents.allDay,
       htmlLink: calendarEvents.htmlLink,
       color: syncedCalendars.color,
+      readOnly: calendarEvents.readOnly,
     })
     .from(calendarEvents)
     .innerJoin(syncedCalendars, eq(calendarEvents.calendarId, syncedCalendars.id))

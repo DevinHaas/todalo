@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { disconnectAccount, getCalendarAccounts, resyncAccount, setAccountShowEvents, setCalendarVisible } from "./calendar-connections";
-import { ensureTaskCalendar, handleCalendarWebhook, logSafe } from "./calendar-sync";
+import { ensureTaskCalendar, handleCalendarWebhook, logSafe, moveCalendarEvent } from "./calendar-sync";
 
 const boundary = vi.hoisted(() => ({ rows: {} as Record<string, Record<string, unknown>[]> }));
 vi.mock("@todalo/db", async () => {
@@ -201,5 +201,35 @@ describe("two-way task sync (Google → task)", () => {
     expect(google.list.mock.calls[1][0].syncToken).toBeUndefined();
     expect(task("block").dueDateEnd).toEqual(new Date("2026-11-09T09:45:00Z"));
     expect(boundary.rows.synced_calendars.find(row => row.id === "cal-tasks")!.syncToken).toBe("t-full");
+  });
+});
+
+describe("moving an event in Google", () => {
+  const event = (extra: Record<string, unknown> = {}) => ({ id: "event-standup", calendarId: "cal-work", userId: "alice", googleEventId: "standup_20261214T090000Z",
+    start: new Date("2026-12-14T09:00:00Z"), end: new Date("2026-12-14T09:15:00Z"), allDay: false, readOnly: null, ...extra });
+
+  it("patches only that occurrence, tells guests, and caches Google's answer", async () => {
+    boundary.rows.calendar_events = [event()];
+    const patch = vi.fn().mockResolvedValue({ data: { start: { dateTime: "2026-12-15T14:00:00Z" }, end: { dateTime: "2026-12-15T14:15:00Z" } } });
+    expect(await moveCalendarEvent("alice", "event-standup", { allDay: false, start: "2026-12-15T14:00:00.000Z" }, { events: { patch } } as never)).toEqual({
+      start: new Date("2026-12-15T14:00:00Z"), end: new Date("2026-12-15T14:15:00Z"), allDay: false });
+    expect(patch).toHaveBeenCalledWith({ calendarId: "alice@work", eventId: "standup_20261214T090000Z", sendUpdates: "all",
+      requestBody: { start: { dateTime: "2026-12-15T14:00:00.000Z", date: null }, end: { dateTime: "2026-12-15T14:15:00.000Z", date: null } } });
+    expect(boundary.rows.calendar_events[0]).toMatchObject({ start: new Date("2026-12-15T14:00:00Z"), end: new Date("2026-12-15T14:15:00Z") });
+  });
+
+  it("refuses another user's event and read-only ones; Google's 403 marks it read-only", async () => {
+    const patch = vi.fn().mockRejectedValue(Object.assign(new Error("forbiddenForNonOrganizer"), { code: 403 }));
+    const client = { events: { patch } } as never;
+    boundary.rows.calendar_events = [event()];
+    expect(await moveCalendarEvent("bob", "event-standup", { allDay: true, start: "2026-12-20" }, client)).toBeNull();
+    expect(await moveCalendarEvent("alice", "event-standup", { allDay: true, start: "2026-12-20" }, client)).toBe("read_only");
+    expect(boundary.rows.calendar_events[0]).toMatchObject({ readOnly: "organizer", start: new Date("2026-12-14T09:00:00Z") });
+    patch.mockClear();
+    expect(await moveCalendarEvent("alice", "event-standup", { allDay: true, start: "2026-12-20" }, client)).toBe("read_only");
+    expect(patch).not.toHaveBeenCalled();
+    patch.mockRejectedValue(Object.assign(new Error("down"), { code: 503 }));
+    boundary.rows.calendar_events = [event()];
+    await expect(moveCalendarEvent("alice", "event-standup", { allDay: true, start: "2026-12-20" }, client)).rejects.toThrow("down");
   });
 });

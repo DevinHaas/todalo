@@ -135,7 +135,7 @@ export interface PlanSlots {
   onSchedule(id: string, time: string): void;
   /** A due date (YYYY-MM-DD), all day. */
   onDue(id: string, day: string): void;
-  /** "+ Add task": the Inbox composer. */
+  /** "+ Add task": the composer, seeded with today's next free slot. */
   onAdd(): void;
   /** Overdue › Reschedule: every overdue row to today. */
   onReschedule(ids: string[]): void;

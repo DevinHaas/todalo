@@ -8,6 +8,7 @@
 // current values, so they change nothing (and inbound writes never push).
 import { addDays, differenceInCalendarDays, format, parse } from "date-fns";
 import type { calendar_v3 } from "googleapis";
+import type { CalendarEventDto, EventReadOnly } from "./calendar-input";
 
 export interface InboundTask { title: string; dueDate: Date | null; dueDateEnd: Date | null; updatedAt: Date }
 export type InboundEvent = Pick<calendar_v3.Schema$Event, "id" | "status" | "summary" | "start" | "end" | "updated">;
@@ -44,7 +45,8 @@ export function inboundPatch(task: InboundTask, event: InboundEvent): TaskPatch 
 }
 
 type ListEvents = (params: calendar_v3.Params$Resource$Events$List) => Promise<{ data: calendar_v3.Schema$Events }>;
-export interface EventChanges { items: calendar_v3.Schema$Event[]; nextSyncToken: string | null; reset: boolean }
+/** `accessRole`: the user's role on the calendar, as the listing reports it (eventReadOnly). */
+export interface EventChanges { items: calendar_v3.Schema$Event[]; nextSyncToken: string | null; reset: boolean; accessRole?: string | null }
 
 const SYNC_WINDOW_PAST_DAYS = 60;
 const SYNC_WINDOW_FUTURE_DAYS = 400;
@@ -58,6 +60,7 @@ export async function listEventChanges(list: ListEvents, calendarId: string, syn
   const items: calendar_v3.Schema$Event[] = [];
   let pageToken: string | undefined;
   let nextSyncToken: string | null = syncToken;
+  let accessRole: string | null = null;
   try {
     do {
       const { data } = await list({
@@ -68,6 +71,7 @@ export async function listEventChanges(list: ListEvents, calendarId: string, syn
         }),
       });
       items.push(...data.items ?? []);
+      accessRole ??= data.accessRole ?? null;
       pageToken = data.nextPageToken ?? undefined;
       if (data.nextSyncToken) nextSyncToken = data.nextSyncToken;
     } while (pageToken);
@@ -75,5 +79,32 @@ export async function listEventChanges(list: ListEvents, calendarId: string, syn
     if (syncToken && (error as { code?: number })?.code === 410) return { ...await listEventChanges(list, calendarId, null, now), reset: true };
     throw error;
   }
-  return { items, nextSyncToken, reset: false };
+  return { items, nextSyncToken, reset: false, accessRole: accessRole ?? undefined };
+}
+
+const MOVABLE_TYPES = new Set(["default", "focusTime", "outOfOffice"]);
+/**
+ * Why the user can't move this event from Todalo (null: they can). Google only lets
+ * writers and owners of the calendar edit, and only the organizer's copy carries
+ * the time (an invitee's copy can't move unless guests may modify); birthdays and
+ * events from Gmail keep their dates, and `locked` events are read-only.
+ */
+export function eventReadOnly(event: Pick<calendar_v3.Schema$Event, "organizer" | "guestsCanModify" | "eventType" | "locked">, accessRole: string | null | undefined): EventReadOnly | null {
+  if (accessRole && accessRole !== "owner" && accessRole !== "writer") return "calendar";
+  if (event.locked || (event.eventType && !MOVABLE_TYPES.has(event.eventType))) return "type";
+  if (event.organizer && !event.organizer.self && !event.guestsCanModify) return "organizer";
+  return null;
+}
+
+/**
+ * The start/end a move writes (fields from calendar-input.ts movedEvent). Patch merges
+ * into the stored start/end, so the other form is cleared: a timed event made all-day
+ * drops its dateTime (and zone), an all-day one given a time drops its date.
+ */
+export function googleTimes(moved: Pick<CalendarEventDto, "start" | "end" | "allDay">): Pick<calendar_v3.Schema$Event, "start" | "end"> {
+  if (moved.allDay) return {
+    start: { date: moved.start.slice(0, 10), dateTime: null, timeZone: null },
+    end: { date: moved.end.slice(0, 10), dateTime: null, timeZone: null },
+  };
+  return { start: { dateTime: moved.start, date: null }, end: { dateTime: moved.end, date: null } };
 }

@@ -3,6 +3,7 @@ import { RambleConnection } from "./ramble-session";
 import type { SpeechCallbacks } from "./elevenlabs";
 import type { RambleTodo } from "@todalo/ramble";
 import { fixtureSemanticProcessor, operation } from "../test-fixtures/semantic";
+import { SemanticSetupError } from "./semantic-llm";
 
 function harness() {
   const send = vi.fn();
@@ -201,6 +202,12 @@ describe("connection staging", () => {
     const h = harness(); h.assertConfigured.mockImplementation(() => { throw new Error("Missing credential"); });
     await h.start();
     expect(h.send).toHaveBeenLastCalledWith(expect.objectContaining({ code: "understanding_unavailable" }));
+    expect(h.events()).toBeUndefined();
+  });
+  it("asks a user with no model to set one up, without opening speech", async () => {
+    const h = harness(); h.assertConfigured.mockImplementation(() => { throw new SemanticSetupError(); });
+    await h.start();
+    expect(h.send).toHaveBeenLastCalledWith(expect.objectContaining({ code: "understanding_setup" }));
     expect(h.events()).toBeUndefined();
   });
   it("dictation passes words through without a task model", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { inboundPatch, listEventChanges, type InboundEvent, type InboundTask } from "./calendar-inbound";
+import { eventReadOnly, googleTimes, inboundPatch, listEventChanges, type InboundEvent, type InboundTask } from "./calendar-inbound";
+import { calendarEventMoveInput, movedEvent } from "./calendar-input";
 
 const edited = "2026-11-07T12:00:00.000Z";
 const before = new Date("2026-11-07T11:00:00.000Z");
@@ -53,5 +54,46 @@ describe("incremental event listing", () => {
   it("other failures (and a 410 on a full listing) are the caller's", async () => {
     await expect(listEventChanges(vi.fn().mockRejectedValue(Object.assign(new Error("x"), { code: 500 })), "primary", "t")).rejects.toThrow("x");
     await expect(listEventChanges(vi.fn().mockRejectedValue(Object.assign(new Error("y"), { code: 410 })), "primary", null)).rejects.toThrow("y");
+  });
+});
+
+describe("moving events from Todalo", () => {
+  it("lets writers move their own events, not readers, invitees or birthdays", () => {
+    const mine = { organizer: { self: true } };
+    expect(eventReadOnly(mine, "owner")).toBeNull();
+    expect(eventReadOnly(mine, "writer")).toBeNull();
+    expect(eventReadOnly({}, null)).toBeNull();
+    expect(eventReadOnly(mine, "reader")).toBe("calendar");
+    expect(eventReadOnly(mine, "freeBusyReader")).toBe("calendar");
+    expect(eventReadOnly({ organizer: { self: false, email: "boss@example.test" } }, "owner")).toBe("organizer");
+    expect(eventReadOnly({ organizer: { self: false }, guestsCanModify: true }, "owner")).toBeNull();
+    expect(eventReadOnly({ ...mine, eventType: "birthday" }, "owner")).toBe("type");
+    expect(eventReadOnly({ ...mine, eventType: "fromGmail" }, "owner")).toBe("type");
+    expect(eventReadOnly({ ...mine, locked: true }, "owner")).toBe("type");
+    expect(eventReadOnly({ ...mine, eventType: "focusTime" }, "owner")).toBeNull();
+  });
+
+  const timed = { start: "2026-12-14T09:00:00.000Z", end: "2026-12-14T09:45:00.000Z", allDay: false };
+  const twoDays = { start: "2026-12-14T00:00:00.000Z", end: "2026-12-16T00:00:00.000Z", allDay: true };
+  it.each([
+    ["timed keeps its length", timed, { allDay: false, start: "2026-12-15T13:00:00.000Z" }, { start: "2026-12-15T13:00:00.000Z", end: "2026-12-15T13:45:00.000Z", allDay: false }],
+    ["timed takes a given end", timed, { allDay: false, start: "2026-12-15T13:00:00Z", end: "2026-12-15T15:00:00Z" }, { start: "2026-12-15T13:00:00.000Z", end: "2026-12-15T15:00:00.000Z", allDay: false }],
+    ["all-day keeps its days", twoDays, { allDay: true, start: "2026-12-20" }, { start: "2026-12-20T00:00:00.000Z", end: "2026-12-22T00:00:00.000Z", allDay: true }],
+    ["timed made all-day lasts a day", timed, { allDay: true, start: "2026-12-20" }, { start: "2026-12-20T00:00:00.000Z", end: "2026-12-21T00:00:00.000Z", allDay: true }],
+    ["all-day given a time lasts an hour", twoDays, { allDay: false, start: "2026-12-20T08:00:00.000Z" }, { start: "2026-12-20T08:00:00.000Z", end: "2026-12-20T09:00:00.000Z", allDay: false }],
+  ] as const)("%s", (_name, event, input, expected) => {
+    expect(movedEvent(event, calendarEventMoveInput.parse(input))).toEqual(expected);
+  });
+
+  it("writes Google's start/end, clearing the other form so patch can't mix them", () => {
+    expect(googleTimes({ start: "2026-12-20T00:00:00.000Z", end: "2026-12-22T00:00:00.000Z", allDay: true })).toEqual({
+      start: { date: "2026-12-20", dateTime: null, timeZone: null }, end: { date: "2026-12-22", dateTime: null, timeZone: null } });
+    expect(googleTimes({ start: "2026-12-20T08:00:00.000Z", end: "2026-12-20T09:00:00.000Z", allDay: false })).toEqual({
+      start: { dateTime: "2026-12-20T08:00:00.000Z", date: null }, end: { dateTime: "2026-12-20T09:00:00.000Z", date: null } });
+  });
+
+  it("reports the calendar's access role from the listing", async () => {
+    const list = vi.fn().mockResolvedValueOnce({ data: { items: [], accessRole: "reader", nextSyncToken: "s" } });
+    expect((await listEventChanges(list, "c", null)).accessRole).toBe("reader");
   });
 });

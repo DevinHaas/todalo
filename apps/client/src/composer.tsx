@@ -10,7 +10,7 @@ import {
 import type { Recurrence } from "@todalo/ramble/recurrence";
 import { dateInputValue, localInstant, operationId, timeInputValue, type NewTask, type Placement, type TaskDetails, type TaskDto } from "./tasks";
 import {
-  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, parseTitle, quickAddTask, quickDates, repeatPresetsFor, scheduleOf, withoutMention,
+  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, parseTitle, quickAddTask, quickDates, scheduleOf, toRecurrenceDto, withoutMention,
 } from "./quick-add";
 import { CHARCOAL } from "./metadata";
 import { Calendar, Dropdown, Popover, type Option } from "./popover";
@@ -18,6 +18,8 @@ import { releaseFocus } from "./software-keyboard";
 import { inlineError } from "./toasts";
 import { cn } from "./ui";
 import { LinesSkeleton } from "./skeletons";
+import { DatePicker, DateSheet, type DateFields } from "./date-sheet";
+import { DraggableDialog } from "./quick-add-drag";
 
 const PARSE_DEBOUNCE_MS = 150;
 
@@ -44,6 +46,16 @@ function seedState(dueDate: string | null, dueDateEnd: string | null): QuickAddS
 }
 
 /**
+ * The one add/edit-task UI; variants differ only in chrome:
+ * - `modal`: the quick add card over the page (backdrop, ⌘-draggable, a rising sheet on the phone);
+ *   quick add (Q), a calendar slot and the Plan's Add task. Always open; Escape, × or the backdrop cancel.
+ * - `inline`: the compact card in a list (sections, Upcoming days, inserts, sub-tasks); closed it is the
+ *   "+ Add task" button, and pressing anywhere outside closes it.
+ * - `edit`: the inline card editing `editing` in place (⌘E on a row, a Ramble card).
+ */
+export type ComposerVariant = "modal" | "inline" | "edit";
+
+/**
  * The legacy TaskComposer with smart quick add (tickets 5, 12). Recognized
  * date/time/repeat phrases are highlighted in a backdrop under a transparent
  * input (ADR 0002) and fill the date pill; tapping a highlight rejects it for
@@ -53,8 +65,8 @@ function seedState(dueDate: string | null, dueDateEnd: string | null): QuickAddS
  * the task to create is unchanged, so resubmitting after an unclear failure
  * cannot create a second copy of a task that was in fact saved.
  */
-export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel, startOpen = false, quick = false, smartDates: override, projectId = null, sectionId = null, placement, parentId, editing, onUpdate, label: triggerLabel = "Add task" }: {
-  /** The closed composer's button text (the goal page's "Add milestone"). */
+export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel, startOpen = false, variant: given, className, smartDates: override, projectId = null, sectionId = null, placement, parentId, editing, onUpdate, label: triggerLabel = "Add task" }: {
+  /** The closed composer's button text (the goal page's "Add milestone"); a modal's accessible name. */
   label?: string;
   /** Initial due date (with time for a schedule slot); null starts undated (Inbox). */
   dueDate: () => string | null;
@@ -66,8 +78,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   onCreate?: (task: NewTask, direction: "above" | "below") => Promise<unknown>;
   onCancel?: () => void;
   startOpen?: boolean;
-  /** The quick add dialog's layout: title, chips, then a Ramble/submit button (no footer text buttons). */
-  quick?: boolean;
+  /** Defaults to `edit` with `editing`, else `inline`. */
+  variant?: ComposerVariant;
+  /** Extra classes on an inline or edit card (a list row's edit). */
+  className?: string;
   /** Overrides the SmartDates context (tests). */
   smartDates?: boolean;
   /** The project view section it was opened in (legacy TaskComposer projectId/sectionId); null is the Inbox. */
@@ -92,11 +106,12 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const choices = useContext(ComposerChoices);
   const routed = useInRouterContext();
   const smartDates = override ?? account;
+  const variant = given ?? (editing ? "edit" : "inline");
   const seed = () => {
     const state = seedState(dueDate(), editing ? editing.dueDateEnd : dueDateEnd?.() ?? null);
     return editing?.recurrence ? syncQuickAddFields(state, { type: "manualRecurrence", recurrence: fromRecurrenceDto(editing.recurrence), matchText: null }) : state;
   };
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState(startOpen || variant === "modal");
   const [title, setTitle] = useState(editing?.title ?? "");
   const [parsedTitle, setParsedTitle] = useState("");
   const [description, setDescription] = useState(editing?.description ?? "");
@@ -157,18 +172,30 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const close = (refocus = true) => { setOpen(false); reset(); setError(null); setPosition(placement); onCancel?.(); if (refocus) requestAnimationFrame(() => trigger.current?.focus()); };
   closeNow.current = close;
   // Pressing anywhere outside an open add composer (another task, a checkbox…) closes it.
-  // ponytail: the quick-add dialog and an edit keep their own dismissal; the repeat dialog sits outside the form.
+  // ponytail: a modal and an edit keep their own dismissal; the repeat dialog sits outside the form.
   useEffect(() => {
-    if (!open || quick || editing || customRepeat) return;
+    if (!open || variant !== "inline" || customRepeat) return;
     // A chip's menu may render on the body (popover.tsx, phone row): picking from it is not "elsewhere".
-    const outside = (event: PointerEvent) => { if (!(form.current?.closest(".inline-quick-add") ?? form.current)?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover")) closeNow.current(false); };
+    const outside = (event: PointerEvent) => { if (!(form.current?.closest(".inline-quick-add") ?? form.current)?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover, .phone-sheet-backdrop")) closeNow.current(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [open, quick, editing, customRepeat]);
+  }, [open, variant, customRepeat]);
   const phone = usePhone();
-  // Quick add focuses without scrolling: on the phone its sheet is still below the screen at this
-  // point (rising with the keyboard), and iOS would pan the page to reveal the field.
-  useEffect(() => { if (open && quick) input.current?.focus({ preventScroll: true }); }, [open, quick]);
+  // A modal or edit focuses without scrolling: on the phone the modal's sheet is still below the screen
+  // at this point (rising with the keyboard), and iOS would pan the page to reveal the field.
+  useEffect(() => { if (open && variant !== "inline") input.current?.focus({ preventScroll: true }); }, [open, variant]);
+  // Phone: the modal's sheet rises (styles.css .risen) the moment the keyboard starts up, or after a beat
+  // when no on-screen keyboard comes (hardware keyboard, desktop). Set on the node: no render in the way.
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (variant !== "modal") return;
+    const view = window.visualViewport;
+    const rise = () => sheet.current?.classList.add("risen");
+    const keyboard = () => { if (document.documentElement.hasAttribute("data-keyboard")) rise(); };
+    view?.addEventListener("resize", keyboard);
+    const fallback = setTimeout(rise, 600);
+    return () => { view?.removeEventListener("resize", keyboard); clearTimeout(fallback); };
+  }, [variant]);
   if (!open) return <button ref={trigger} type="button" className="composer" onClick={() => setOpen(true)}><Plus />{triggerLabel}</button>;
 
   function reject(match: QuickAddMatch) {
@@ -293,7 +320,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
               : <span key={index} className={cn("quick-add-match pointer-events-none", ends)}>{segment.text}</span>;
           })}
         </div>
-        <input ref={input} autoFocus={!quick} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
+        <input ref={input} autoFocus={variant === "inline"} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
           role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls={menuId}
           aria-activedescendant={suggestions.length ? `${menuId}-${highlighted}` : undefined} onKeyDown={mentionKeys}
           onChange={(event) => { setTitle(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); setActive(0); }}
@@ -321,7 +348,11 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     </form>
     {customRepeat && <CustomRepeatDialog recurrence={schedule.recurrence} onClose={() => setCustomRepeat(false)} onConfirm={(recurrence) => { changeRepeat(recurrence); setCustomRepeat(false); }} />}
   </>;
-  return quick ? body : <div className="dialog quick-add inline-quick-add">{body}</div>;
+  // 40% from the top by default; ⌘-drag moves it (quick-add-drag.tsx).
+  if (variant === "modal") return <div className="dialog-backdrop pt-0" onClick={(event) => { if (event.target === event.currentTarget) close(false); }}>
+    <DraggableDialog ref={sheet} role="dialog" aria-modal="true" aria-label={triggerLabel} className="dialog quick-add mt-[40vh]" data-region="quick-add">{body}</DraggableDialog>
+  </div>;
+  return <div className={cn("dialog quick-add inline-quick-add", className)} aria-label={editing && `Edit ${editing.title}`}>{body}</div>;
 }
 
 // The composer's own project stays selectable while the list loads (or if it failed).
@@ -342,39 +373,6 @@ export function DatePanel({ value, none, onPick }: { value?: Date; none: string;
     </div>
     <Calendar selected={value} onSelect={onPick} />
   </>;
-}
-
-/** The legacy date pill popover: quick dates, calendar, time range and Repeat. */
-function SchedulePanel({ schedule, onDate, onStart, onEnd, onRepeat, onCustom }: {
-  schedule: ReturnType<typeof scheduleOf>;
-  onDate(date: Date | undefined): void; onStart(time: string): void; onEnd(time: string): void;
-  onRepeat(recurrence: Recurrence | undefined): void; onCustom(): void;
-}) {
-  const [everyDays, setEveryDays] = useState("1");
-  const anchor = schedule.date ?? new Date();
-  const setEvery = () => { const n = parseInt(everyDays, 10); if (n > 0) onRepeat({ n, unit: "day", basedOn: "scheduled" }); };
-  const current = schedule.recurrence;
-  return <div className="schedule-panel" role="group" aria-label="Date and repeat">
-    <DatePanel value={schedule.date} none="No Date" onPick={onDate} />
-    {schedule.date && <div className="time-range">
-      <input type="time" aria-label="Start time" value={schedule.start} onChange={(event) => onStart(event.target.value)} />
-      <span>to</span>
-      <input type="time" aria-label="End time" value={schedule.end} disabled={!schedule.start} onChange={(event) => onEnd(event.target.value)} />
-    </div>}
-    <div className="panel-list">
-      <p className="panel-heading">Repeat</p>
-      <button type="button" aria-pressed={!current} onClick={() => onRepeat(undefined)}>Don&apos;t repeat</button>
-      {repeatPresetsFor(anchor).map(({ label, recurrence }) => <button key={label} type="button" aria-pressed={current?.n === recurrence.n && current?.unit === recurrence.unit} onClick={() => onRepeat(recurrence)}>{label}</button>)}
-      <div className="every-n">
-        <span>Every</span>
-        <input type="number" min={1} inputMode="numeric" aria-label="Repeat every N days" value={everyDays} onChange={(event) => setEveryDays(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setEvery(); } }} />
-        <span>days</span>
-        <button type="button" className="button outline small" onClick={setEvery}>Set</button>
-      </div>
-      <button type="button" onClick={onCustom}>Custom…</button>
-    </div>
-  </div>;
 }
 
 const UNITS: Recurrence["unit"][] = ["day", "week", "month", "year"];
@@ -430,6 +428,16 @@ const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labe
   position: Placement | undefined; setPosition: Dispatch<SetStateAction<Placement | undefined>>; onCustomRepeat(value: boolean): void; actions: ScheduleActions;
 }) {
   const deadline = fromDateValue(metadata.deadline);
+  const phone = usePhone();
+  const [dating, setDating] = useState(false);
+  const dateTrigger = <>{today ? <Calendar1 /> : <CalendarIcon />}{label}{time && ` ${time}`}</>;
+  const dateFields = { date: dateValue(schedule.date), start: schedule.start ?? "", end: schedule.end ?? "", recurrence: schedule.recurrence ? toRecurrenceDto(schedule.recurrence) : null };
+  const changeDate = (change: Partial<DateFields>) => {
+    if (change.date !== undefined) actions.date(fromDateValue(change.date));
+    if (change.start !== undefined) actions.start(change.start);
+    if (change.end !== undefined) actions.end(change.end);
+    if (change.recurrence !== undefined) actions.repeat(change.recurrence ? fromRecurrenceDto(change.recurrence) : undefined);
+  };
   return <div className="composer-pills">
     {/* The + menu holds what the chips do not: the description and labels. */}
     <Popover label="More options" triggerClassName="chip chip-square" trigger={<Plus />} data={{ "data-composer-more": "" }}>
@@ -446,12 +454,17 @@ const ComposerChips = memo(function ComposerChips({ describing, onDescribe, labe
         onClick={() => setMetadata(current => ({ ...current, labelIds: current.labelIds.filter(id => id !== label.id) }))}>
         <Tag style={{ color: label.color ?? CHARCOAL }} />{label.name}<X />
       </button>)}
-    <Popover className={schedule.date ? "chip-group set" : "chip-group"} label={`Date: ${label}${time ? ` ${time}` : ""}`} data={{ "data-tone": today ? "today" : "date" }}
-      trigger={<>{today ? <Calendar1 /> : <CalendarIcon />}{label}{time && ` ${time}`}</>}
+    {/* Phone: the task sheet's Date drawer, with Time and Repeat rows beside the calendar. */}
+    {phone ? <span className={schedule.date ? "chip-group set" : "chip-group"} data-tone={today ? "today" : "date"}>
+      <button type="button" className="chip" aria-label={`Date: ${label}${time ? ` ${time}` : ""}`} onClick={() => setDating(true)}>{dateTrigger}</button>
+      {schedule.date && <button type="button" className="icon-button small" aria-label="Clear date" onClick={() => actions.date(undefined)}><X /></button>}
+    </span> : <Popover className={schedule.date ? "chip-group set" : "chip-group"} label={`Date: ${label}${time ? ` ${time}` : ""}`} data={{ "data-tone": today ? "today" : "date" }}
+      trigger={dateTrigger}
       after={schedule.date && <button type="button" className="icon-button small" aria-label="Clear date" onClick={() => actions.date(undefined)}><X /></button>}>
-      {close => <SchedulePanel schedule={schedule} onDate={(date) => { actions.date(date); close(); }} onStart={actions.start} onEnd={actions.end}
-        onRepeat={(recurrence) => { actions.repeat(recurrence); close(); }} onCustom={() => { onCustomRepeat(true); close(false); }} />}
-    </Popover>
+      {close => <DatePicker popover label={`${label}${time ? ` ${time}` : ""}`} value={dateFields} onChange={changeDate} close={close}
+        onCustom={() => { onCustomRepeat(true); close(false); }} />}
+    </Popover>}
+    {dating && <DateSheet label={label} onClose={() => setDating(false)} value={dateFields} onChange={changeDate} />}
     <Popover className={deadline ? "chip-group set" : "chip-group"} label={`Deadline: ${deadline ? dueDateLabel(deadline) : "none"}`} data={{ "data-metadata-field": "deadline" }}
       trigger={<><Goal />{deadline ? dueDateLabel(deadline) : "Deadline"}</>}
       after={deadline && <button type="button" className="icon-button small" aria-label="Clear deadline" onClick={() => setMetadata(current => ({ ...current, deadline: "" }))}><X /></button>}>

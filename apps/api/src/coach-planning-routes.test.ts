@@ -137,18 +137,16 @@ describe("a planning session", () => {
     expect(calls.map(row => row.schema)).toEqual(["planning_draft", "planning_draft"]);
   });
 
-  it("saves nothing and says why when the plan does not fit", async () => {
+  it("keeps a plan over the meeting (marked where it shows), and saves nothing for one that breaks the rules", async () => {
     replies.planning_draft = plan({ tasks: [{ title: "Clash", day: "2026-02-09", start: "10:15", minutes: 30, reason: "" }] }); // over the meeting
-    const result = await turn(input({ finish: true }));
-    expect(result).toMatchObject({ question: null, draft: null });
-    expect(result.message).toContain("overlap");
+    expect((await turn(input({ finish: true }))).draft?.kind).toBe("plan");
     replies.planning_draft = plan({ milestones: [{ title: "Late", day: "2026-05-01", criteria: ["x"], reason: "" }] }); // after the season
     expect((await turn(input({ finish: true }))).message).toContain("milestone day");
     replies.planning_draft = plan({ tasks: [], milestones: [], summary: "" });
     expect((await turn(input({ finish: true }))).message).toContain("nothing to add");
     replies.planning_question = ask("Pick one", ["Only"]);
     expect((await turn(input())).message).toContain("without answers");
-    expect(drafts).toEqual([]);
+    expect(drafts).toHaveLength(1); // the first plan only
   });
 
   it("says why when the model fails, and asks for the key again when it no longer decrypts", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRambleSession } from "@todalo/ramble";
-import { createSemanticProcessor } from "./semantic-llm";
+import { createSemanticProcessor, pickSemantic, SemanticSetupError } from "./semantic-llm";
 import type { SemanticInput } from "@todalo/ramble/semantic";
 import { operation } from "../test-fixtures/semantic";
 
@@ -106,5 +106,33 @@ describe("model adapter", () => {
     });
     controller.abort();
     await expect(createSemanticProcessor(env, request).process(input(), controller.signal)).rejects.toThrow("Aborted");
+  });
+});
+
+describe("pickSemantic", () => {
+  const ready = createSemanticProcessor(env, vi.fn<typeof fetch>());
+  const missing = createSemanticProcessor({}, vi.fn<typeof fetch>());
+  const own = { complete: vi.fn(async () => JSON.stringify({ operations: [operation({ type: "create", text: "Call Anna" })] })) };
+
+  it("runs paid plans on the hosted model, even with their own provider", () => {
+    expect(pickSemantic(ready, true, own)).toBe(ready);
+    expect(pickSemantic(ready, true, null)).toBe(ready);
+  });
+  it("never offers paid plans setup: the server's missing key reads as unavailable", () => {
+    const picked = pickSemantic(missing, true, null);
+    expect(picked).toBe(missing);
+    expect(() => picked.assertConfigured()).toThrow(Error);
+    expect(() => picked.assertConfigured()).not.toThrow(SemanticSetupError);
+  });
+  it("runs Free (and paid plans without a hosted key) on the user's own provider", async () => {
+    for (const picked of [pickSemantic(ready, false, own), pickSemantic(missing, true, own)]) {
+      expect(() => picked.assertConfigured()).not.toThrow();
+      const operations = await picked.process(input(), new AbortController().signal);
+      expect(operations[0]).toMatchObject({ type: "create", text: "Call Anna" });
+    }
+    expect(own.complete).toHaveBeenCalledWith(expect.objectContaining({ schema: expect.objectContaining({ name: "ramble_operations" }) }), expect.any(AbortSignal));
+  });
+  it("asks Free without a provider to set one up, never using the server's key", () => {
+    expect(() => pickSemantic(ready, false, null).assertConfigured()).toThrow(SemanticSetupError);
   });
 });

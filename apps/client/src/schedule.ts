@@ -152,11 +152,22 @@ export function blockFor(startValue: string, endValue: string | null) {
 }
 /** Schedule columns split a day's tasks into the all-day row and timed blocks. */
 export const isTimed = (task: TaskDto) => task.dueDate !== null && hasDueTime(new Date(task.dueDate));
-/** Display's Smart sort: time-blocked tasks first, by start time; the rest keep server order below. */
-export const smartOrder = (tasks: TaskDto[]) => [
-  ...tasks.filter(isTimed).sort((a, b) => Date.parse(a.dueDate!) - Date.parse(b.dueDate!)),
-  ...tasks.filter(task => !isTimed(task)),
-];
+/**
+ * Display's Smart sort: day by day, earliest first (so Overdue reads oldest to
+ * newest); within a day time blocks by start time, then that day's untimed
+ * tasks in server order. Undated tasks keep server order at the end.
+ */
+export const smartOrder = (tasks: TaskDto[]) => {
+  const rank = (task: TaskDto): [number, number, number] => {
+    if (!task.dueDate) return [Infinity, 1, 0];
+    const due = new Date(task.dueDate);
+    return [startOfDay(due).getTime(), isTimed(task) ? 0 : 1, isTimed(task) ? due.getTime() : 0];
+  };
+  // Array sort is stable, so ties keep server order.
+  return tasks.map(task => ({ task, key: rank(task) }))
+    .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || 0)
+    .map(item => item.task);
+};
 
 // Time blocks (goals ticket 07, reworked): a scheduled task IS a block. Every
 // task with a time of day shows on the grid from its own dueDate/dueDateEnd, in

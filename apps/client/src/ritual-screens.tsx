@@ -24,6 +24,7 @@ import { planRitual } from "./plan-views";
 import { LoadFailure } from "./goal-views";
 import { Button, Hint } from "./ui";
 import { openPlanning } from "./planning-screens";
+import { proLocked } from "./paywall";
 import { patternMutations } from "./patterns";
 import { reportCoachError } from "./coach-errors";
 import { CardsSkeleton } from "./skeletons";
@@ -269,7 +270,8 @@ export function RitualHost({ userId }: { userId: string }) {
   const [plan, setPlan] = useState<{ path: "/today" | "/upcoming"; day?: string } | null>(null);
   useEffect(() => {
     if (!plan || pathname !== plan.path) return;
-    if (display.layout !== "calendar") display.set({ layout: "calendar" });
+    // The calendar is Pro: on Free, Today's list plans in place (TodayPlan) instead of opening the paywall.
+    if (display.layout !== "calendar" && !(plan.path === "/today" && proLocked())) display.set({ layout: "calendar" });
     if (plan.day) { if (display.calendarRange !== "week") display.set({ calendarRange: "week" }); showCalendarDay(parseDayKey(plan.day)); }
     openPlan();
     setPlan(null);

@@ -11,7 +11,7 @@ import {
 } from "@todalo/server/coach-documents";
 import { extractText } from "@todalo/server/coach-documents-text";
 import { AttachmentError, readUploadForm, uploadedFiles } from "@todalo/server/attachment-http";
-import { draftCurrent, localParts, toDraftDto, weekPlan, type DayContext, type DraftRecord, type NewDraft } from "@todalo/server/drafts";
+import { draftConflicts, draftCurrent, localParts, toDraftDto, weekPlan, type DayContext, type DraftRecord, type NewDraft } from "@todalo/server/drafts";
 import type { SeasonGoalRecord, SeasonRecord } from "@todalo/server/season-dto";
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
 import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
@@ -33,6 +33,11 @@ export interface CoachChatStore {
   clear(userId: string): Promise<void>;
   /** The drafts' only write (closes the open chat draft of the same day). */
   saveDraft(userId: string, draft: NewDraft): Promise<DraftRecord>;
+  /**
+   * 2026-12 interactive planning: adds the Coach's next proposals to the open draft being planned
+   * (the latest day, week or chat draft); without it each reply's changes are a new chat draft.
+   */
+  extendDraft?(userId: string, draft: DraftRecord, add: Pick<NewDraft, "summary" | "items" | "overflow">): Promise<DraftRecord>;
   /** The open drafts with every item, whose pending changes the Coach may revise. */
   drafts(userId: string): Promise<DraftRecord[]>;
   /** Applies the Coach's revisions to one open draft's pending items (new times or names; dropped ones declined). */
@@ -148,7 +153,8 @@ export function createCoachChatRoutes(store: CoachChatStore) {
       const images = acceptsImages(saved);
       const current = open.filter(row => draftCurrent(row, today));
       // Ticket 32: "tidy up" lists the stale tasks and limits the draft to them.
-      const extras = chatExtras(plan, context, files, current, tidyIntent(input.data.message));
+      // 2026-12: the pending changes carry their clashes.
+      const extras = { ...chatExtras(plan, context, files, current, tidyIntent(input.data.message)), conflicts: draftConflicts(current, context, zone, at) };
       const attached = images ? files.filter(file => kindOf(file) === "image").map(file => ({ mediaType: file.mediaType, data: file.content })) : [];
       let answer: ReturnType<typeof parseChatReply>;
       try {
@@ -167,12 +173,21 @@ export function createCoachChatRoutes(store: CoachChatStore) {
         const revisions = answer.revisions.filter(revision => revision.draftId === target.id);
         if (revisions.length) await store.revise(userId, target, revisions);
       }
-      const draft = answer.draft && await store.saveDraft(userId, { kind: "chat", period: today, ...answer.draft });
+      // 2026-12: new proposals join the draft being planned (still open after the revisions), else a new chat draft.
+      const working = answer.draft && store.extendDraft
+        ? (answer.revisions.length ? (await store.drafts(userId)).filter(row => draftCurrent(row, today)) : current).filter(row => row.kind !== "plan").at(-1)
+        : undefined;
+      const draft = answer.draft && (working ? await store.extendDraft!(userId, working, answer.draft) : await store.saveDraft(userId, { kind: "chat", period: today, ...answer.draft }));
+      // What clashes now (with the schedule or each other) shows marked; the reply says so, and the next turn's facts carry it.
+      const after = draft ? (await store.drafts(userId)).filter(row => draftCurrent(row, today) && row.id !== draft.id) : [];
+      const conflicts = draft ? draftConflicts([...after, draft], context, zone, at) : new Map();
+      const clashing = draft?.items.filter(item => item.state === "pending" && conflicts.has(item.id)).length ?? 0;
+      if (clashing) answer.reply += `\n\n${clashing === 1 ? "1 proposed time clashes" : `${clashing} proposed times clash`} (marked where ${clashing === 1 ? "it shows" : "they show"}): ask me to fix ${clashing === 1 ? "it" : "them"}.`;
       // The reply a millisecond after the question, so the order survives equal clocks.
       await store.append(userId, [
         { role: "user", content: input.data.message, draftId: null, createdAt: at },
         { role: "assistant", content: answer.reply, draftId: draft?.id ?? null, createdAt: new Date(at.getTime() + 1) },
       ]);
-      return { ...await history(userId), draft: draft ? toDraftDto(draft) : null } satisfies CoachChatDto;
+      return { ...await history(userId), draft: draft ? toDraftDto(draft, conflicts) : null } satisfies CoachChatDto;
     });
 }

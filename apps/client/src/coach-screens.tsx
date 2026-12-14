@@ -26,13 +26,14 @@ import { preview, saveVoiceSettings, speak, stopSpeaking, voiceSettings, voices,
  * Ollama model), several configured at once, and a picker for the one the
  * Coach uses.
  */
-export function CoachSettingsScreen({ userId }: { userId: string }) {
+/** `providersOnly`: just the provider cards (Ramble's Configure, which reuses them for its task model). */
+export function CoachSettingsScreen({ userId, providersOnly = false }: { userId: string; providersOnly?: boolean }) {
   const query = useQuery(coachReads.provider(userId));
   // Outside the keyed settings, so an open card stays open when the data changes.
   const [open, setOpen] = useState<CoachModelKind | null>(null);
   if (query.status === "pending") return <CardsSkeleton rows={4} label="Loading the Coach" />;
   if (!query.data) return <LoadFailure error={query.error} onRetry={() => void query.refetch()} />;
-  return <CoachSettings userId={userId} coach={query.data} open={open} setOpen={setOpen} />;
+  return <CoachSettings userId={userId} coach={query.data} open={open} setOpen={setOpen} providersOnly={providersOnly} />;
 }
 
 /**
@@ -93,10 +94,10 @@ function keyStatus(kind: CoachModelKind, state: CoachDto): string {
   return `Connected · key …${saved.keyHint} · ${saved.model}`;
 }
 
-function CoachSettings({ userId, coach: state, open, setOpen }: { userId: string; coach: CoachDto; open: CoachModelKind | null; setOpen: (kind: CoachModelKind | null) => void }) {
+function CoachSettings({ userId, coach: state, open, setOpen, providersOnly }: { userId: string; coach: CoachDto; open: CoachModelKind | null; setOpen: (kind: CoachModelKind | null) => void; providersOnly: boolean }) {
   const set = configured(state);
   return <div className="ui flex flex-col gap-4" data-coach-settings="">
-    <Hint>The Coach is optional. With an AI provider it explains each goal's status in plain words; everything else works the same without one.</Hint>
+    {!providersOnly && <Hint>The Coach is optional. With an AI provider it explains each goal's status in plain words; everything else works the same without one.</Hint>}
     {set.length > 0 && <ActivePicker userId={userId} state={state} configured={set} />}
     <ul className="flex flex-col gap-2" aria-label="AI providers">
       {cardKinds.map(kind => {
@@ -129,10 +130,14 @@ function CoachSettings({ userId, coach: state, open, setOpen }: { userId: string
         </li>;
       })}
     </ul>
+    {!providersOnly && <>
     <CoachPatterns userId={userId} connected={state.provider !== null} />
     <EventTitlesSetting userId={userId} />
     <SproutVoice userId={userId} />
-    <Hint>When connected, your goal titles, season targets and status numbers (and your patterns) are sent to the active provider to write the explanations. Nothing is sent without a provider.</Hint>
+    </>}
+    {providersOnly
+      ? <Hint>Ramble and the Coach share this provider. What you say in Ramble, with your project and label names, is sent to it to find your tasks.</Hint>
+      : <Hint>When connected, your goal titles, season targets and status numbers (and your patterns) are sent to the active provider to write the explanations. Nothing is sent without a provider.</Hint>}
   </div>;
 }
 

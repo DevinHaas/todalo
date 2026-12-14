@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialSyncState, syncQuickAddFields } from "@todalo/ramble/quick-add-sync";
-import { composerFields, dueDateLabel, fromDateValue, labelMention, parseTitle, quickAddTask, quickDateOptions, quickDates, repeatPresetsFor, snapToCenter, withoutMention } from "./quick-add";
+import { composerFields, dueDateLabel, fromDateValue, labelMention, parseTitle, quickAddTask, quickDateOptions, quickDates, fitOnScreen, repeatPresetsFor, snapToGuides, withoutMention } from "./quick-add";
 
 const now = new Date(2026, 9, 15, 10); // Thursday 15 Oct 2026
 const local = (day: number, hours = 0, minutes = 0) => new Date(2026, 9, day, hours, minutes).toISOString();
@@ -106,12 +106,18 @@ describe("@label mentions", () => {
 
 describe("drag snapping", () => {
   const viewport = { width: 1000, height: 800 };
-  it("snaps to each center line within 8px and reports the guides", () => {
-    expect(snapToCenter({ x: 506, y: 300 }, viewport)).toEqual({ x: 500, y: 300, vertical: true, horizontal: false });
-    expect(snapToCenter({ x: 200, y: 395 }, viewport)).toEqual({ x: 200, y: 400, vertical: false, horizontal: true });
-    expect(snapToCenter({ x: 520, y: 380 }, viewport)).toEqual({ x: 520, y: 380, vertical: false, horizontal: false });
+  const home = { left: 250, top: 320, width: 500, height: 120 }; // centred, 40% down
+  it("snaps onto the centred and default-top guides within 12px and reports them", () => {
+    expect(snapToGuides({ x: 11, y: 200 }, home, viewport)).toEqual({ x: 0, y: 200, vertical: true, horizontal: false });
+    expect(snapToGuides({ x: -150, y: -12 }, home, viewport)).toEqual({ x: -150, y: 0, vertical: false, horizontal: true });
+    expect(snapToGuides({ x: 13, y: 13 }, home, viewport)).toEqual({ x: 13, y: 13, vertical: false, horizontal: false });
   });
-  it("keeps the center on screen", () => {
-    expect(snapToCenter({ x: -50, y: 900 }, viewport)).toMatchObject({ x: 0, y: 800 });
+  it("centres on the viewport even when the default spot is off-centre", () => {
+    expect(snapToGuides({ x: 95, y: 50 }, { ...home, left: 160 }, viewport)).toMatchObject({ x: 90, vertical: true });
+  });
+  it("keeps the whole card on screen", () => {
+    expect(snapToGuides({ x: -400, y: 900 }, home, viewport)).toMatchObject({ x: -250, y: 360 });
+    expect(fitOnScreen({ x: 300, y: -400 }, home, viewport)).toEqual({ x: 250, y: -320 });
+    expect(fitOnScreen({ x: 20, y: 30 }, home, viewport)).toEqual({ x: 20, y: 30 });
   });
 });
