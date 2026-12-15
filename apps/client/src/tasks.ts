@@ -9,8 +9,6 @@ import { confirmingCriteria } from "./goals";
 import { subtreeIds, taskTree } from "../../../packages/db/src/task-parent-validation";
 
 export type { RecurrenceDto, TaskDto, TodayDto };
-/** Goals ticket 31: the horizons as the user reads them. */
-export const horizonNames = { now: "Now", next: "Next", later: "Later" } as const;
 /** Everything the edit dialog saves (ticket 11), with the version it started from. */
 export type TaskDetails = TaskDetailsInput;
 /** One completion tap; the operation ID is reused by that tap's retries. */
@@ -380,8 +378,11 @@ export function todaySections(tasks: TaskDto[], now = new Date(), showCompleted 
   return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))), done };
 }
 
-/** The Inbox: open tasks without a project. A completed one (sub-tasks too) leaves as in Today; the toast's Undo brings it back. */
-export const inboxTasks = (tasks: TaskDto[]) => tasks.filter(task => task.projectId === null && task.status !== "done");
+/**
+ * The Inbox, as Todoist's: open tasks not yet organized, i.e. no project and no date (a deadline alone doesn't count).
+ * A completed one (sub-tasks too) leaves as in Today; the toast's Undo brings it back.
+ */
+export const inboxTasks = (tasks: TaskDto[]) => tasks.filter(task => task.projectId === null && task.dueDate === null && task.status !== "done");
 
 const month = new Intl.DateTimeFormat("en-US", { month: "short" });
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long" });

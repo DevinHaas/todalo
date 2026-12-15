@@ -25,12 +25,12 @@ export interface SearchDto { query: string; tasks: TaskDto[] }
 export function findItems(
   tasks: readonly { id: string; title: string }[],
   projects: readonly { id: string; name: string }[],
-  sections: readonly { id: string; projectId: string; name: string }[],
+  sections: readonly { id: string; projectId: string | null; name: string }[],
 ): FindItem[] {
   return [
     ...tasks.map(task => ({ id: task.id, title: task.title, href: `/tasks/${encodeURIComponent(task.id)}`, kind: "Task" as const })),
     ...projects.map(project => ({ id: project.id, title: project.name, href: `/projects/${project.id}`, kind: "Project" as const })),
-    ...sections.map(section => ({ id: section.id, title: section.name, href: `/projects/${section.projectId}#section-${section.id}`, kind: "Section" as const })),
+    ...sections.map(section => ({ id: section.id, title: section.name, href: `${section.projectId ? `/projects/${section.projectId}` : "/inbox"}#section-${section.id}`, kind: "Section" as const })),
   ];
 }
 

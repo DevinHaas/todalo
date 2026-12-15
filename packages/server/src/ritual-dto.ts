@@ -94,6 +94,47 @@ export type Reflection = z.infer<typeof reflectionInput>;
 /** One thing the user finished or attended today, for the Evening review's energy step. */
 export interface DayItem { kind: "task" | "event"; id: string; title: string; start: string | null; end: string | null; projectId: string | null }
 
+/** A task completed today (status done, completedAt within the day). */
+export interface DoneTask { id: string; title: string; projectId: string | null; dueDate: Date | null; dueDateEnd: Date | null; completedAt: Date | null }
+/** A timed calendar event today; `taskId` is the task Todalo pushed it for (its echo), else null. */
+export interface DayEvent { id: string; title: string; start: Date; end: Date; taskId: string | null }
+
+/**
+ * The Evening review's energy list: only what was done today. Completed tasks
+ * (selected by the caller), events that have ended by `now` and are not
+ * Todalo's own echo of a task (the task stands for itself, as Today's echo
+ * filter in calendar-connections.ts does; this also drops the Check-in and
+ * Evening review items' echoes), and the Check-in once today's run was
+ * completed. A task sits at its planned time when it had one today, else at
+ * when it was ticked off.
+ */
+export function eveningDay({ done, events, checkIn, from, to, now }: {
+  done: DoneTask[]; events: DayEvent[]; checkIn: { taskId: string; at: Date } | null; from: Date; to: Date; now: Date;
+}): DayItem[] {
+  return [
+    ...done.map(task => ({ kind: "task" as const, id: task.id, title: task.title, projectId: task.projectId,
+      start: (task.dueDate && task.dueDate >= from && task.dueDate < to ? task.dueDate : task.completedAt)!.toISOString(), end: task.dueDateEnd?.toISOString() ?? null })),
+    ...events.filter(event => !event.taskId && event.end <= now)
+      .map(event => ({ kind: "event" as const, id: event.id, title: event.title, projectId: null, start: event.start.toISOString(), end: event.end.toISOString() })),
+    ...checkIn ? [{ kind: "task" as const, id: checkIn.taskId, title: "Check-in", projectId: null, start: checkIn.at.toISOString(), end: null }] : [],
+  ].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/**
+ * Energy ratings saved on a task's echo event (before echoes were dropped)
+ * move to the task, so they are not orphaned; the task's own rating wins.
+ */
+export function rekeyEnergy(energy: Reflection["energy"], events: DayEvent[]): Reflection["energy"] {
+  const taskOf = new Map(events.flatMap(event => event.taskId ? [[event.id, event.taskId] as const] : []));
+  const moved = energy.map(item => {
+    const taskId = item.kind === "event" ? taskOf.get(item.id) : undefined;
+    return taskId ? { ...item, kind: "task" as const, id: taskId } : item;
+  });
+  const own = new Set(energy.filter(item => item.kind === "task").map(item => item.id));
+  return moved.filter((item, index) => item === energy[index] || !own.has(item.id))
+    .filter((item, index, all) => all.findIndex(other => other.kind === item.kind && other.id === item.id) === index);
+}
+
 /**
  * GET /api/v1/rituals/evening-review: today's run (if any), the current
  * season's goals summarised for today (goalGuess pre-fills the ratings),

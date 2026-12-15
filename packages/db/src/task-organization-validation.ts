@@ -1,6 +1,6 @@
 export interface OrganizationInput { userId: string; projectId: string | null; sectionId: string | null }
 export interface OwnedProject { id: string; userId: string }
-export interface OwnedSection extends OwnedProject { projectId: string }
+export interface OwnedSection extends OwnedProject { projectId: string | null }
 
 /**
  * A refused organization change. `missing`: a project, section or parent that is
@@ -13,5 +13,5 @@ export class TaskOrganizationError extends Error {
 
 export function validateTaskOrganization(input: OrganizationInput, project?: OwnedProject, section?: OwnedSection): void {
   if (input.projectId && (!project || project.id !== input.projectId || project.userId !== input.userId)) throw new TaskOrganizationError("Project not found", "missing");
-  if (input.sectionId && (!section || section.id !== input.sectionId || section.userId !== input.userId || !input.projectId || section.projectId !== input.projectId)) throw new TaskOrganizationError("Section not found", "missing");
+  if (input.sectionId && (!section || section.id !== input.sectionId || section.userId !== input.userId || section.projectId !== (input.projectId ?? null))) throw new TaskOrganizationError("Section not found", "missing");
 }

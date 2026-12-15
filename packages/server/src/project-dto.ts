@@ -44,7 +44,8 @@ export interface ProjectDto {
 /** My Projects' columns: tasks completed and still open (sub-tasks included). */
 export interface ProjectSummaryDto extends ProjectDto { completedCount: number; openCount: number }
 export interface ProjectsDto { projects: ProjectSummaryDto[] }
-export interface SectionDto { id: string; projectId: string; name: string }
+/** `projectId` null: an Inbox section. */
+export interface SectionDto { id: string; projectId: string | null; name: string }
 /** A project with its sections (legacy order) and member tasks (all statuses; the client hides completed ones). */
 export interface ProjectDetailDto { project: ProjectDto; sections: SectionDto[]; tasks: TaskDto[] }
 /** Everything a task can be moved to (legacy getOrganizationDestinations); Inbox is implicit. */

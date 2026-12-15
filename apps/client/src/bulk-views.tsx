@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarX2, CircleCheck, Ellipsis, Flag, FolderInput, Goal, GripVertical, Tag, Telescope, Trash2, X } from "lucide-react";
-import { dateInputValue, horizonNames, localInstant, type TaskDto } from "./tasks";
-import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
+import { CalendarX2, CircleCheck, Ellipsis, Flag, FolderInput, Goal, GripVertical, Tag, Trash2, X } from "lucide-react";
+import { dateInputValue, localInstant, type TaskDto } from "./tasks";
 import type { BulkCompletionDto, BulkMetadataChange, Destination, ReorderPosition } from "./bulk";
 import type { DestinationsDto } from "./organization";
 import { focusDialog, MoveDialog } from "./organization-views";
@@ -16,7 +15,7 @@ import { LinesSkeleton } from "./skeletons";
 
 // Pure views for ticket 15 (no runtime imports). Selecting starts with Shift/⌘-click, X, or the
 // menus' "Select tasks"; the selection is acted on from a bar floating at the list's foot, as in
-// Todoist (Complete, Move to…, Labels, Delete; Priority, Deadline, Horizon and Clear date under ⋯).
+// Todoist (Complete, Move to…, Labels, Delete; Priority, Deadline and Clear date under ⋯).
 // Shortcuts (X, the toolbar focus key) press these same controls (keyboard-screens.tsx).
 
 /** The selection of a task collection; IDs no longer shown drop out (legacy setVisible). */
@@ -75,7 +74,7 @@ export interface BulkActions {
   onRetryDestinations(): void;
 }
 
-type Field = "priority" | "labels" | "deadline" | "horizon";
+type Field = "priority" | "labels" | "deadline";
 // A bulk 404 writes nothing: some selected task was deleted or moved out of reach meanwhile.
 // A toasted failure (toasts.ts) is not repeated inline.
 const message = (reason: unknown) => toasted(reason) ? null : reason instanceof AccountTransportError && reason.code === "TASK_NOT_FOUND"
@@ -134,7 +133,6 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
         <div ref={menuPanel} role="menu" aria-label="More actions" className="popover" hidden={!menu}>
           {more("priority", "Priority", <Flag />, () => setDialog({ field: "priority", tasks: selected }))}
           {more("deadline", "Deadline", <Goal />, () => setDialog({ field: "deadline", tasks: selected }))}
-          {more("horizon", "Horizon", <Telescope />, () => setDialog({ field: "horizon", tasks: selected }))}
           {more("clear", "Clear date", <CalendarX2 />, () => void run(() => actions.clearDates(selected)))}
         </div>
       </span>
@@ -148,7 +146,7 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
   </>;
 }
 
-const titles: Record<Field, string> = { priority: "Choose priority", labels: "Edit labels", deadline: "Choose deadline", horizon: "Choose horizon" };
+const titles: Record<Field, string> = { priority: "Choose priority", labels: "Edit labels", deadline: "Choose deadline" };
 
 /** Legacy bulk picker: one field, seeded from the first selected task; only that field is saved. */
 function MetadataDialog({ field, tasks, labels, pending, error, onSave, onClose }: {
@@ -159,13 +157,11 @@ function MetadataDialog({ field, tasks, labels, pending, error, onSave, onClose 
   const [priority, setPriority] = useState(first?.priority ?? 4);
   const [deadline, setDeadline] = useState(dateInputValue(first?.deadline ?? null));
   const [labelIds, setLabelIds] = useState(first?.labelIds ?? []);
-  // Goals ticket 31: "" is unsorted.
-  const [horizon, setHorizon] = useState<Horizon | "">(first?.horizon ?? "");
   const title = `${titles[field]}${tasks.length > 1 ? ` for ${tasks.length} tasks` : ""}`;
   function submit(event: FormEvent) {
     event.preventDefault();
     if (pending || (field === "labels" && !labels)) return;
-    void onSave(field === "priority" ? { priority } : field === "horizon" ? { horizon: horizon || null } : field === "labels" ? { labelIds: labelIds.filter(id => labels!.some(label => label.id === id)) } : { deadline: deadline ? localInstant(deadline) : null });
+    void onSave(field === "priority" ? { priority } : field === "labels" ? { labelIds: labelIds.filter(id => labels!.some(label => label.id === id)) } : { deadline: deadline ? localInstant(deadline) : null });
   }
   return <div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !pending) onClose(); }} onKeyDown={(event) => { if (event.key === "Escape" && !pending) onClose(); }}>
     <div role="dialog" aria-modal="true" aria-label={title} className="dialog task-editor" tabIndex={-1} ref={focusDialog} data-region="dialog">
@@ -174,9 +170,6 @@ function MetadataDialog({ field, tasks, labels, pending, error, onSave, onClose 
       {field === "labels" && !labels ? <LinesSkeleton rows={3} label="Loading labels" /> : <form ref={releaseFocus} onSubmit={submit}><fieldset disabled={pending}>
         {field === "priority" && <label>Priority<select autoFocus value={priority} onChange={(event) => setPriority(Number(event.target.value))}>
           {[1, 2, 3, 4].map(value => <option key={value} value={value}>Priority {value}{value === 1 ? " — highest" : value === 4 ? " — normal" : ""}</option>)}
-        </select></label>}
-        {field === "horizon" && <label>Horizon<select autoFocus value={horizon} onChange={(event) => setHorizon(event.target.value as Horizon | "")}>
-          {horizons.map(value => <option key={value} value={value}>{horizonNames[value]}</option>)}<option value="">Not sorted</option>
         </select></label>}
         {field === "deadline" && <label>Deadline<input autoFocus type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>}
         {field === "labels" && labels && <fieldset className="label-choices"><legend>Labels</legend>

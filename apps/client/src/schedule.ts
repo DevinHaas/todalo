@@ -7,7 +7,6 @@
 // ones position with `blockFor` (start/end instants), next to tasks in each view.
 import type { TaskDetails, TaskDto } from "./tasks";
 import { isOverdue, treeOrder } from "./tasks";
-import { effectiveHorizon } from "../../../packages/server/src/task-dto";
 import { OVERFLOW_HOURS } from "../../../packages/server/src/drafts";
 import type { ProjectDisplay } from "../../../packages/server/src/project-dto";
 
@@ -230,23 +229,21 @@ export const servesGoal = (task: TaskDto, goalId: string, links: GoalLinks) =>
   || (task.projectId !== null && links.projects.some(link => link.goalId === goalId && link.projectId === task.projectId));
 
 // Goals ticket 14c: the Plan sidebar (planning beside the schedule and the Check-in). No AI; the Coach ranks later.
-// Ticket 31: tasks without a date wait by horizon: Now, Next, the Inbox's unsorted, Later.
-export type PlanGroup = "overdue" | "today" | "week" | "now" | "next" | "inbox" | "later";
-export const planGroupOrder: readonly PlanGroup[] = ["overdue", "today", "week", "now", "next", "inbox", "later"];
-/** Ticket 31: the sections that start collapsed until the user opens them. */
-export const planGroupsClosed: readonly PlanGroup[] = ["next", "inbox", "later"];
+// Tasks without a date wait under "No date" (the Now / Next / Later horizon was removed 2026-12-15: the date says when).
+export type PlanGroup = "overdue" | "today" | "week" | "undated";
+export const planGroupOrder: readonly PlanGroup[] = ["overdue", "today", "week", "undated"];
+/** The sections that start collapsed until the user opens them. */
+export const planGroupsClosed: readonly PlanGroup[] = ["undated"];
 /**
  * Where an open task waits to be planned: overdue (any earlier day, with or
- * without a time), due today or in the next 7 days without a time, or, without
- * a date, by its horizon (ticket 31: Now, Next, a project task without one is
- * Next, Later; an Inbox task without one is unsorted, "inbox"). Sub-tasks go
- * with their parent. Anything else (a time today or later, a later day) is not
- * listed; a Later task with a date comes back when it is due.
+ * without a time), due today or in the next 7 days without a time, or without
+ * a date ("undated"). Sub-tasks go with their parent. Anything else (a time
+ * today or later, a later day) is not listed until it is due.
  */
 export function planGroupOf(task: TaskDto, now = new Date()): PlanGroup | null {
   if (task.status === "done") return null;
   // An undated sub-task is planned with its parent.
-  if (!task.dueDate) return task.parentId === null ? effectiveHorizon(task) ?? "inbox" : null;
+  if (!task.dueDate) return task.parentId === null ? "undated" : null;
   const day = dayKey(new Date(task.dueDate)), today = dayKey(now);
   if (day < today) return "overdue";
   if (isTimed(task)) return null;
@@ -259,12 +256,12 @@ export interface PlanItem<G> { task: TaskDto; goal: G | null }
  * The Plan sidebar's groups, in planGroupOrder. `projectId` filters (null is
  * the Inbox; undefined every project); `skip` leaves out ritual items. Goal
  * tasks first in each group, then by date, else in collection order.
- * Ticket 31: the undated sections (Now, Next, Inbox, Later) go primary-goal
+ * Ticket 31: No date goes primary-goal
  * tasks, secondary-goal tasks (`tiers`: the season's, by goal ID; other goal
  * tasks after them), then by priority, then oldest first.
  */
 export function planGroups<G extends { id: string }>(tasks: TaskDto[], goals: G[], links: GoalLinks, { projectId, skip = new Set(), tiers = new Map() }: { projectId?: string | null; skip?: ReadonlySet<string>; tiers?: ReadonlyMap<string, "primary" | "secondary"> } = {}, now = new Date()) {
-  const groups: Record<PlanGroup, PlanItem<G>[]> = { overdue: [], today: [], week: [], now: [], next: [], inbox: [], later: [] };
+  const groups: Record<PlanGroup, PlanItem<G>[]> = { overdue: [], today: [], week: [], undated: [] };
   for (const task of tasks) {
     const group = skip.has(task.id) || (projectId !== undefined && task.projectId !== projectId) ? null : planGroupOf(task, now);
     if (group) groups[group].push({ task, goal: goalOf(task, goals, links) ?? null });

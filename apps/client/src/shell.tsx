@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "reac
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines, CalendarClock, CalendarDays, ChevronDown, FlaskConical, Gift, HelpCircle, Inbox, Keyboard,
-  LineChart, ListFilter, LogOut, MessageSquare, MoreHorizontal, PanelLeft, Plus, Search, Settings, UserRound,
+  LineChart, ListFilter, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings, UserRound,
 } from "lucide-react";
 import type { Account } from "./session";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
@@ -52,8 +52,6 @@ import { helpLink } from "./help";
 
 const helpCenter = helpLink();
 
-// ponytail: controls legacy also left without a feature (Reporting, More)
-// keep their legacy appearance but are inert (aria-disabled).
 /** Runs of views become one list; every section is its own group (the gap between groups is CSS). */
 function sidebarGroups(layout: readonly SidebarEntry[], render: (entry: SidebarEntry) => ReactNode) {
   const groups: ReactNode[] = [];
@@ -70,11 +68,10 @@ function sidebarGroups(layout: readonly SidebarEntry[], render: (entry: SidebarE
 /** The phone's Browse: the views first, as one card (Todoist's), then the sections in the account's order. */
 const browseOrder = (layout: readonly SidebarEntry[]) => [...layout.filter(entry => sidebarViews.includes(entry)), ...layout.filter(entry => !sidebarViews.includes(entry))];
 
-function Inert({ icon, label, badge, muted }: { icon: ReactNode; label: string; badge?: string; muted?: boolean }) {
-  return <li className={muted ? "muted" : undefined}><span className="nav-item" aria-disabled="true">{icon}<span>{label}</span>{badge && <span className="nav-beta">{badge}</span>}</span></li>;
-}
-
 const startOfToday = () => { const day = new Date(); day.setHours(0, 0, 0, 0); return day.toISOString(); };
+
+/** Desktop widths where the sidebar would squeeze the page: it starts collapsed. */
+const NARROW = "(min-width: 768px) and (max-width: 1023px)";
 
 /** Legacy sidebar quick add: an undated task goes to the Inbox. */
 function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) {
@@ -200,7 +197,15 @@ export function Shell({ account }: { account: Account }) {
   // The phone's Profile, as a sheet over Browse: pulled down, Browse is right there again.
   const [profileOpen, setProfileOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  // A narrow window collapses the sidebar, a wide one opens it again (the toggle still overrides in between).
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.(NARROW);
+    if (!query) return;
+    const follow = () => setCollapsed(query.matches);
+    query.addEventListener("change", follow);
+    return () => query.removeEventListener("change", follow);
+  }, []);
   const [finding, setFinding] = useState<"find" | "sections" | null>(null);
   const [addingGoal, setAddingGoal] = useState(false);
   const goalsShown = useGoalsShown(account.user.id);
@@ -257,7 +262,7 @@ export function Shell({ account }: { account: Account }) {
           case "upcoming": return <li key={entry}><NavLink to="/upcoming" className="nav-item"><CalendarDays /><span>Upcoming</span></NavLink></li>;
           case "filters": return <li key={entry}><NavLink to="/filters" className={({ isActive }) => isActive || pathname.startsWith("/labels") ? "nav-item active" : "nav-item"}><ListFilter /><span>Filters & Labels</span></NavLink></li>;
           case "reporting": return <li key={entry}><NavLink to="/reporting" className="nav-item"><LineChart /><span>Reporting</span></NavLink></li>;
-          case "more": return <Inert key={entry} icon={<MoreHorizontal />} label="More" muted />;
+          case "more": return null; // retired (personalization-dto retiredSidebarEntries): sidebarOrder never yields it
         }
       })}</nav>
       <a className="nav-item help" {...helpCenter} onClick={click => { setMobileOpen(false); helpCenter.onClick(click); }}><HelpCircle /><span>Help & resources</span></a>

@@ -1,0 +1,1 @@
+ALTER TABLE "sections" ALTER COLUMN "project_id" DROP NOT NULL;

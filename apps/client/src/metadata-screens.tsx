@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Account } from "./session";
 import { metadata, metadataReads, organizationReads, projectReads, reads } from "./runtime";
 import { metadataMutations } from "./metadata";
 import { evaluateFilter, parseFilterQuery } from "../../../packages/server/src/filter-query";
 import { FavoritesNav, listBuckets, MetadataDirectory, TaskCollectionView, type CollectionSlots, type FilterPreview, type MetadataActions } from "./metadata-views";
 import { useTaskWrites } from "./task-writes";
+import { ADD_LAST_SECTION, InboxList, InboxMenu, type SectionActions } from "./project-views";
+import { useOrganizationMutations } from "./organization-screens";
 import { inboxTasks, type TaskDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
 import { useDisplay, useShownTasks } from "./schedule-views";
@@ -96,10 +98,26 @@ export function FilterScreen({ account }: { account: Account }) {
   return <TaskCollectionView kind="filter" state={{ ...query, data }} onRetry={() => void query.refetch()} {...slots} />;
 }
 
-/** Legacy /inbox: every owned task without a project (the Today read is the full collection). */
+/** /inbox: open tasks with no project and no date (the Today read is the full collection), in the Inbox's own sections. */
 export function InboxScreen({ account }: { account: Account }) {
-  const query = useQuery(reads.today(account.user.id));
+  const userId = account.user.id;
+  const query = useQuery(reads.today(userId));
   const tasks = useShownTasks(useMemo(() => query.data && inboxTasks(query.data.tasks), [query.data]));
   const { slots } = useCollection(account, tasks ?? []);
-  return <TaskCollectionView kind="inbox" state={{ ...query, data: tasks && { name: "Inbox", tasks } }} onRetry={() => void query.refetch()} {...slots} />;
+  // The Inbox's sections are the destinations with no project.
+  const destinations = useQuery(organizationReads.destinations(userId));
+  const sections = useMemo(() => (destinations.data?.sections ?? []).filter(section => section.projectId === null), [destinations.data]);
+  const organization = useOrganizationMutations(userId);
+  const createSection = useMutation(organization.createSection), renameSection = useMutation(organization.renameSection), removeSection = useMutation(organization.removeSection);
+  const writes = useTaskWrites(userId);
+  const [adding, setAdding] = useState<string | null | undefined>(undefined);
+  const sectionActions: SectionActions = {
+    create: (name, after) => createSection.mutateAsync({ projectId: null, name, ...after === undefined ? {} : { after } }),
+    rename: (section, name) => renameSection.mutateAsync({ section, name }),
+    remove: (section) => removeSection.mutate(section),
+  };
+  return <TaskCollectionView kind="inbox" state={{ ...query, data: tasks && { name: "Inbox", tasks } }} onRetry={() => void query.refetch()} {...slots}
+    menu={<InboxMenu onAddSection={() => setAdding(ADD_LAST_SECTION)} />}
+    list={(shown) => <InboxList tasks={shown} sections={sections} sectionActions={sectionActions} adding={adding} setAdding={setAdding}
+      actions={slots.actions} selection={slots.selection} onCreate={(task) => writes.create.mutateAsync(task)} />} />;
 }

@@ -20,7 +20,7 @@ export interface McpStore extends Pick<TaskWrites, "create" | "complete" | "upda
   revokeToken(userId: string, id: string): Promise<boolean>;
   tasks(userId: string, projectId?: string): Promise<TaskRecord[]>;
   task(userId: string, id: string): Promise<TaskRecord | null>;
-  destinations(userId: string): Promise<{ projects: { id: string; name: string }[]; sections: { id: string; name: string; projectId: string }[] }>;
+  destinations(userId: string): Promise<{ projects: { id: string; name: string }[]; sections: { id: string; name: string; projectId: string | null }[] }>;
   labels(userId: string): Promise<{ id: string; name: string }[]>;
   /** Live sync: the user's open apps show the agent's change at once. */
   written(userId: string, task: TaskDto): void;
@@ -61,12 +61,13 @@ export function todaloMcpServer(store: McpStore, userId: string) {
 
   server.registerTool("list_projects", {
     title: "List projects, sections and labels",
-    description: "The user's active projects (with their sections) and labels, with the IDs other tools take. Tasks without a project live in the Inbox.",
+    description: "The user's active projects (with their sections), the Inbox's sections, and labels, with the IDs other tools take. Tasks without a project live in the Inbox; an Inbox section takes no projectId.",
     annotations: { readOnlyHint: true },
   }, async () => {
     const [{ projects, sections }, labels] = await Promise.all([store.destinations(userId), store.labels(userId)]);
     return ok({
       projects: projects.map(project => ({ id: project.id, name: project.name, sections: sections.filter(section => section.projectId === project.id).map(({ id, name }) => ({ id, name })) })),
+      inboxSections: sections.filter(section => section.projectId === null).map(({ id, name }) => ({ id, name })),
       labels: labels.map(({ id, name }) => ({ id, name })),
     });
   });

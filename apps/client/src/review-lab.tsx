@@ -15,7 +15,7 @@ const userId = "lab";
 const at = (days: number, h = 0, m = 0) => { const date = new Date(); date.setDate(date.getDate() + days); date.setHours(h, m, 0, 0); return date.toISOString(); };
 const task = (id: string, title: string, projectId: string | null, dueDate: string | null, dueDateEnd: string | null = null): TaskDto => ({
   id, title, description: null, status: "todo", priority: 4, projectId, sectionId: null, parentId: null, dueDate, dueDateEnd, deadline: null,
-  completedAt: null, labelIds: [], recurrence: null, updatedAt: at(0), horizon: null, createdAt: at(-5),
+  completedAt: null, labelIds: [], recurrence: null, updatedAt: at(0), createdAt: at(-5),
 });
 const evening: EveningReviewDto = {
   period: at(0).slice(0, 10), status: null, ratings: [], reflection: null,

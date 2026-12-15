@@ -2,7 +2,7 @@
 // is scoped to the owner. The Check-in item on the schedule is an ordinary
 // daily recurring task (and since ticket 14b the Evening review item too), written through tasks.ts so Google Calendar sync and the
 // live delta treat it like any other scheduled task.
-import { and, asc, between, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or } from "drizzle-orm";
+import { and, asc, between, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, or } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { calendarEvents, goals, goalTasks, progressRatings, ritualRuns, ritualSettings, tasks } from "@todalo/db/schema";
 import type { StatusInputs } from "./goal-status";
@@ -10,7 +10,7 @@ import { createTask, deleteTask, updateTask } from "./tasks";
 import { getGoalLinks } from "./goals";
 import { getCurrentSeason } from "./seasons";
 import { recordRitualProgress } from "./progress-store";
-import { addDays, defaultRitualSettings, defaultWorkReminder, type ProgressRating, type RatingHistoryItem, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsDto, type RitualSettingsInput, type RunStatus, type DayItem, type Reflection, type WorkReminderDto } from "./ritual-dto";
+import { addDays, defaultRitualSettings, defaultWorkReminder, type ProgressRating, type RatingHistoryItem, type RitualKind, type RitualRunDto, type RitualRunInput, type RitualSettingsDto, type RitualSettingsInput, type RunStatus, type DayItem, type Reflection, type WorkReminderDto, checkInPeriod, eveningDay, rekeyEnergy } from "./ritual-dto";
 import type { WeekLinks, WeekTask } from "./weekly-review";
 
 const kinds = { checkIn: "check_in", eveningReview: "evening_review", weeklyReview: "weekly_review", seasonReview: "season_review" } as const;
@@ -88,36 +88,41 @@ export interface EveningInputs {
 
 /**
  * Today's Evening review run, the last earlier completed one with "stop"
- * items, the tasks completed between `from` and `to` (not the ritual items
- * themselves) and the timed calendar events that started between `from` and `now`.
+ * items, and what was done today (see eveningDay): tasks completed between
+ * `from` and `to` (not the ritual items), timed events that started today and
+ * ended by `now` (not Todalo's echoes of tasks), and the Check-in if done.
  */
 export async function getEveningInputs(userId: string, { from, to, day, now }: { from: Date; to: Date; day: string; now: Date }): Promise<EveningInputs> {
   const { taskIds } = await getRitualSettings(userId);
   const ritualItems = Object.values(taskIds).filter((id): id is string => id !== null);
-  const [[run], earlier, done, events] = await Promise.all([
+  const [[run], earlier, done, events, [checkIn]] = await Promise.all([
     db.select().from(ritualRuns).where(and(eq(ritualRuns.userId, userId), eq(ritualRuns.kind, kinds.eveningReview), eq(ritualRuns.period, day))),
     db.select({ period: ritualRuns.period, reflection: ritualRuns.reflection }).from(ritualRuns)
       .where(and(eq(ritualRuns.userId, userId), eq(ritualRuns.kind, kinds.eveningReview), eq(ritualRuns.status, "completed"), lt(ritualRuns.period, day), isNotNull(ritualRuns.reflection)))
       .orderBy(desc(ritualRuns.period)).limit(1),
     db.select({ id: tasks.id, title: tasks.title, projectId: tasks.projectId, dueDate: tasks.dueDate, dueDateEnd: tasks.dueDateEnd, completedAt: tasks.completedAt }).from(tasks)
-      .where(and(eq(tasks.userId, userId), gte(tasks.completedAt, from), lt(tasks.completedAt, to), ...(ritualItems.length ? [notInArray(tasks.id, ritualItems)] : [])))
+      .where(and(eq(tasks.userId, userId), eq(tasks.status, "done"), gte(tasks.completedAt, from), lt(tasks.completedAt, to), ...(ritualItems.length ? [notInArray(tasks.id, ritualItems)] : [])))
       .orderBy(asc(tasks.completedAt)).limit(60),
-    db.select({ id: calendarEvents.id, title: calendarEvents.title, start: calendarEvents.start, end: calendarEvents.end }).from(calendarEvents)
-      .where(and(eq(calendarEvents.userId, userId), eq(calendarEvents.allDay, false), gte(calendarEvents.start, from), lt(calendarEvents.start, to), lte(calendarEvents.start, now)))
-      .orderBy(asc(calendarEvents.start)).limit(40),
+    // taskId: the task this event echoes (Todalo pushed it to Google), the same link as Today's echo filter.
+    // Not yet ended ones are read too, so a rating saved on an echo can still move to its task (rekeyEnergy).
+    db.select({ id: calendarEvents.id, title: calendarEvents.title, start: calendarEvents.start, end: calendarEvents.end, taskId: tasks.id }).from(calendarEvents)
+      .leftJoin(tasks, and(eq(tasks.userId, userId), eq(tasks.googleCalendarEventId, calendarEvents.googleEventId)))
+      .where(and(eq(calendarEvents.userId, userId), eq(calendarEvents.allDay, false), gte(calendarEvents.start, from), lt(calendarEvents.start, to)))
+      .orderBy(asc(calendarEvents.start)).limit(80),
+    // A Check-in held today is recorded under yesterday's period (checkInPeriod).
+    db.select({ at: ritualRuns.updatedAt }).from(ritualRuns)
+      .where(and(eq(ritualRuns.userId, userId), eq(ritualRuns.kind, kinds.checkIn), eq(ritualRuns.period, checkInPeriod(day)), eq(ritualRuns.status, "completed"))),
   ]);
+  const reflection = run?.reflection as Reflection | null | undefined;
   const review = run ? {
-    id: run.id, kind: "eveningReview" as const, period: run.period, status: run.status, planning: run.planning, reflection: (run.reflection as Reflection | null) ?? null,
+    id: run.id, kind: "eveningReview" as const, period: run.period, status: run.status, planning: run.planning,
+    reflection: reflection ? { ...reflection, energy: rekeyEnergy(reflection.energy ?? [], events) } : null,
     ratings: await db.select({ goalId: progressRatings.goalId, rating: progressRatings.rating, context: progressRatings.context }).from(progressRatings)
       .where(and(eq(progressRatings.userId, userId), eq(progressRatings.runId, run.id))),
   } : null;
   const stop = (earlier[0]?.reflection as Reflection | null | undefined)?.stop ?? [];
-  // A task finished today sits at its planned time when it had one, else at when it was ticked off.
-  const items: DayItem[] = [
-    ...done.map(task => ({ kind: "task" as const, id: task.id, title: task.title, projectId: task.projectId,
-      start: (task.dueDate && task.dueDate >= from && task.dueDate < to ? task.dueDate : task.completedAt)!.toISOString(), end: task.dueDateEnd?.toISOString() ?? null })),
-    ...events.map(event => ({ kind: "event" as const, id: event.id, title: event.title, projectId: null, start: event.start.toISOString(), end: event.end.toISOString() })),
-  ].sort((a, b) => a.start.localeCompare(b.start));
+  // ponytail: a Check-in done with the ritual turned off has no task; a per-day key stands in.
+  const items = eveningDay({ done, events, checkIn: checkIn ? { taskId: taskIds.checkIn ?? `check-in-${day}`, at: checkIn.at } : null, from, to, now });
   return { review, lastStop: stop.length ? { period: earlier[0]!.period, items: stop } : null, day: items };
 }
 

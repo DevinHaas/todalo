@@ -36,7 +36,7 @@ describe("dayPlan", () => {
 
   it("lists what the Plan sidebar lists, goal tasks first (primary before secondary), with refs instead of IDs", () => {
     expect(facts.toPlan.map(entry => [entry.title, entry.waiting, entry.goal])).toEqual([
-      ["run", "overdue", "g1"], ["side", "due today", "g2"], ["later", "due this week", null], ["in-project", "next", null], ["inbox", "inbox", null],
+      ["run", "overdue", "g1"], ["side", "due today", "g2"], ["later", "due this week", null], ["inbox", "no date", null], ["in-project", "no date", null],
     ]);
     expect(facts.goals).toEqual([{ ref: "g1", title: "Become fit", tier: "primary" }, { ref: "g2", title: "Side project", tier: "secondary" }]);
     expect(JSON.stringify(facts)).not.toContain("p-side");
@@ -48,23 +48,20 @@ describe("dayPlan", () => {
   });
 });
 
-describe("toPlan by horizon (ticket 31)", () => {
+describe("toPlan ranking (ticket 31; no horizon since 2026-12-15)", () => {
   const ranked = context([
     task("unsorted", { createdAt: at("2026-01-01T00:00:00Z") }),
-    task("parked", { horizon: "later", projectId: "p-other" }),
-    task("parked, due", { horizon: "later", dueDate: at("2026-02-08T23:00:00Z") }),
-    task("project next", { projectId: "p-other", createdAt: at("2026-01-20T00:00:00Z") }),
-    task("older next", { horizon: "next", createdAt: at("2026-01-10T00:00:00Z") }),
-    task("now", { horizon: "now", projectId: "p-other" }),
+    task("due", { dueDate: at("2026-02-08T23:00:00Z") }),
+    task("project", { projectId: "p-other", createdAt: at("2026-01-20T00:00:00Z") }),
+    task("older", { createdAt: at("2026-01-10T00:00:00Z") }),
     task("p1 inbox", { priority: 1 }),
-    task("side now", { horizon: "now", projectId: "p-side" }),
-    task("run", { horizon: "later" }),
-    task("step", { horizon: "now", parentId: "now" }),
+    task("side", { projectId: "p-side" }),
+    task("step", { parentId: "older" }),
   ]);
   const rows = (plan: { toPlan: Map<string, { task: DraftTask; waiting: string }> }) => [...plan.toPlan.values()].map(entry => [entry.task.id, entry.waiting]);
 
-  it("adds Now, then Next (a project task without a horizon), then the Inbox's unsorted; Later only once due; goal tier, then priority first", () => {
-    const expected = [["side now", "now"], ["p1 inbox", "inbox"], ["parked, due", "due today"], ["now", "now"], ["older next", "next"], ["project next", "next"], ["unsorted", "inbox"]];
+  it("adds every undated top-level task as no date, after what is due; goal tier, then priority, then oldest first", () => {
+    const expected = [["side", "no date"], ["p1 inbox", "no date"], ["due", "due today"], ["unsorted", "no date"], ["older", "no date"], ["project", "no date"]];
     expect(rows(dayPlan({ now, zone, context: ranked }))).toEqual(expected);
     expect(rows(weekPlan({ now, zone, context: ranked, start: "2026-02-09" }))).toEqual(expected.map(([id, waiting]) => [id, waiting === "due today" ? "due" : waiting]));
   });
@@ -235,7 +232,7 @@ describe("weekPlan (ticket 20)", () => {
 
   it("lists overdue, due-this-week and Inbox tasks, goal tasks first; nothing beyond the week", () => {
     expect(facts.toPlan.map(entry => [entry.title, entry.waiting, entry.due, entry.goal])).toEqual([
-      ["run", "overdue", "2026-02-06", "g1"], ["later", "due", "2026-02-13", null], ["inbox", "inbox", null, null],
+      ["run", "overdue", "2026-02-06", "g1"], ["later", "due", "2026-02-13", null], ["inbox", "no date", null, null],
     ]);
   });
 

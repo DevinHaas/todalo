@@ -51,7 +51,7 @@ describe("due-day tasks, sub-tasks and attachments (ticket 29)", () => {
     expect(facts.tasks.every(row => Number(row.ref.slice(1)) > plan.scheduled.size + plan.toPlan.size)).toBe(true);
     expect(facts.documents).toEqual([{ ref: "d1", name: "syllabus.pdf", kind: "pdf", text: "Week 1: essay" }]);
     const ops = (chatSchema.schema as { properties: { items: { items: { properties: { op: { enum: string[] } }; required: string[] } } } }).properties.items.items;
-    expect(ops.properties.op.enum).toEqual(["add", "move", "remove", "subtask", "attach", "complete", "delete", "horizon", "keep", "project", "label", "edit"]);
+    expect(ops.properties.op.enum).toEqual(["add", "move", "remove", "subtask", "attach", "complete", "delete", "keep", "project", "label", "edit"]);
     expect(ops.required).toEqual(expect.arrayContaining(["parent", "document", "day"]));
   });
 
@@ -212,47 +212,17 @@ describe("coach actions: projects, labels and edits", () => {
   });
 });
 
-describe("horizons (ticket 31)", () => {
-  const context = { tasks: [task("run"), task("parked", { title: "Taxes", horizon: "later" }), task("ritual", { title: "Check-in" })], fixedTaskIds: ["ritual"] };
-  const extras = chatExtras(plan, context, []);
-  const other = (title: string) => [...extras.others].find(([, row]) => row.title === title)![0];
-  const parse = (items: unknown[]) => parseChatReply(reply(items), plan, extras);
-
-  it("marks Later tasks in the facts and asks for a horizon on every item", () => {
-    expect(chatFacts(plan, new Map(), extras, false).tasks.find(row => row.title === "Taxes")).toMatchObject({ later: true });
-    expect((chatSchema.schema as { properties: { items: { items: { required: string[] } } } }).properties.items.items.required).toContain("horizon");
-  });
-
-  it("re-sorts any open task by ref, counted as re-sorted", () => {
-    const result = parse([item("horizon", { task: "t2", horizon: "later" }), item("horizon", { task: other("Taxes"), horizon: "now" })]);
-    expect(result.draft!.items.map(row => [row.op, row.taskId, row.horizon, row.seenUpdatedAt])).toEqual([["horizon", "run", "later", now], ["horizon", "parked", "now", now]]);
-    expect(result.reply).toContain("Proposed: 2 re-sorted.");
-  });
-
-  it.each([
-    ["an unknown horizon", [item("horizon", { task: "t2", horizon: "someday" })], /horizon "someday"/],
-    ["no horizon", [item("horizon", { task: "t2" })], /horizon ""/],
-    ["a fixed task", [item("horizon", { task: other("Check-in"), horizon: "later" })], /cannot change/],
-    ["the same task twice", [item("horizon", { task: "t2", horizon: "now" }), item("complete", { task: "t2" })], /t2 appears twice/],
-  ])("drops the draft for %s", (_, items, why) => {
-    const result = parse(items);
-    expect(result.draft).toBeNull();
-    expect(result.reply).toMatch(why);
-  });
-});
-
 describe("stale tasks (ticket 32)", () => {
   const days = (n: number) => new Date(now.getTime() - n * 24 * 60 * 60_000);
   const old = { updatedAt: days(45) };
 
-  it("are open, top-level, undated, not Later and untouched for 30+ days (a Keep or a sub-task's edit touches), oldest first", () => {
+  it("are open, top-level, undated and untouched for 30+ days (a Keep or a sub-task's edit touches), oldest first", () => {
     const tasks = [
       task("fresh", { updatedAt: days(29) }),
       task("month", { updatedAt: days(30) }),
       task("oldest", { updatedAt: days(90) }),
       task("done", { ...old, status: "done" }),
       task("dated", { ...old, dueDate: now }),
-      task("parked", { ...old, horizon: "later" }),
       task("kept", { ...old, reviewedAt: days(3) }),
       task("parent", old), task("step", { parentId: "parent", updatedAt: days(2) }),
       task("quiet parent", old), task("quiet step", { parentId: "quiet parent", updatedAt: days(60) }),
@@ -281,12 +251,12 @@ describe("stale tasks (ticket 32)", () => {
     expect(chatFacts(tidyPlan, new Map(), chatExtras(tidyPlan, context, []), false)).not.toHaveProperty("stale");
   });
 
-  it("drafts one change per stale task: park, delete, complete, move, keep", () => {
+  it("drafts one change per stale task: delete, complete, move, keep", () => {
     const draft = parse([
       item("delete", { task: refOf("Buy milk") }),
-      item("horizon", { task: refOf("Stretch"), horizon: "later" }),
+      item("complete", { task: refOf("Stretch") }),
     ]).draft!;
-    expect(draft.items.map(row => [row.op, row.taskId])).toEqual([["delete", "dup"], ["horizon", "fitness"]]);
+    expect(draft.items.map(row => [row.op, row.taskId])).toEqual([["delete", "dup"], ["complete", "fitness"]]);
     expect(parse([item("keep", { task: refOf("Stretch") }), item("move", { task: refOf("Buy milk"), project: "p2" })]).draft!.items.map(row => [row.op, row.taskId, row.place?.label ?? null]))
       .toEqual([["keep", "fitness", null], ["move", "dup", "Home"]]);
   });

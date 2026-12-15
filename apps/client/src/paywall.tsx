@@ -11,6 +11,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Account } from "./session";
 import { TrialSheet, useWeeklyTrialOffer } from "./trial-offer";
 import { nativeFeedback } from "./feedback";
+import { Sprout, onBrand } from "./sprout-face";
+import { Button } from "./ui";
 import { track } from "./monitoring";
 import { CURRENCY_SYMBOL, FREE_PROJECTS, LIFETIME_PRICE, PRO_PRICE, PRO_SAVING, TRIAL_DAYS, amount, isPaid, trialEligible, localCurrency, type Plan } from "../../../packages/server/src/plans";
 
@@ -31,6 +33,18 @@ export function blockedByPlan(reason: PaywallReason) {
   if (!proLocked()) return false;
   openPaywall(reason);
   return true;
+}
+/** A Free account's reminder, where it would otherwise bring its own AI keys: Pro runs the Coach and Sprout's voice on todalo's. */
+export function ProAiNudge({ reason, title, children }: { reason: PaywallReason; title: string; children: string }) {
+  if (isPaid(current.plan)) return null;
+  return <section className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-popover" data-pro-ai-nudge="">
+    <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand" aria-hidden><Sprout size={30} style={onBrand} /></span>
+    <div className="min-w-48 flex-1">
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="text-xs-plus text-muted-foreground">{children}</p>
+    </div>
+    <Button type="button" size="sm" onClick={() => openPaywall(reason)}>{current.trial ? `Try Pro free for ${TRIAL_DAYS} days` : "Upgrade to Pro"}</Button>
+  </section>;
 }
 export const projectLimitReached = (activeProjects: number) => proLocked() && activeProjects >= FREE_PROJECTS;
 

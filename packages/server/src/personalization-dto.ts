@@ -48,7 +48,9 @@ export interface DesignDto {
 /** Every sidebar entry. Views (search…more) that sit next to each other render as one list. */
 export const sidebarEntries = ["rituals", "season", "goals", "search", "inbox", "today", "upcoming", "filters", "reporting", "more", "favorites", "projects"] as const;
 export type SidebarEntry = (typeof sidebarEntries)[number];
-export const sidebarViews: readonly SidebarEntry[] = ["search", "inbox", "today", "upcoming", "filters", "reporting", "more"];
+export const sidebarViews: readonly SidebarEntry[] = ["search", "inbox", "today", "upcoming", "filters", "reporting"];
+/** Entries no longer shown ("more": a placeholder without a feature, removed 2026-12-15); kept in sidebarEntries so saved documents still parse. */
+export const retiredSidebarEntries: readonly SidebarEntry[] = ["more"];
 
 export interface SidebarDto {
   /** Top to bottom; entries missing here (added in a later version) keep their default place. */
@@ -129,10 +131,10 @@ export const personalizationInput = z.object({
  * The sidebar to render: the saved order, with any entry it lacks put back where the
  * default order has it (after its default predecessor), so new entries appear on update.
  * Search is left out: it is pinned directly under Add task, so it can't be moved or hidden.
- * It stays in sidebarEntries so documents saved with it still parse.
+ * It stays in sidebarEntries so documents saved with it still parse; so do the retired entries, never shown.
  */
 export function sidebarOrder(sidebar: SidebarDto): SidebarEntry[] {
-  const movable: SidebarEntry[] = sidebarEntries.filter(item => item !== "search");
+  const movable: SidebarEntry[] = sidebarEntries.filter(item => item !== "search" && !retiredSidebarEntries.includes(item));
   const order = sidebar.order.filter(item => movable.includes(item));
   for (const [index, item] of movable.entries()) {
     if (order.includes(item)) continue;

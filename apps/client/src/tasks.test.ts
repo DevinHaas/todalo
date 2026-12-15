@@ -62,16 +62,16 @@ describe("Today read model", () => {
     expect(todaySections(tasks, now, true).done).toEqual([]);
   });
 
-  it("keeps completed tasks and sub-tasks out of the Inbox; reopening brings them back", () => {
+  it("keeps completed, dated and project tasks out of the Inbox; reopening brings them back", () => {
     const tasks = [
       task("open"), task("dated", { dueDate: local(9) }),
       task("done", { status: "done", completedAt: local(4, 8) }),
       task("done-dated", { status: "done", dueDate: local(9) }),
       task("parent"), task("done-child", { parentId: "parent", status: "done" }), task("child", { parentId: "parent" }),
-      task("in-project", { projectId: "p" }),
+      task("in-project", { projectId: "p" }), task("deadline-only", { deadline: local(9) }),
     ];
-    expect(inboxTasks(tasks).map(item => item.id)).toEqual(["open", "dated", "parent", "child"]);
-    const reopened = editedTask(tasks[2]!, { ...details, status: "todo" });
+    expect(inboxTasks(tasks).map(item => item.id)).toEqual(["open", "parent", "child", "deadline-only"]);
+    const reopened = editedTask(tasks[2]!, { ...details, dueDate: null, dueDateEnd: null, recurrence: null, status: "todo" });
     expect(inboxTasks([reopened]).map(item => item.id)).toEqual(["done"]);
   });
 

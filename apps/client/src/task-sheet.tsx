@@ -6,9 +6,8 @@ import {
 import { MAX_SUBTASK_DEPTH } from "../../../packages/db/src/task-parent-validation";
 import type { CommentDto } from "../../../packages/server/src/comment-dto";
 import type { AttachmentDto } from "../../../packages/server/src/attachment-limits";
-import { horizons, type Horizon } from "../../../packages/server/src/task-dto";
 import {
-  dateInputValue, deadlineLabel, horizonNames, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
+  dateInputValue, deadlineLabel, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
   type NewTask, type RecurrenceDto, type TaskDetails, type TaskDto,
 } from "./tasks";
 import { AccountTransportError } from "./errors";
@@ -75,7 +74,7 @@ export interface FileSlots {
  * are kept. Keyboard commands press its controls (`.task-editor .sheet-form`,
  * `data-field`, `data-navigate`, `data-insert`, the submit button).
  */
-export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, moveTo, onHorizon, onOpen, onAddSubtask, comments, goals, milestone, energy }: {
+export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, navigation, onComplete, onRemove, onMove, moveTo, onOpen, onAddSubtask, comments, goals, milestone, energy }: {
   task: TaskDto; labels?: { id: string; name: string }[];
   /** The resolved https task link (ticket 18); "Copy link" shows once known. */
   shareUrl?: string;
@@ -91,8 +90,6 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   onMove?: (projectId: string | null, sectionId?: string | null) => Promise<TaskDto>;
   /** The phone's Move To… sheet (sections and the owner's avatar); with onMove, a "Move to" chip ends the chip row. */
   moveTo?: MoveSlots;
-  /** Goals ticket 31: the horizon picker (saved at once, as the project is; null: unsorted). */
-  onHorizon?: (horizon: Horizon | null) => void;
   /** Opens a sub-task or parent in the sheet. */
   onOpen?: (id: string) => void;
   onAddSubtask?: (task: NewTask) => Promise<unknown>;
@@ -221,11 +218,6 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         options={[{ value: "", label: "Inbox", icon: <Inbox /> }, ...(projects ?? []).map(project => ({ value: project.id, label: project.name, icon: <Hash /> }))]}
         onChange={(value) => void move(value || null)} />
       : <span className="property-value">{projectIcon}<span>{projectName}</span></span>}
-  </Property>;
-  const horizon = onHorizon && <Property label="Horizon">
-    <Dropdown label="Horizon" value={task.horizon ?? ""} className="property-value" chevron={false} data={{ "data-field": "horizon" }}
-      options={[...horizons.map(value => ({ value, label: horizonNames[value] })), { value: "" as const, label: task.projectId ? "Next (project default)" : "Not sorted" }]}
-      onChange={(value) => onHorizon(value || null)} />
   </Property>;
   const date = <DateProperty draft={draft} commit={commit} empty={empty} emptyClass={emptyClass} onOpen={phone ? () => setDating(true) : undefined} />;
   const deadline = <Property label="Deadline" add={!draft.deadline}>
@@ -360,7 +352,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             </div>
             {phone && <>
               <div className="sheet-rows">{project}{date}</div>
-              <div className="sheet-chips" data-scroll-row>{priority}{deadline}{labelPicker}{goalPicker}{milestoneChip}{energyChip}{horizon}{moveChip}</div>
+              <div className="sheet-chips" data-scroll-row>{priority}{deadline}{labelPicker}{goalPicker}{milestoneChip}{energyChip}{moveChip}</div>
             </>}
             </div>
             {phone && goals && <GoalSuggestion slots={goals} />}
@@ -370,7 +362,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             {comments && <Comments task={task} slots={comments} />}
           </div>
           {!phone && <aside className="sheet-side" aria-label="Task properties" data-dimmed={writing || undefined}>
-            {project}{horizon}{date}{deadline}{priority}{labelPicker}{goalPicker}{milestoneToggle}{energyToggle}
+            {project}{date}{deadline}{priority}{labelPicker}{goalPicker}{milestoneToggle}{energyToggle}
           </aside>}
         </fieldset>
       </div>

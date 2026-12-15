@@ -12,9 +12,8 @@
 // documents to tasks ("attach"), under an existing task or a new one of the draft.
 // Ticket 30: and complete or delete open tasks, or move one to a day (with or
 // without a time) and/or another project or section, when the user asks.
-// Ticket 31: toPlan also holds the Now and Next tasks of every project (the
-// Inbox's unsorted ones after them, Later never), ranked goal tier, priority,
-// then how they wait; chat drafts set a task's horizon ("horizon").
+// Ticket 31: toPlan also holds every undated top-level task ("no date"), ranked
+// goal tier, priority, then how they wait (the horizon was removed 2026-12-15: the date says when).
 // Ticket 32: a tidy-up keeps a stale task as it is ("keep": only its reviewedAt is stamped).
 // Coach actions (2026-12-01): chat drafts also create projects ("project") and
 // labels ("label"), edit a task ("edit": title, status, priority, labels), and
@@ -22,15 +21,14 @@
 import { z } from "zod";
 import { CoachModelError, type CoachErrorDto, type CoachMessage, type CoachSchema } from "./coach";
 import { zonedTaskDate } from "./dates";
-import { effectiveHorizon, type Horizon } from "./task-dto";
 
 /** What a day or week draft (and the model's schedule items) can do. */
 export const scheduleOps = ["add", "move", "remove"] as const;
 /**
- * Ticket 29: plus a new sub-task and an attached document (chat drafts); ticket 30: completing and deleting a task; ticket 31: setting its horizon; ticket 32: keeping it (tidy-up).
+ * Ticket 29: plus a new sub-task and an attached document (chat drafts); ticket 30: completing and deleting a task; ticket 32: keeping it (tidy-up).
  * Coach actions: a new project, a new label, and editing a task.
  */
-export const draftOps = [...scheduleOps, "subtask", "attach", "complete", "delete", "horizon", "keep", "project", "label", "edit"] as const;
+export const draftOps = [...scheduleOps, "subtask", "attach", "complete", "delete", "keep", "project", "label", "edit"] as const;
 export type DraftOp = typeof draftOps[number];
 export type DraftItemState = "pending" | "accepted" | "declined";
 /**
@@ -57,8 +55,6 @@ export interface DraftItemDto {
   parentId?: string; parentItemId?: string; documentId?: string;
   /** Ticket 30, "move": also to another project or section. */
   place?: DraftPlace;
-  /** Ticket 31: the horizon a "horizon" item sets. */
-  horizon?: Horizon;
   /** Coach actions: what an "edit" changes (also priority, status and labels of an "add", "subtask" or "move"). */
   changes?: DraftChanges;
   /** 2026-12 interactive planning: where a pending time slot clashes (draftConflicts), worked out when the drafts are read. */
@@ -101,8 +97,6 @@ export interface DraftItemRecord {
   parentId?: string | null; parentItemId?: string | null; documentId?: string | null;
   /** Ticket 30. */
   place?: DraftPlace | null;
-  /** Ticket 31. */
-  horizon?: Horizon | null;
   /** Coach actions. */
   changes?: DraftChanges | null;
 }
@@ -123,14 +117,14 @@ export const toDraftDto = (draft: DraftRecord, conflicts?: ReadonlyMap<string, D
     id: item.id, op: item.op, taskId: item.taskId, title: item.title, start: item.startAt.toISOString(), end: item.endAt?.toISOString() ?? null,
     goalId: item.goalId, reason: item.reason, state: item.state, ...(item.criteria && { criteria: item.criteria }),
     ...(item.parentId && { parentId: item.parentId }), ...(item.parentItemId && { parentItemId: item.parentItemId }), ...(item.documentId && { documentId: item.documentId }),
-    ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }), ...(item.changes && { changes: item.changes }),
+    ...(item.place && { place: item.place }), ...(item.changes && { changes: item.changes }),
   })),
   ...(draft.overflow?.length ? { overflow: draft.overflow.map(({ title, minutes, reason }) => ({ title, minutes, reason })) } : {}),
 });
 
 const opWords: Record<DraftOp, (count: number) => string> = {
   add: () => "added", move: () => "moved", remove: () => "removed", subtask: count => count === 1 ? "sub-task" : "sub-tasks", attach: () => "attached",
-  complete: () => "completed", delete: () => "deleted", horizon: () => "re-sorted", keep: () => "kept",
+  complete: () => "completed", delete: () => "deleted", keep: () => "kept",
   project: count => count === 1 ? "new project" : "new projects", label: count => count === 1 ? "new label" : "new labels", edit: () => "edited",
 };
 /** "4 added, 1 moved, 1 removed" (ticket 29: ", 2 sub-tasks, 1 attached"; ticket 30: ", 2 completed, 1 deleted"; ticket 31: ", 3 re-sorted") over the items still to decide. */
@@ -175,10 +169,10 @@ export function draftConflicts(drafts: readonly Pick<DraftRecord, "items">[], co
 
 // ---- The day plan the Coach drafts from ----
 
-/** A task as the draft rules need it (ticket 31: horizon, priority and createdAt rank toPlan; absent: unsorted, P4, oldest). */
+/** A task as the draft rules need it (ticket 31: priority and createdAt rank toPlan; absent: P4, oldest). */
 export interface DraftTask {
   id: string; title: string; status: "todo" | "in_progress" | "done"; projectId: string | null; parentId: string | null; dueDate: Date | null; dueDateEnd: Date | null; updatedAt: Date;
-  horizon?: Horizon | null; priority?: number; createdAt?: Date;
+  priority?: number; createdAt?: Date;
   /** Ticket 32: the last Keep of a tidy-up (staleTasks). */
   reviewedAt?: Date | null;
   /** Coach actions: its labels' names. */
@@ -196,7 +190,7 @@ export interface DayContext {
   /** Ticket 28: Settings › Coach "Share event titles with the AI"; off (default) sends only busy times. */
   shareEventTitles?: boolean;
   /** Ticket 30: the projects and sections a chat "move" may put a task in. */
-  destinations?: { projects: { id: string; name: string }[]; sections: { id: string; projectId: string; name: string }[] };
+  destinations?: { projects: { id: string; name: string }[]; sections: { id: string; projectId: string | null; name: string }[] };
   /** Coach actions: the user's label names. */
   labels?: string[];
 }
@@ -217,7 +211,7 @@ const minutesOf = (task: DraftTask) => {
   return minutes >= 15 && minutes <= 24 * 60 ? Math.round(minutes) : 30;
 };
 
-type Waiting = "overdue" | "due today" | "due this week" | "now" | "next" | "inbox";
+type Waiting = "overdue" | "due today" | "due this week" | "no date";
 interface PlanEntry { ref: string; task: DraftTask; goal: string | null; minutes: number }
 export interface DayPlan {
   /** Today in the user's zone; `days`: the days items may go on (just today here). */
@@ -240,12 +234,7 @@ export const TO_PLAN_LIMIT = 40;
 export const DRAFT_ITEM_LIMIT = 20;
 /** Ticket 29: a chat draft may also add sub-tasks and attachments (a syllabus turned into tasks). */
 export const CHAT_DRAFT_ITEM_LIMIT = 40;
-const waitingOrder: Waiting[] = ["overdue", "due today", "due this week", "now", "next", "inbox"];
-/**
- * Ticket 31: where an undated top-level task waits: "now" or "next" (a project
- * task without a horizon is Next), "inbox" when unsorted; Later never (null).
- */
-const undatedWaiting = (task: DraftTask) => { const horizon = effectiveHorizon(task); return horizon === "later" ? null : horizon ?? "inbox"; };
+const waitingOrder: Waiting[] = ["overdue", "due today", "due this week", "no date"];
 /** Ticket 31: toPlan's order: goal tier, then priority (P1 first), then how it waits, then by due day, then oldest first. */
 const toPlanOrder = <W extends string>(order: readonly W[], goalRank: (ref: string | null) => number) =>
   (a: { goal: string | null; task: DraftTask; waiting: W; due?: string | null }, b: typeof a) =>
@@ -255,8 +244,7 @@ const toPlanOrder = <W extends string>(order: readonly W[], goalRank: (ref: stri
 /**
  * Today's schedule and the tasks waiting to be planned, by the Plan sidebar's
  * rules (planGroupOf) in the user's zone: overdue, due today or within 7 days
- * without a time, or without a date: Now, Next, then the Inbox's unsorted
- * (ticket 31; Later never). Tasks get short refs ("t3"),
+ * without a time, or without a date. Tasks get short refs ("t3"),
  * goals "g1", so the model never handles IDs.
  */
 export function dayPlan({ context, zone, now }: { context: DayContext; zone: string; now: Date }): DayPlan {
@@ -270,8 +258,7 @@ export function dayPlan({ context, zone, now }: { context: DayContext; zone: str
     if (task.status === "done") continue;
     const entry = { task, goal: goalOf(task), minutes: minutesOf(task) };
     if (!task.dueDate) {
-      const waiting = task.parentId === null && !fixed.has(task.id) ? undatedWaiting(task) : null;
-      if (waiting) toPlan.push({ ...entry, waiting });
+      if (task.parentId === null && !fixed.has(task.id)) toPlan.push({ ...entry, waiting: "no date" });
       continue;
     }
     const at = localParts(task.dueDate, zone);
@@ -351,7 +338,7 @@ export function dayPlanFacts(plan: DayPlan) {
 /** Ticket 28: calendar events in every draft prompt. */
 export const EVENTS_RULE = `events are the user's calendar: busy time that never moves; nothing may overlap an event. An event without a title is private, and still busy. allDayEvents never block time; they are context only (a trip or a holiday may mean a lighter day).`;
 /** Ticket 31: how toPlan is ranked (every draft prompt that lists it). */
-export const TO_PLAN_RULE = `toPlan is ranked: goal tasks first (primary, then secondary), then priority (1 is highest), then how each waits: overdue, due, "now" (what the user wants to do next), "next", then "inbox" (not sorted yet). Prefer tasks near the top.`;
+export const TO_PLAN_RULE = `toPlan is ranked: goal tasks first (primary, then secondary), then priority (1 is highest), then how each waits: overdue, due, then "no date". Prefer tasks near the top.`;
 /** Ticket 28: what does not fit goes to overflow, never squeezed in (day and week drafts, chat). */
 export const OVERFLOW_RULE = `When a task you would add does not fit in the open time left (sensible waking hours, around scheduled items, events and breaks), never squeeze it in or shorten it: put it in overflow instead of items (task = its toPlan ref, or "" with a short title for a new task; minutes its length; goal as for items; reason: one short sentence on why it did not fit). Leave overflow empty when everything fits.`;
 
@@ -406,7 +393,7 @@ export const dayDraftMessages = (plan: DayPlan): CoachMessage[] =>
 
 // ---- Ticket 20: the week plan (the Weekly review plans the coming week) ----
 
-type WeekWaiting = "overdue" | "due" | "now" | "next" | "inbox";
+type WeekWaiting = "overdue" | "due" | "no date";
 export interface WeekPlan extends Omit<DayPlan, "toPlan"> {
   /** The week's first day (the draft's period); `days` are its days from today on. */
   start: string;
@@ -416,7 +403,7 @@ export interface WeekPlan extends Omit<DayPlan, "toPlan"> {
 /**
  * The week from `start` (7 days, those before today left out): its timed
  * tasks, and the tasks waiting for a time (overdue, due on one of its days
- * without a time, or without a date: Now, Next, the Inbox's unsorted; ticket 31), goal tasks first.
+ * without a time, or without a date), goal tasks first.
  */
 export function weekPlan({ context, zone, now, start }: { context: DayContext; zone: string; now: Date; start: string }): WeekPlan {
   const { day } = localParts(now, zone);
@@ -429,8 +416,7 @@ export function weekPlan({ context, zone, now, start }: { context: DayContext; z
     if (task.status === "done") continue;
     const entry = { task, goal: goalOf(task), minutes: minutesOf(task) };
     if (!task.dueDate) {
-      const waiting = task.parentId === null && !fixed.has(task.id) ? undatedWaiting(task) : null;
-      if (waiting) toPlan.push({ ...entry, waiting, due: null });
+      if (task.parentId === null && !fixed.has(task.id)) toPlan.push({ ...entry, waiting: "no date", due: null });
       continue;
     }
     const at = localParts(task.dueDate, zone);
@@ -440,7 +426,7 @@ export function weekPlan({ context, zone, now, start }: { context: DayContext; z
     else if (at.day < day) toPlan.push({ ...entry, waiting: "overdue", due: at.day });
     else if (!timed && days.includes(at.day)) toPlan.push({ ...entry, waiting: "due", due: at.day });
   }
-  toPlan.sort(toPlanOrder<WeekWaiting>(["overdue", "due", "now", "next", "inbox"], goalRank));
+  toPlan.sort(toPlanOrder<WeekWaiting>(["overdue", "due", "no date"], goalRank));
   return { day, days, start, zone, now, ...withRefs(goals, scheduled, toPlan), ...planEvents(context, days, zone) };
 }
 
@@ -640,8 +626,6 @@ export interface AcceptedWrite {
   parentId?: string | null; parentItemId?: string | null; documentId?: string | null;
   /** Ticket 30: a "move" to another project or section; "complete" and "delete" go through the app's own commands. */
   place?: DraftPlace | null;
-  /** Ticket 31: the horizon a "horizon" item sets (its times are not written). */
-  horizon?: Horizon | null;
   /** Coach actions. */
   changes?: DraftChanges | null;
 }
@@ -689,7 +673,7 @@ export function planAccept(draft: DraftRecord, itemIds: readonly string[] | unde
     writes.push({
       itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, goalId: item.goalId, dueDate: item.startAt, dueDateEnd: item.endAt, ...(item.criteria && { criteria: item.criteria }),
       ...(item.parentId && { parentId: item.parentId }), ...(item.parentItemId && { parentItemId: item.parentItemId }), ...(item.documentId && { documentId: item.documentId }),
-      ...(item.place && { place: item.place }), ...(item.horizon && { horizon: item.horizon }), ...(item.changes && { changes: item.changes }),
+      ...(item.place && { place: item.place }), ...(item.changes && { changes: item.changes }),
     });
   }
   return writes;

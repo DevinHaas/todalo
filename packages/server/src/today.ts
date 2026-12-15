@@ -106,7 +106,7 @@ const listColumns = {
   id: tasks.id, title: tasks.title, description: tasks.description, status: tasks.status, priority: tasks.priority,
   projectId: tasks.projectId, sectionId: tasks.sectionId, parentId: tasks.parentId, dueDate: tasks.dueDate, dueDateEnd: tasks.dueDateEnd,
   deadline: tasks.deadline, completedAt: tasks.completedAt, recurrence: tasks.recurrence, updatedAt: tasks.updatedAt,
-  horizon: tasks.horizon, createdAt: tasks.createdAt, reviewedAt: tasks.reviewedAt, commentCount: withCommentCount.commentCount,
+  createdAt: tasks.createdAt, reviewedAt: tasks.reviewedAt, commentCount: withCommentCount.commentCount,
 };
 
 /**

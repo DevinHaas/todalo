@@ -35,7 +35,7 @@ const projectApp = createProjectRoutes({
   remove: async () => false,
   sections: async (userId, projectId) => sections.filter(section => section.userId === userId && section.projectId === projectId),
   createSection: async (userId, projectId, name, after) => {
-    if (!ownedProject(userId, projectId)) return null;
+    if (projectId !== null && !ownedProject(userId, projectId)) return null;
     const section = { id: `new-${name}`, userId, projectId, name };
     // `after`: placed after that section, or first for null.
     sections.splice(after === undefined ? sections.length : after === null ? 0 : sections.findIndex(item => item.id === after) + 1, 0, section);
@@ -98,6 +98,9 @@ describe("sections and destinations", () => {
     const missing = await call(projectApp, "POST", "/projects/nope/sections", { user: "alice", body: { name: "Mine" } });
     expect([foreign.status, missing.status]).toEqual([404, 404]);
     expect(await foreign.json()).toEqual(await missing.json());
+    // "inbox" adds an Inbox section (no project).
+    const inbox = await call(projectApp, "POST", "/projects/inbox/sections", { user: "alice", body: { name: "Someday" } });
+    expect([inbox.status, await inbox.json()]).toEqual([201, { section: { id: "new-Someday", projectId: null, name: "Someday" } }]);
     for (const body of [{ name: " " }, { name: "x".repeat(201) }, { name: "A", projectId: "bob-project" }, {}]) {
       expect((await call(projectApp, "POST", "/projects/work/sections", { user: "alice", body })).status).toBe(400);
     }
@@ -148,11 +151,10 @@ describe("PATCH /tasks/:id organization", () => {
     expect((await parent("stale")).status).toBe(412);
   });
 
-  it("refuses bodies that mix a move, a parent and details, or put Inbox tasks in a section", async () => {
+  it("refuses bodies that mix a move, a parent and details", async () => {
     for (const body of [
       { updatedAt: VERSION, projectId: "work", sectionId: null, parentId: null },
       { updatedAt: VERSION, projectId: "work", sectionId: null, title: "x" },
-      { updatedAt: VERSION, projectId: null, sectionId: "doing" },
       { updatedAt: VERSION, projectId: "work" },
       { projectId: "work", sectionId: null },
     ]) expect((await call(taskApp, "PATCH", "/tasks/alice-task", { user: "alice", body })).status, JSON.stringify(body)).toBe(400);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, checkInDay, goalGuess, checkInPeriod, defaultRitualSettings, mondayOf, readyRituals, ritualRunInput, weeklyReviewPeriod, type RitualsDto, type RunStatus } from "./ritual-dto";
+import { addDays, checkInDay, eveningDay, rekeyEnergy, goalGuess, checkInPeriod, defaultRitualSettings, mondayOf, readyRituals, ritualRunInput, weeklyReviewPeriod, type RitualsDto, type RunStatus } from "./ritual-dto";
 
 describe("ritual days", () => {
   it.each([
@@ -63,3 +63,41 @@ describe("goalGuess (Evening review redesign)", () => {
   });
 });
 
+
+describe("eveningDay (the Evening review's energy list)", () => {
+  const from = new Date("2026-12-14T00:00:00Z"), to = new Date("2026-12-15T00:00:00Z"), now = new Date("2026-12-14T20:00:00Z");
+  const at = (time: string) => new Date(`2026-12-14T${time}:00Z`);
+  const taxes = { id: "task-taxes", title: "Taxes 2026", projectId: null, dueDate: at("15:00"), dueDateEnd: at("15:30"), completedAt: at("15:40") };
+  const event = (id: string, start: string, end: string, taskId: string | null = null) => ({ id, title: id, start: at(start), end: at(end), taskId });
+
+  it("shows a task once, never its own calendar echo", () => {
+    const day = eveningDay({ done: [taxes], events: [event("echo-taxes", "15:00", "15:30", "task-taxes"), event("lunch", "12:00", "13:00")], checkIn: null, from, to, now });
+    expect(day.map(item => `${item.kind}:${item.id}`)).toEqual(["event:lunch", "task:task-taxes"]);
+  });
+
+  it("drops echoes of open tasks and events that have not ended yet", () => {
+    const day = eveningDay({ done: [], events: [event("echo-open", "14:00", "14:30", "task-open"), event("running", "19:30", "20:30"), event("later", "21:00", "21:15"), event("ended", "19:00", "20:00")], checkIn: null, from, to, now });
+    expect(day.map(item => item.id)).toEqual(["ended"]);
+  });
+
+  it("shows the Check-in only when today's run was completed; the Evening review never", () => {
+    const events = [event("echo-check-in", "07:00", "07:15", "task-check-in"), event("echo-evening", "19:00", "19:15", "task-evening")];
+    expect(eveningDay({ done: [], events, checkIn: null, from, to, now })).toEqual([]);
+    expect(eveningDay({ done: [], events, checkIn: { taskId: "task-check-in", at: at("07:10") }, from, to, now }))
+      .toEqual([{ kind: "task", id: "task-check-in", title: "Check-in", projectId: null, start: "2026-12-14T07:10:00.000Z", end: null }]);
+  });
+
+  it("moves a rating saved on an echo to its task; the task's own rating wins", () => {
+    const events = [event("echo-taxes", "15:00", "15:30", "task-taxes"), event("echo-sell", "16:55", "17:15", "task-sell"), event("lunch", "12:00", "13:00")];
+    expect(rekeyEnergy([
+      { kind: "event", id: "echo-taxes", title: "Taxes", rating: "draining" },
+      { kind: "task", id: "task-taxes", title: "Taxes", rating: "energizing" },
+      { kind: "event", id: "echo-sell", title: "Sell", rating: "energizing" },
+      { kind: "event", id: "lunch", title: "Lunch", rating: "energizing" },
+    ], events)).toEqual([
+      { kind: "task", id: "task-taxes", title: "Taxes", rating: "energizing" },
+      { kind: "task", id: "task-sell", title: "Sell", rating: "energizing" },
+      { kind: "event", id: "lunch", title: "Lunch", rating: "energizing" },
+    ]);
+  });
+});

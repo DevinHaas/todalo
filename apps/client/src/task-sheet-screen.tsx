@@ -12,11 +12,10 @@ import type { Account } from "./session";
 import { useGoalSlots, useMilestoneSlots } from "./goal-screens";
 import { inlineError, toasts } from "./toasts";
 import { useBulkWrites } from "./bulk-screens";
-import type { Horizon } from "../../../packages/server/src/task-dto";
 
 /**
  * The task sheet's immediate writes for whichever screen opens it: completion
- * circles, delete, the project picker, the horizon (goals ticket 31), Add sub-task, the comments section and
+ * circles, delete, the project picker, Add sub-task, the comments section and
  * goal links (goals ticket 02) and the milestone (ticket 06).
  * `onRemoved` runs once the delete is sent (the screen closes the sheet).
  */
@@ -60,8 +59,6 @@ export function useTaskSheet(account: Account, task: TaskDto | null | undefined,
     onRemove: () => { writes.remove.mutate(task); onRemoved(); },
     onMove: (projectId: string | null, sectionId: string | null = null) => organize.mutateAsync({ task, change: { projectId, sectionId } }),
     moveTo: { sections: destinations.data?.sections ?? [], owner: { name: account.user.name, image: account.user.image } },
-    // Goals ticket 31: failures toast (toasts.ts).
-    onHorizon: (horizon: Horizon | null) => metadata.mutate({ tasks: [task], change: { horizon } }),
     onAddSubtask: (subtask: NewTask) => writes.create.mutateAsync(subtask),
     comments,
     goals,

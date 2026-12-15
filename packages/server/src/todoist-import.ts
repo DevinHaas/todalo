@@ -60,7 +60,7 @@ export interface PlannedTask {
 }
 export interface ImportPlan {
   projects: { id: string; name: string; color: string | null }[];
-  sections: { id: string; projectId: string; name: string; sortOrder: number }[];
+  sections: { id: string; projectId: string | null; name: string; sortOrder: number }[];
   labels: { id: string; name: string; color: string | null }[];
   tasks: PlannedTask[];
   taskLabels: { taskId: string; labelId: string }[];
@@ -125,13 +125,12 @@ export function planTodoistImport(snapshot: TodoistSnapshot, selection: ImportSe
     localProject.set(project.id, id);
   }
 
-  // Sections belong to a real project; Inbox sections have nowhere to live.
+  // Sections keep their project; Todoist's Inbox sections become Inbox sections (projectId null).
   const localSection = new Map<string, string>();
   if (include.sections) {
     for (const section of snapshot.sections) {
       if (section.is_deleted || !localProject.has(section.project_id)) continue;
-      const projectId = localProject.get(section.project_id);
-      if (!projectId) continue;
+      const projectId = localProject.get(section.project_id) ?? null;
       const existing = known("section", section.id);
       if (existing) { localSection.set(section.id, existing); continue; }
       const id = crypto.randomUUID();

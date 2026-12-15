@@ -90,7 +90,7 @@ describe("MCP endpoint", () => {
 
   it("creates, lists, updates and completes the token owner's tasks only", async () => {
     const client = await connect("tdl_alice");
-    expect((await call(client, "list_projects")).body).toEqual({ projects: [{ id: "home", name: "Home", sections: [{ id: "s1", name: "Bills" }] }], labels: [{ id: "l1", name: "errand" }] });
+    expect((await call(client, "list_projects")).body).toEqual({ projects: [{ id: "home", name: "Home", sections: [{ id: "s1", name: "Bills" }] }], inboxSections: [], labels: [{ id: "l1", name: "errand" }] });
 
     const created = await call(client, "create_task", { title: "Call the bank", dueDate: "2026-12-04T09:00:00+01:00", priority: 1, projectId: "home" });
     expect(created.body.task).toMatchObject({ title: "Call the bank", priority: 1, projectId: "home", dueDate: "2026-12-04T08:00:00.000Z" });

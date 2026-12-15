@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Archive, CalendarDays, ChevronDown, ChevronRight, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Plus, Repeat, Tag, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronRight, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Plus, Repeat, Tag, X } from "lucide-react";
 import {
   dateInputValue, deadlineLabel, dueLabel, isDueToday, isOverdue, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
   todayHeading, todaySections, treeDepths, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto, type TodayDto,
@@ -151,8 +151,7 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
   } : undefined;
   const date = shortDateLabel(task, now, inToday);
   // Goals ticket 31: a Later task stays listed, muted, with a "Later" chip.
-  const later = task.horizon === "later" && task.status !== "done";
-  return <div className={`${task.parentId ? "task-row child" : "task-row"} group/task ${pendingRowClass(change)}${later && !change ? " opacity-60" : ""}`} data-horizon={task.horizon ?? undefined} data-task-id={task.id} data-parent-id={task.parentId ?? undefined} hidden={hidden}
+  return <div className={`${task.parentId ? "task-row child" : "task-row"} group/task ${pendingRowClass(change)}`} data-task-id={task.id} data-parent-id={task.parentId ?? undefined} hidden={hidden}
     data-depth={depth || undefined} data-pending={change?.op} style={{ ...(depth ? { "--depth": depth } : {}) } as CSSProperties}
     data-done={task.status === "done" || undefined} data-selected={selected || undefined} data-region="task-row">
     {change && <CoachMark />}
@@ -171,7 +170,6 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
         <PendingAttachments items={under} />
         {task.recurrence && <span className="pill" aria-label={repeatLabel(task.recurrence)}><Repeat /></span>}
         {task.priority < 4 && <span className="pill priority" aria-label={`Priority ${task.priority}`}><Flag data-priority={task.priority} />P{task.priority}</span>}
-        {later && <span className="pill" data-horizon-chip="later"><Archive />Later</span>}
         {task.deadline && <span className="pill"><Goal />Deadline {deadlineLabel(task.deadline)}</span>}
         {task.labelIds.length > 0 && <span className="pill"><Tag />{labelText}</span>}
         {total > 0 && <button type="button" className="pill subtasks" aria-expanded={showing}

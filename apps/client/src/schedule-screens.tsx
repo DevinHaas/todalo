@@ -102,7 +102,7 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const links = useQuery({ ...goalReads.links(userId), enabled });
   const metadata = useQuery({ ...metadataReads.list(userId), enabled });
   const projects = useQuery({ ...projectReads.list(userId), enabled });
-  // Ticket 31: the season's tiers order the undated sections; the week's events count against Now.
+  // Ticket 31: the season's tiers order No date; the week's events count against the free time.
   const season = useQuery({ ...seasonReads.current(userId), enabled });
   const events = useCalendarEvents(userId);
   const cache = useQueryClient();
@@ -168,8 +168,6 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const labelList = metadata.data?.labels ?? [];
   const tiers = new Map((season.data?.season?.goals ?? []).map(goal => [goal.goalId, goal.tier]));
   const groups = planGroups(tasks, goalList, goalLinks, { projectId, skip: new Set(ritualItems.keys()), tiers }, now);
-  // Ticket 31: what Now needs (30 min without an estimate) against the open time left this week.
-  const nowLoad = { minutes: groups.now.reduce((sum, { task }) => sum + durationOf(task), 0), free: freeMinutesLeft(tasks, events, addDays(startOfWeek(now, 1), 7), now) };
   const count = planGroupOrder.reduce((sum, group) => sum + groups[group].length, 0);
   const shown = sidebarOpen || Boolean(ritual);
   // The phone: a quiet filled pill beside the Today title (schedule-views portals it there), no outline
@@ -177,7 +175,7 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const overdue = groups.overdue.length > 0;
   slots.toolbar = <PlanEntry scope={scope ?? "day"} open={shown} count={count} overdue={overdue ? groups.overdue.length : 0} onClick={() => setSidebarOpen(open => !open)} />;
   // 2026-12 Plan mode: the Coach bar offers to plan what this sidebar shows (a pill by Sprout, a chip in the bar).
-  const freeMinutes = scope === "week" ? nowLoad.free : freeMinutesLeft(tasks, events, addDays(startOfDay(now), 1), now);
+  const freeMinutes = freeMinutesLeft(tasks, events, scope === "week" ? addDays(startOfWeek(now, 1), 7) : addDays(startOfDay(now), 1), now);
   usePlanOffer(enabled && shown && coachDraft.connected ? {
     scope: scope ?? "day", count, overdue: groups.overdue.length, freeMinutes, draftId: coachDraft.draftId,
     drafting: coachDraft.drafting, message: coachDraft.message, plan: coachDraft.plan,
@@ -199,7 +197,7 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
     key={ritual ? "check-in" : "plan"}
     groups={Object.fromEntries(planGroupOrder.map(group => [group, groups[group].map(rowOf)])) as Record<keyof typeof groups, PlanRowData[]>}
     projects={(projects.data ?? []).map(project => ({ id: project.id, name: project.name }))}
-    projectId={projectId} onProject={setProjectId} ritual={ritual} remember={`todalo:plan-closed-v2:${userId}`} nowLoad={nowLoad}
+    projectId={projectId} onProject={setProjectId} ritual={ritual} remember={`todalo:plan-closed-v3:${userId}`}
     slots={{
       onComplete: withTask(writes.actions.complete), onOpen: withTask(openTask),
       onDragStart: (id, event) => { const task = find(id); if (task) drag.start(task, event); },
@@ -295,9 +293,9 @@ function useCoachDraft(userId: string, enabled: boolean, scope: { kind: "day" | 
   const coachOpen = useCoachBarOpen();
   const chatPending = drafts.data?.drafts.filter(item => item.id !== draft?.id).flatMap(item => item.items.filter(row => row.state === "pending" && (item.kind === "chat" || row.end))) ?? [];
   return {
-    // Ticket 30: a move that only changes the project or section leaves the schedule as it is; ticket 31: so does a new horizon (ticket 32: and a Keep; coach actions: new projects, labels and edits).
+    // Ticket 30: a move that only changes the project or section leaves the schedule as it is (ticket 32: and a Keep; coach actions: new projects, labels and edits).
     // Only while the Coach bar is open (coach-bar useCoachBarOpen): left alone, suggestions go stale.
-    blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => (coachOpen ? [...pending, ...chatPending] : []).flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "horizon" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
+    blocks: (color: (item: (typeof pending)[number]) => string | null): DraftBlock[] => (coachOpen ? [...pending, ...chatPending] : []).flatMap(item => item.op === "subtask" || item.op === "attach" || item.op === "keep" || item.op === "project" || item.op === "label" || item.op === "edit" || item.place?.keepsDate ? [] : [{
       itemId: item.id, op: item.op, taskId: item.taskId, title: item.title, start: new Date(item.start), end: item.end ? new Date(item.end) : null, color: color(item), ...(item.conflict && { conflict: item.conflict }),
     }]),
     // 2026-12 Plan mode: drafting and deciding moved to the Coach bar (plan-offer.ts); the sidebar only lists tasks.

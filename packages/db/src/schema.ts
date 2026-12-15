@@ -147,7 +147,8 @@ export const goals = pgTable("goals", {
 export const sections = pgTable("sections", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  /** null: an Inbox section (the Inbox is no project). */
+  projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -170,8 +171,8 @@ export const tasks = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     priority: integer("priority").default(4).notNull(),
-    // Goals ticket 31: Now, Next or Later for a task without a time; null is unsorted
-    // (an Inbox task without one; a project task without one counts as Next).
+    // UNUSED since 2026-12-15 (Goals ticket 31's Now / Next / Later; the date says when). Kept while
+    // App Store build 37 still reads and sends it; drop in a migration once that build is retired.
     horizon: text("horizon", { enum: ["now", "next", "later"] }),
     // Goals ticket 32: when the user last kept the task in a Coach tidy-up (not an edit: updatedAt stays).
     reviewedAt: timestamp("reviewed_at"),
@@ -569,7 +570,7 @@ export const coachDraftItems = pgTable("coach_draft_items", {
   // Goals ticket 30: a "move" to another project or section (drafts.ts DraftPlace); checked again when accepted.
   // Coach actions: a new task goes there too; projectItemId: a "project" item of the same draft.
   place: jsonb("place").$type<{ projectId: string | null; sectionId: string | null; label: string; keepsDate?: true; projectItemId?: string }>(),
-  // Goals ticket 31: the horizon a "horizon" item sets.
+  // UNUSED since 2026-12-15 (the "horizon" op's value); drop with tasks.horizon.
   horizon: text("horizon", { enum: ["now", "next", "later"] }),
   // Coach actions: an "edit" (and an add, sub-task or move) sets these (drafts.ts DraftChanges).
   changes: jsonb("changes").$type<{ title?: string; status?: "todo" | "in_progress"; priority?: number; addLabels?: string[]; removeLabels?: string[] }>(),

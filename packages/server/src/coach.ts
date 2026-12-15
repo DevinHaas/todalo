@@ -22,14 +22,23 @@ export const chatgptDefaultModel = "gpt-6.1-sol";
 /** Providers connected with an API key or a local endpoint (Settings › Coach's provider choice). */
 export const coachProviderKinds = ["openai", "anthropic", "openrouter", "ollama"] as const;
 export type CoachProviderKind = typeof coachProviderKinds[number];
-/** Every provider a CoachConfig can name: the keyed ones plus ChatGPT sign-in (ticket 18). */
-export type CoachModelKind = CoachProviderKind | "chatgpt";
+/**
+ * Every provider a CoachConfig can name: the keyed ones plus ChatGPT sign-in (ticket 18)
+ * and "hosted", todalo's own model for paid plans without a provider of their own (coach-store hostedCoach).
+ */
+export type CoachModelKind = CoachProviderKind | "chatgpt" | "hosted";
+/**
+ * The hosted Coach's defaults (COACH_HOSTED_MODEL, COACH_HOSTED_BASE_URL): Gemini's OpenAI-compatible endpoint.
+ * Flash-lite, as Ramble: measured 2026-12-14 a structured ping took ~1.5-4 s, gemini-3.8-flash 12-40 s.
+ */
+export const hostedCoachDefaults = { model: "gemini-3.5-flash-lite", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", dailyCap: 100 };
 export const coachProviderInfo: Record<CoachModelKind, { label: string; model: string; needsKey: boolean }> = {
   openai: { label: "OpenAI", model: "gpt-6.1-terra", needsKey: true },
   anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", needsKey: true },
   openrouter: { label: "OpenRouter", model: "google/gemini-3.8-flash", needsKey: true },
   ollama: { label: "Ollama (local)", model: "ministral-3:8b", needsKey: false },
   chatgpt: { label: "ChatGPT", model: chatgptDefaultModel, needsKey: true },
+  hosted: { label: "Todalo AI", model: hostedCoachDefaults.model, needsKey: false },
 };
 export const ollamaDefaultUrl = "http://127.0.0.1:11434";
 const hostedBase = { openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1" } as const;
@@ -108,7 +117,11 @@ export interface CoachExplanationsDto { explanations: Record<string, string>; er
  * Everything needed to call a model; apiKey (for ChatGPT the access token) is
  * plaintext and stays server-side.
  */
-export interface CoachConfig { provider: CoachModelKind; model: string; baseUrl: string | null; apiKey: string | null }
+export interface CoachConfig {
+  provider: CoachModelKind; model: string; baseUrl: string | null; apiKey: string | null;
+  /** Hosted only: whose daily allowance each request counts against (hostedAllowance). */
+  hosted?: { userId: string; dailyCap: number };
+}
 export interface CoachMessage {
   role: "system" | "user" | "assistant"; content: string;
   /** Ticket 29: images sent with a user message (base64), only to models that read them (coach-documents acceptsImages). */
@@ -136,8 +149,11 @@ export class CoachModelError extends Error {
   constructor(message: string, readonly code: CoachErrorCode = "invalid", readonly provider: CoachModelKind | null = null, readonly retryAfterMs?: number) { super(message); }
   get retryable() { return transient.has(this.code); }
 }
-export const coachErrorDto = (error: CoachModelError, provider?: CoachModelKind | null): CoachErrorDto =>
-  ({ code: error.code, provider: error.provider ?? provider ?? null, retryable: error.retryable, message: error.message });
+/** "hosted" goes out as null: build 37 and older look the provider up in a table without it (coach-errors.ts). */
+export const coachErrorDto = (error: CoachModelError, provider?: CoachModelKind | null): CoachErrorDto => {
+  const named = error.provider ?? provider ?? null;
+  return { code: error.code, provider: named === "hosted" ? null : named, retryable: error.retryable, message: error.message };
+};
 /** A saved key that no longer decrypts: the routes' "Enter your API key again". */
 export const keyUnreadable = (provider: CoachModelKind) => coachErrorDto(new CoachModelError("Enter your API key again in Settings › Coach.", "bad_key", provider));
 
@@ -158,13 +174,16 @@ const local = (config: CoachConfig) => config.provider === "ollama";
 
 /** The HTTP request for one chat completion (OpenAI, OpenRouter, Ollama). Pure, so the per-provider differences are table-tested. */
 export function chatRequest(config: CoachConfig, { messages, schema }: CoachRequest) {
-  const base = config.provider === "ollama" ? `${ollamaUrl(config.baseUrl) ?? ollamaDefaultUrl}/v1` : hostedBase[config.provider as keyof typeof hostedBase];
+  const base = config.provider === "ollama" ? `${ollamaUrl(config.baseUrl) ?? ollamaDefaultUrl}/v1`
+    : config.provider === "hosted" ? config.baseUrl : hostedBase[config.provider as keyof typeof hostedBase];
   const body: Record<string, unknown> = {
     model: config.model, stream: false,
     messages: messages.map(({ role, content, images }) => images?.length
       ? { role, content: [{ type: "text", text: content }, ...images.map(image => ({ type: "image_url", image_url: { url: dataUrl(image) } }))] } : { role, content }),
     // Ollama's compatible endpoint reads max_tokens; hosted reasoning models need room to think first.
     ...local(config) ? { max_tokens: 2_000, temperature: 0.2 } : { max_completion_tokens: 4_000 },
+    // Gemini maps reasoning_effort to its thinking level; low keeps the Coach's short answers quick and cheap.
+    ...config.provider === "hosted" ? { reasoning_effort: "low" } : {},
     ...config.provider === "openrouter" ? { reasoning: { effort: "low", exclude: true }, provider: { require_parameters: Boolean(schema), data_collection: "deny" } } : {},
     // data_collection "deny": only endpoints that don't train on prompts. Coach requests can carry
     // Google Calendar data, which Google's Limited Use rules bar from AI training.
@@ -259,6 +278,9 @@ export function parseChatgptStream(stream: string): string {
  */
 export function httpFailure(status: number, provider: CoachModelKind | null = null, body = "", retryAfterMs?: number): CoachModelError {
   const fail = (message: string, code: CoachErrorCode) => new CoachModelError(message, code, provider, retryAfterMs);
+  // todalo's own key: nothing for the user to fix, so no "your key" wording.
+  if (provider === "hosted" && (status === 401 || status === 402 || status === 403 || (status === 429 && /insufficient_quota|credit|billing/i.test(body))))
+    return fail("Todalo's AI is unavailable right now. Try again later, or connect your own provider in Settings › Coach.", "refused");
   if (provider === "chatgpt" && status === 401) return fail("ChatGPT signed you out. Sign in again in Settings › Coach.", "auth_expired");
   // T3 Code's docs: some requests are not covered by plan sharing.
   if (provider === "chatgpt" && status === 403) return fail("ChatGPT refused this request: your plan's sharing may not cover it. Use an API key instead.", "refused");
@@ -338,6 +360,21 @@ const adapters = {
 };
 const adapterFor = (config: CoachConfig) => config.provider === "anthropic" || config.provider === "chatgpt" ? adapters[config.provider] : adapters.chat;
 
+/**
+ * The hosted Coach's per-user daily allowance (UTC days): counts one request,
+ * or throws rate_limited once `dailyCap` were used today.
+ * ponytail: in memory, so it resets on restart and each API instance counts on
+ * its own (fine for one instance); a usage ledger table when billing needs real numbers.
+ */
+const hostedUse = new Map<string, { day: string; count: number }>();
+export function hostedAllowance({ userId, dailyCap }: { userId: string; dailyCap: number }, at = new Date()) {
+  const day = at.toISOString().slice(0, 10);
+  const used = hostedUse.get(userId);
+  const count = used?.day === day ? used.count : 0;
+  if (count >= dailyCap) throw new CoachModelError(`You used today's ${dailyCap} Coach requests included with your plan. They renew tomorrow (UTC), or connect your own AI provider in Settings › Coach.`, "rate_limited", "hosted");
+  hostedUse.set(userId, { day, count: count + 1 });
+}
+
 /** The production adapter for every supported provider. */
 export function createCoachModel(config: CoachConfig, fetcher: typeof fetch = fetch, { sleep = pause, now = Date.now, random = Math.random }: CoachRetryOptions = {}): CoachModel {
   const adapter = adapterFor(config);
@@ -360,6 +397,8 @@ export function createCoachModel(config: CoachConfig, fetcher: typeof fetch = fe
   }
   return {
     async complete(request, signal) {
+      // Before the retry loop: one allowance per request, and a used-up allowance is never retried.
+      if (config.hosted) hostedAllowance(config.hosted, new Date(now()));
       const started = now();
       for (let attempt = 1; ; attempt++) {
         try { return await once(request, signal); }

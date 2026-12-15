@@ -8,10 +8,8 @@
 // syllabus), sub-tasks, and attaches documents to tasks; all of it is a draft.
 // Ticket 30: when the user asks, it also completes, deletes and moves any open
 // task (to a day with or without a time, and/or another project or section).
-// Ticket 31: and sets a task's horizon (Now, Next, Later): "horizon", labelled
-// "Re-sorted" in the bar. Later tasks are never proposed unless named.
 // Ticket 32: "tidy up" lists the stale tasks (staleTasks, up to STALE_LIMIT,
-// oldest first) and the draft holds one change per stale task: park (Later),
+// oldest first) and the draft holds one change per stale task:
 // delete (never primary-goal work), complete, move, or keep ("keep").
 // Revising pending drafts (2026-11-09): the Coach sees the pending changes of
 // the user's open drafts ("c1"…) and revises one in place when asked (a new
@@ -28,7 +26,7 @@ import { MAX_SUBTASK_DEPTH } from "@todalo/db/task-parent-validation";
 import { CoachModelError, type CoachErrorDto, type CoachMessage, type CoachSchema } from "./coach";
 import { documentFacts, type CoachDocumentDto, type CoachDocumentRecord } from "./coach-documents";
 import { zonedTaskDate } from "./dates";
-import { effectiveHorizon, horizons, staleTasks } from "./task-dto";
+import { staleTasks } from "./task-dto";
 export { TIDY_PROMPT } from "./task-dto";
 import {
   CHAT_DRAFT_ITEM_LIMIT, DRAFT_ITEM_LIMIT, EVENTS_RULE, OVERFLOW_RULE, TO_PLAN_RULE, draftCounts, draftOps, localParts, overflowSchema, parseWeekDraft, planGoals, plusDays, weekDraftSchema, weekPlanFacts,
@@ -164,8 +162,7 @@ export function chatFacts(plan: WeekPlan, notes: ReadonlyMap<string, ChatGoalNot
       const note = notes.get(plan.goals.get(goal.ref)!.goalId);
       return { ...goal, target: note?.target.slice(0, 500) ?? "", status: note?.status ?? "" };
     }),
-    // Ticket 31: a Later task is parked: never proposed unless the user names it.
-    tasks: [...extras?.others ?? []].map(([ref, task]) => ({ ref, title: task.title.slice(0, 200), ...(effectiveHorizon(task) === "later" && { later: true }), ...marks(task) })),
+    tasks: [...extras?.others ?? []].map(([ref, task]) => ({ ref, title: task.title.slice(0, 200), ...marks(task) })),
     documents: documentFacts([...extras?.documents.values() ?? []], images),
     // Ticket 30: where "move" may put a task.
     projects: [...extras?.places ?? []].filter(([ref]) => ref.startsWith("p")).map(([ref, place]) => ({
@@ -214,12 +211,11 @@ Schedule items follow the week draft rules: "add" puts a task from toPlan (task 
 A new task due on a day without a time (e.g. each assignment of a syllabus): "add" with task "", a short title, day its due day (today up to a year ahead), start "" and minutes 0.
 "subtask" adds a new sub-task (short title) under parent; "attach" attaches a document (document = its ref, title "") to parent. parent is a task ref (scheduled, toPlan or tasks) or "#N" for the N-th item of this list when that is a new task you add above it. For both use day "", start "" and minutes 0. Turn a document into tasks or sub-tasks only when the user asks; attach a document to the task it belongs to when that helps.
 Only when the user asks for it, never on your own: "complete" marks an open task done (a repeating one moves on to its next date); "delete" deletes a task with its sub-tasks; for both task is its ref (scheduled, toPlan or tasks), day "", start "" and minutes 0. "move" also puts a task on a day without a time (start "" and minutes 0) and/or in another project or section: project = a projects ref or "inbox", section = a section ref of that project ("" for none); with day "" and start "" it keeps its date. Never complete, delete or move fixed tasks.
-"horizon" sorts an open task (task = its ref; day "", start "" and minutes 0) into horizon "now" (the next things to plan), "next" or "later" (parked, out of the way): only when the user asks to sort, re-sort, park or prioritise tasks. Tasks with later: true are parked: never plan or propose them unless the user names them.
-stale is there only when the user asks to tidy up: open tasks nobody touched for 30 days or more (days since the last touch), oldest first (shown of total). Then draft exactly one item per stale task, nothing else, each with a one-line reason: park it ("horizon" with horizon "later"), "delete" it (a duplicate, or no longer relevant; never a task of a primary goal), "complete" it (it looks done already), "move" it to a fitting project or section (day "" and start ""), or "keep" it (it still matters: nothing changes, and it is not proposed again for 30 days; task = its ref, day "", start "" and minutes 0). "keep" is only for stale tasks. Prefer keep or park when unsure; delete only what is clearly a duplicate or obsolete.
+stale is there only when the user asks to tidy up: open tasks nobody touched for 30 days or more (days since the last touch), oldest first (shown of total). Then draft exactly one item per stale task, nothing else, each with a one-line reason: "delete" it (a duplicate, or no longer relevant; never a task of a primary goal), "complete" it (it looks done already), "move" it to a fitting project or section (day "" and start ""), or "keep" it (it still matters: nothing changes, and it is not proposed again for 30 days; task = its ref, day "", start "" and minutes 0). "keep" is only for stale tasks. Prefer keep when unsure; delete only what is clearly a duplicate or obsolete.
 Projects and labels, only when the user asks (or a plan they asked for needs a home they named): "project" creates a project (title its name; goal a goal ref to link it to that goal, else ""); "label" creates a label (title its name, without "@"). Never create a project or label that already exists (projects, labels): use it. For both: task "", day "", start "" and minutes 0.
 A new task ("add" with task "") goes in the Inbox unless project is a projects ref, or "#N" for the N-th item of this list when that is a "project" you create above it; section is a section ref of that project ("" for none). A new task with day "" and start "" has no date. A sub-task goes where its parent is. "move" may also use a "#N" project.
 "edit" changes an open task, only when the user asks (task = its ref; day "", start "" and minutes 0): title its new name ("" keeps it), status "todo" or "in_progress" ("" keeps it; done is "complete"), priority 1 (highest) to 4 (0 keeps it), addLabels and removeLabels label names (a label that does not exist yet is created on accept). "add", "subtask" and "move" may set status, priority, addLabels and removeLabels the same way. Each existing task changes in one item only: a move that also labels it is one "move".
-title is "" unless the task or sub-task is new, the item creates a project or label, or an edit renames; goal is a goal ref only for a new task or project, else ""; parent, document, project, section and horizon are "" unless the op needs them; status "", priority 0, addLabels and removeLabels [] unless the item sets them. At most ${CHAT_DRAFT_ITEM_LIMIT} items in all. reason: one short sentence per item. summary: one or two sentences on the draft ("" without items).
+title is "" unless the task or sub-task is new, the item creates a project or label, or an edit renames; goal is a goal ref only for a new task or project, else ""; parent, document, project and section are "" unless the op needs them; status "", priority 0, addLabels and removeLabels [] unless the item sets them. At most ${CHAT_DRAFT_ITEM_LIMIT} items in all. reason: one short sentence per item. summary: one or two sentences on the draft ("" without items).
 When the user asks you to add, create or plan a task, propose it as a new task ("add" with task "", a short title): with a time (day, start, minutes) when they say when or you are planning their day, else a day without a time; you can always do this, also while planning.
 Planning is a conversation: your proposals show in the user's list, board or calendar as you make them, and the user accepts or drops each one. When your reply proposes changes, end it by asking briefly whether that works.
 A pending change with conflict clashes with something (the reason says what); the user sees it marked. When the user asks to fix it, or you revise the plan, move it to a free time or drop it. Never propose a time that clashes without saying so in reply.
@@ -239,10 +235,10 @@ export const chatSchema: CoachSchema = {
         items: {
           ...weekItems!.items,
           properties: {
-            ...weekItems!.items.properties, op: { type: "string", enum: [...draftOps] }, parent: { type: "string" }, document: { type: "string" }, project: { type: "string" }, section: { type: "string" }, horizon: { type: "string" },
+            ...weekItems!.items.properties, op: { type: "string", enum: [...draftOps] }, parent: { type: "string" }, document: { type: "string" }, project: { type: "string" }, section: { type: "string" },
             status: { type: "string" }, priority: { type: "integer" }, addLabels: { type: "array", items: { type: "string" } }, removeLabels: { type: "array", items: { type: "string" } },
           },
-          required: [...weekItems!.items.required, "parent", "document", "project", "section", "horizon", "status", "priority", "addLabels", "removeLabels"],
+          required: [...weekItems!.items.required, "parent", "document", "project", "section", "status", "priority", "addLabels", "removeLabels"],
         },
       },
       overflow: overflowSchema,
@@ -265,7 +261,7 @@ export function chatMessages(facts: ReturnType<typeof chatFacts>, history: reado
 const chatReply = z.object({ reply: z.string(), summary: z.string(), items: z.array(z.unknown()), overflow: z.array(z.unknown()).default([]) });
 const chatItem = z.object({
   op: z.enum(draftOps), task: z.string(), title: z.string(), day: z.string().default(""), start: z.string(), minutes: z.number().int(), goal: z.string(), reason: z.string(),
-  parent: z.string().default(""), document: z.string().default(""), project: z.string().default(""), section: z.string().default(""), horizon: z.string().default(""),
+  parent: z.string().default(""), document: z.string().default(""), project: z.string().default(""), section: z.string().default(""),
   status: z.string().default(""), priority: z.number().int().default(0), addLabels: z.array(z.string()).default([]), removeLabels: z.array(z.string()).default([]),
 });
 const cap = (text: string, length: number) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > length ? `${flat.slice(0, length - 1).trimEnd()}…` : flat; };
@@ -318,8 +314,7 @@ function outcome(draft: Omit<NewDraft, "kind" | "period"> | null, revisions: rea
  * Ticket 30: complete, delete and moves without a time name any open, non-fixed
  * task once; a timed move of a task not on the schedule is placed by the week
  * rules as an "add" would be, then stays a move (with its place, if any).
- * Ticket 31: "horizon" names any open, non-fixed task once, with "now", "next" or "later".
- * Ticket 32: in a tidy-up every item names a stale task (park, delete, complete,
+ * Ticket 32: in a tidy-up every item names a stale task (delete, complete,
  * move to a place, keep); never a delete of primary-goal work. "keep" only then.
  * Pending changes: a "move" or "remove" of a pending ref ("c1") revises that
  * item instead (by the same rules; the pending times count as busy), and a new
@@ -363,7 +358,7 @@ function parseChatDraft(summary: string, raw: unknown[], overflow: unknown[], pl
     if (item.op === "keep" && !tidy?.tasks.has(item.task)) fail(`keeping ${item.task || "a new task"}`);
     if (!tidy) continue;
     const entry = tidy.tasks.get(item.task);
-    if (!entry || !["horizon", "delete", "complete", "move", "keep"].includes(item.op)) fail(`only the stale tasks change in a tidy-up, not ${item.op} ${item.task || "a new task"}`);
+    if (!entry || !["delete", "complete", "move", "keep"].includes(item.op)) fail(`only the stale tasks change in a tidy-up, not ${item.op} ${item.task || "a new task"}`);
     if (item.op === "delete" && entry?.primary) fail(`deleting primary-goal work (${item.task})`);
     if (item.op === "move" && (item.day || item.start)) fail(`a tidy-up moves ${item.task} to a project, not a day`);
   }
@@ -452,13 +447,6 @@ function parseChatDraft(summary: string, raw: unknown[], overflow: unknown[], pl
       results[index] = { ...base, op: item.op, taskId: task.id, title: task.title, goalId, seenUpdatedAt: task.updatedAt };
       return;
     }
-    if (item.op === "horizon") {
-      const { task, goalId } = taskOf(item.task);
-      const horizon = horizons.find(value => value === item.horizon);
-      if (!horizon) return fail(`horizon "${item.horizon}"`);
-      results[index] = { ...base, op: "horizon", taskId: task.id, title: task.title, goalId, seenUpdatedAt: task.updatedAt, horizon };
-      return;
-    }
     if (item.op === "move") {
       const { task, goalId } = taskOf(item.task);
       const place = placeOf(item, index);
@@ -521,8 +509,8 @@ function parseChatDraft(summary: string, raw: unknown[], overflow: unknown[], pl
     ]),
     toPlan: new Map([
       ...plan.toPlan,
-      ...[...extras.others].filter(([, task]) => !fixed.has(task.id)).map(([ref, task]) => [ref, { ref, task, goal: null, minutes: 30, waiting: "inbox" as const, due: null }] as const),
-      ...movable.filter(([ref]) => !busy.some(([key]) => key === ref)).map(([ref, entry]) => [ref, { ref, task: asTask(entry), goal: null, minutes: 30, waiting: "inbox" as const, due: null }] as const),
+      ...[...extras.others].filter(([, task]) => !fixed.has(task.id)).map(([ref, task]) => [ref, { ref, task, goal: null, minutes: 30, waiting: "no date" as const, due: null }] as const),
+      ...movable.filter(([ref]) => !busy.some(([key]) => key === ref)).map(([ref, entry]) => [ref, { ref, task: asTask(entry), goal: null, minutes: 30, waiting: "no date" as const, due: null }] as const),
     ]),
   };
   const timed = schedule.map(index => items[index]!.op === "move" && !wide.scheduled.has(items[index]!.task) ? { ...items[index], op: "add" } : items[index]);

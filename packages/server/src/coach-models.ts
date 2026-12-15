@@ -51,6 +51,7 @@ export const curatedModels: Record<CoachModelKind, string[]> = {
     "deepseek/deepseek-v4.1-flash-1017", "qwen/qwen3.8-max-prime", "qwen/qwen3.8-flash", "mistralai/mistral-large-4-0",
   ],
   ollama: ["ministral-3:8b"],
+  hosted: ["gemini-3.5-flash-lite"],
 };
 
 /** OpenAI (and OpenRouter) list image, audio and embedding models too; the Coach only uses chat ones. */
@@ -64,6 +65,7 @@ export function modelsRequest(provider: CoachModelKind, apiKey: string | null, b
     case "anthropic": return { url: "https://api.anthropic.com/v1/models?limit=1000", headers: { "anthropic-version": anthropicVersion, ...apiKey ? { "x-api-key": apiKey } : {} } };
     case "openrouter": return { url: "https://openrouter.ai/api/v1/models", headers: bearer };
     case "ollama": { const base = ollamaUrl(baseUrl ?? ollamaDefaultUrl); return base ? { url: `${base}/api/tags`, headers: {} } : null; }
+    case "hosted": return null;
   }
 }
 

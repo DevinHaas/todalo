@@ -442,6 +442,13 @@
       "when": 1797281304979,
       "tag": "0062_level_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797347380588,
+      "tag": "0063_inbox_sections",
+      "breakpoints": true
     }
   ]
 }

@@ -75,6 +75,8 @@ const store: CoachStore = {
     const row = chatgptRows.get(userId);
     const configured: ConfiguredProvider[] = keyed(userId).map(saved => ({ ...saved, usable: !saved.apiKey?.startsWith("undecryptable") }));
     if (row) configured.push({ provider: "chatgpt", model: row.model, baseUrl: null, apiKey: row.tokens?.accessToken ?? null, keyLast4: null, configuredAt: row.at ?? new Date(1e13), usable: Boolean(row.tokens) });
+    // "pro" is on a paid plan: with nothing of their own, the hosted Coach (coach-store withHosted).
+    if (userId === "pro" && !configured.length) configured.push({ provider: "hosted", model: "gemini-3.5-flash-lite", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "server-key", keyLast4: null, configuredAt: new Date(0), usable: true, hosted: { userId, dailyCap: 100 } });
     return { configured, chatgpt: await store.chatgpt(userId), chosen: chosen.get(userId) ?? null };
   },
   setActive: async (userId, provider) => { chosen.set(userId, provider); },
@@ -226,6 +228,19 @@ describe("coach provider settings", () => {
     expect((await call("POST", "/coach/provider/test", { cookie: "alice", origin: "https://evil.example" })).status).toBe(403);
     expect(providers.size).toBe(0);
     expect((await call("PUT", "/coach/provider", { cookie: "alice", origin: "http://localhost:5173", body })).status).toBe(200);
+  });
+});
+
+describe("hosted Coach (paid plans without a provider)", () => {
+  it("reports the hosted provider so the Coach shows, never as a keyed card or with its key", async () => {
+    const read = await call("GET", "/coach", { user: "pro" });
+    const text = await read.text();
+    expect(text).not.toContain("server-key");
+    expect(JSON.parse(text)).toEqual({ ...off, provider: { provider: "hosted", model: "gemini-3.5-flash-lite", baseUrl: null, keyHint: null }, selected: "hosted" });
+  });
+  it("gives way to a provider the user connects", async () => {
+    await connect("pro", { provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-own-1234" });
+    expect((await (await call("GET", "/coach", { user: "pro" })).json() as { provider: { provider: string } }).provider.provider).toBe("anthropic");
   });
 });
 

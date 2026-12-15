@@ -27,7 +27,7 @@ export interface CoachStore {
   /** Ticket 17c: every configured provider (plaintext keys server-side only), the ChatGPT sign-in and the user's pick. */
   state(userId: string): Promise<CoachState>;
   /** The provider the Coach should use (pickCoachProvider decides whether it can). */
-  setActive(userId: string, provider: CoachModelKind): Promise<void>;
+  setActive(userId: string, provider: Exclude<CoachModelKind, "hosted">): Promise<void>;
   /** Ticket 18: the calls to auth.openai.com (tests: the real one against a fake auth server). */
   chatgptAuth: ChatgptAuth;
   /** OpenAI's registered client for this user and redirect key, kept across sign-ins. */
@@ -74,7 +74,7 @@ const NO_SECRET = { code: "COACH_NOT_CONFIGURED", message: "This server cannot s
 
 /** The client's view: never the key, only its last four characters. */
 const toDto = (config: StoredCoachProvider): CoachProviderDto =>
-  ({ provider: config.provider, model: config.model, baseUrl: config.baseUrl, keyHint: config.keyLast4 });
+  ({ provider: config.provider, model: config.model, baseUrl: config.provider === "hosted" ? null : config.baseUrl, keyHint: config.keyLast4 });
 
 /** How long a started sign-in waits for the browser to come back. */
 const SIGN_IN_MS = 10 * 60_000;
@@ -118,7 +118,8 @@ export function createCoachRoutes(store: CoachStore) {
     const { selected, provider } = pickCoachProvider(configured, chosen);
     return {
       provider: provider && toDto(provider), selected: selected?.provider ?? null, chatgpt,
-      providers: configured.filter(item => item.provider !== "chatgpt").map(toDto),
+      // The hosted Coach shows only as `provider`: build 37 reads every entry here as a keyed card.
+      providers: configured.filter(item => item.provider !== "chatgpt" && item.provider !== "hosted").map(toDto),
     };
   };
   const dto = async (userId: string) => toCoachDto(await store.state(userId));

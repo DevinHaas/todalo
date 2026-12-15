@@ -150,7 +150,7 @@ describe("selection views", () => {
     expect(html).toContain("2 selected");
     expect(html).toContain('aria-label="Clear selection"');
     // The ⋯ menu's items stay in the page (hidden) for the keyboard's picker shortcuts.
-    for (const label of ["Complete", "Move to…", "Labels", "Delete", "Priority", "Deadline", "Horizon", "Clear date"]) expect(html).toContain(`<span>${label}</span></button>`);
+    for (const label of ["Complete", "Move to…", "Labels", "Delete", "Priority", "Deadline", "Clear date"]) expect(html).toContain(`<span>${label}</span></button>`);
     const empty = render(createElement(SelectionToolbar, { selection: selection([]), tasks: [], actions }));
     expect(empty).toContain("0 selected");
     expect(empty).toMatch(/disabled=""[^>]*data-bulk="move"/);

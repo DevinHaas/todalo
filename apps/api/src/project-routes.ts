@@ -23,8 +23,8 @@ export interface ProjectStore {
   remove(userId: string, id: string): Promise<boolean>;
   /** The owner's sections of an owned project, in legacy order (sortOrder, name). */
   sections(userId: string, projectId: string): Promise<SectionDto[]>;
-  /** null when the project is missing or another user's. */
-  createSection(userId: string, projectId: string, name: string, after?: string | null): Promise<SectionDto | null>;
+  /** null when the project is missing or another user's; projectId null adds an Inbox section. */
+  createSection(userId: string, projectId: string | null, name: string, after?: string | null): Promise<SectionDto | null>;
   /** null when the section is missing or another user's. */
   renameSection(userId: string, id: string, name: string): Promise<SectionDto | null>;
   removeSection(userId: string, id: string): Promise<boolean>;
@@ -37,6 +37,8 @@ const SECTION_NOT_FOUND = { code: "NOT_FOUND", message: "This section does not e
 const FORBIDDEN = { code: "FORBIDDEN_ORIGIN", message: "This request was not sent by todalo." } as const;
 const PLAN_LIMIT = { code: "PLAN_LIMIT", message: "Free includes 5 projects. Upgrade to Pro for unlimited projects." } as const;
 const INVALID = { code: "INVALID_INPUT", message: "Check your entry and try again." } as const;
+/** The path ID that adds an Inbox section (POST /projects/inbox/sections). */
+export const INBOX = "inbox";
 
 // Same envelope and ownership rules as task-routes.ts. Missing and foreign IDs
 // share one 404 so IDs cannot be probed.
@@ -81,7 +83,8 @@ export function createProjectRoutes(store: ProjectStore) {
       if (!userId) return status(401, UNAUTHENTICATED);
       const input = sectionCreateInput.safeParse(body);
       if (!input.success) return status(400, INVALID);
-      const section = await store.createSection(userId, params.id, input.data.name, input.data.after);
+      // ponytail: "inbox" stands for the Inbox (no project) so the native create_section command works unchanged; project IDs are UUIDs.
+      const section = await store.createSection(userId, params.id === INBOX ? null : params.id, input.data.name, input.data.after);
       return section ? status(201, { section: toSectionDto(section) satisfies SectionDto }) : status(404, NOT_FOUND);
     })
     .patch("/sections/:id", async ({ request, params, body, status }) => {

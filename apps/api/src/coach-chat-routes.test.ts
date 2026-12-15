@@ -273,13 +273,13 @@ describe("tidying up stale tasks (ticket 32)", () => {
     let seen: Stale["stale"];
     reply = (facts) => {
       seen = (facts as unknown as Stale).stale;
-      return answer("Here is a tidy-up.", [item("horizon", { task: seen!.tasks[0]!.ref, horizon: "later" }), item("keep", { task: seen!.tasks[1]!.ref })]);
+      return answer("Here is a tidy-up.", [item("complete", { task: seen!.tasks[0]!.ref }), item("keep", { task: seen!.tasks[1]!.ref })]);
     };
     const result = await send("Tidy up my backlog");
     expect(seen).toMatchObject({ shown: 40, total: 45 });
     expect(seen!.tasks.slice(0, 2).map(row => row.title)).toEqual(["Old 44", "Old 43"]);
-    expect(result.messages.at(-1)!.content).toBe("Here is a tidy-up.\n\nProposed: 1 re-sorted, 1 kept. Accept with ✓.\n\n40 of 45 stale tasks shown; the rest wait for the next tidy-up.");
-    expect(drafts[0]!.items.map(row => [row.op, row.taskId])).toEqual([["horizon", "old-44"], ["keep", "old-43"]]);
+    expect(result.messages.at(-1)!.content).toBe("Here is a tidy-up.\n\nProposed: 1 completed, 1 kept. Accept with ✓.\n\n40 of 45 stale tasks shown; the rest wait for the next tidy-up.");
+    expect(drafts[0]!.items.map(row => [row.op, row.taskId])).toEqual([["complete", "old-44"], ["keep", "old-43"]]);
   });
 
   it("sends no stale tasks for other messages, and refuses changes to fresh tasks in a tidy-up", async () => {

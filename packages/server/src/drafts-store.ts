@@ -16,10 +16,10 @@ import { syncToCalendar } from "./tasks";
 import { planDecline, type AcceptedWrite, type DayContext, type DraftChanges, type DraftRecord, type DraftTask, type NewDraft } from "./drafts";
 import type { DraftRevision } from "./coach-chat";
 
-// Ticket 31: horizon, priority and createdAt rank the tasks to plan.
+// Ticket 31: priority and createdAt rank the tasks to plan.
 const taskColumns = {
   id: tasks.id, title: tasks.title, status: tasks.status, projectId: tasks.projectId, parentId: tasks.parentId, dueDate: tasks.dueDate, dueDateEnd: tasks.dueDateEnd, updatedAt: tasks.updatedAt,
-  horizon: tasks.horizon, priority: tasks.priority, createdAt: tasks.createdAt,
+  priority: tasks.priority, createdAt: tasks.createdAt,
   // Ticket 32: what makes a task stale.
   reviewedAt: tasks.reviewedAt,
 };
@@ -60,7 +60,10 @@ export async function getOpenDrafts(userId: string, draftId?: string): Promise<D
   if (!drafts.length) return [];
   const items = await db.select().from(coachDraftItems)
     .where(and(eq(coachDraftItems.userId, userId), inArray(coachDraftItems.draftId, drafts.map(draft => draft.id)))).orderBy(asc(coachDraftItems.position));
-  return drafts.map(draft => ({ ...draft, items: items.filter(item => item.draftId === draft.id) }));
+  // ponytail: the "horizon" op was removed 2026-12-15; an open draft saved before then drops those items (never applied as a schedule change).
+  // Delete this filter (and "horizon" from the schema's op enum) once no open draft holds one.
+  const current = items.filter((item): item is typeof item & { op: Exclude<typeof item.op, "horizon"> } => item.op !== "horizon");
+  return drafts.map(draft => ({ ...draft, items: current.filter(item => item.draftId === draft.id) }));
 }
 
 /** New items as rows of draft `draftId`, from `offset` on. */
@@ -161,10 +164,8 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
   for (const write of accepted) {
     const times = { dueDate: write.dueDate, dueDateEnd: write.dueDateEnd };
     if (write.op === "complete" || write.op === "delete") (write.op === "complete" ? completed : deleted).push(write.taskId!);
-    // Ticket 31: a new horizon only (its times stay).
     // Ticket 32: a Keep is not an edit: only the stamp that makes the task fresh again (updatedAt stays, open editors stay valid).
     else if (write.op === "keep") writes.push(db.update(tasks).set({ reviewedAt: new Date(), updatedAt: sql`${tasks.updatedAt}` }).where(and(eq(tasks.id, write.taskId!), eq(tasks.userId, userId))));
-    else if (write.op === "horizon") writes.push(db.update(tasks).set({ horizon: write.horizon ?? null, updatedAt: new Date() }).where(and(eq(tasks.id, write.taskId!), eq(tasks.userId, userId))));
     else if (write.op === "project") {
       const projectId = crypto.randomUUID();
       writes.push(db.insert(projects).values({ id: projectId, userId, name: write.title }));

@@ -30,27 +30,20 @@ describe("filterPlan", () => {
   });
 });
 
-describe("Now, Next, Inbox and Later (ticket 31)", () => {
+describe("No date (the horizon was removed 2026-12-15)", () => {
   const row = (id: string): PlanRowData => ({ id, title: id, date: "", tone: null, subtasks: { done: 0, total: 0 }, comments: 0, project: null, goal: null, labels: [], slot: "10:00" });
   const slots = new Proxy({}, { get: () => () => {} }) as PlanSlots;
-  const render = (nowLoad: { minutes: number; free: number }) => renderToStaticMarkup(createElement(PlanSidebar, {
-    groups: { overdue: [], today: [], week: [], now: [row("Ship it")], next: [row("Tidy desk")], inbox: [row("Call mum")], later: [row("Learn Rust")] },
-    projects: [], projectId: undefined, onProject: () => {}, slots, nowLoad,
+  const render = () => renderToStaticMarkup(createElement(PlanSidebar, {
+    groups: { overdue: [], today: [row("Ship it")], week: [], undated: [row("Tidy desk")] },
+    projects: [], projectId: undefined, onProject: () => {}, slots,
   }));
 
-  it("opens Now, collapses Next, the Inbox and Later, each with its count", () => {
-    const html = render({ minutes: 30, free: 600 });
+  it("lists undated tasks under No date, collapsed, after the dated groups", () => {
+    const html = render();
     expect(html).toContain("Ship it");
+    expect(html).toContain("No date");
     expect(html).not.toContain("Tidy desk");
-    expect(html).not.toContain("Call mum");
-    expect(html).not.toContain("Learn Rust");
-    expect(html.indexOf('data-plan-group="now"')).toBeLessThan(html.indexOf('data-plan-group="next"'));
-    expect(html.indexOf('data-plan-group="inbox"')).toBeLessThan(html.indexOf('data-plan-group="later"'));
-    expect(html).not.toContain("data-plan-now-warning");
-  });
-
-  it("warns when Now needs more time than the week has free", () => {
-    expect(render({ minutes: 14 * 60, free: 9 * 60 })).toContain("Now has 14 h; about 9 h are free this week.");
+    expect(html.indexOf('data-plan-group="today"')).toBeLessThan(html.indexOf('data-plan-group="undated"'));
     expect(hoursLabel(45)).toBe("45 min");
   });
 });

@@ -4,11 +4,12 @@
 // of the active one (pickCoachProvider in coach.ts).
 import { and, eq, gte } from "drizzle-orm";
 import { db } from "@todalo/db";
-import { coachChatgpt, coachChatgptClients, coachExplanations, coachProviderConfigs, coachProviders, coachRecommendations, coachSettings, taskMoves, tasks } from "@todalo/db/schema";
+import { coachChatgpt, coachChatgptClients, coachExplanations, coachProviderConfigs, coachProviders, coachRecommendations, coachSettings, taskMoves, tasks, userSettings } from "@todalo/db/schema";
+import { effectivePlan, isPaid } from "./plans";
 import type { TaskMove } from "./coach-recommendations";
 import { openSecret, sealSecret } from "./coach-secret";
 import { ChatgptRefusedError, chatgptSharingScope, createChatgptAuth, type ChatgptClient, type ChatgptTokens } from "./coach-chatgpt";
-import { coachProviderInfo, pickCoachProvider, type ChatgptDto, type CoachConfig, type CoachModelKind, type CoachProviderKind, type CoachState, type ConfiguredProvider, type StoredCoachProvider } from "./coach";
+import { coachProviderInfo, hostedCoachDefaults, pickCoachProvider, type ChatgptDto, type CoachConfig, type CoachModelKind, type CoachProviderKind, type CoachState, type ConfiguredProvider, type StoredCoachProvider } from "./coach";
 
 export type { CoachState, ConfiguredProvider, StoredCoachProvider } from "./coach";
 
@@ -27,6 +28,24 @@ function opened(row: ConfigRow): ConfiguredProvider {
   };
 }
 
+type Environment = Record<string, string | undefined>;
+/**
+ * The hosted Coach: Pro, trial and Lifetime users without a provider of their
+ * own run on todalo's model (any OpenAI-compatible endpoint; default Gemini
+ * with the GEMINI_API_KEY Ramble already uses). Null without a key: the Coach
+ * then needs the user's own provider, as before.
+ */
+export function hostedCoach(userId: string, env: Environment = process.env, configuredAt = new Date(0)): ConfiguredProvider | null {
+  const apiKey = env.COACH_HOSTED_API_KEY || env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  const cap = Number(env.COACH_HOSTED_DAILY_CAP);
+  return {
+    provider: "hosted", model: env.COACH_HOSTED_MODEL || hostedCoachDefaults.model, baseUrl: (env.COACH_HOSTED_BASE_URL || hostedCoachDefaults.baseUrl).replace(/\/+$/, ""),
+    apiKey, keyLast4: null, configuredAt, usable: true,
+    hosted: { userId, dailyCap: Number.isInteger(cap) && cap > 0 ? cap : hostedCoachDefaults.dailyCap },
+  };
+}
+
 /**
  * Ticket 17c: every configured provider, the ChatGPT sign-in and the user's
  * pick. The ticket-17 row in coach_providers counts as its kind's
@@ -35,11 +54,12 @@ function opened(row: ConfigRow): ConfiguredProvider {
 export async function getCoachState(userId: string): Promise<CoachState> {
   // usableChatgpt first: it may refresh the tokens or mark the sign-in expired.
   const tokens = await usableChatgpt(userId);
-  const [rows, [legacy], [settings], [signIn]] = await Promise.all([
+  const [rows, [legacy], [settings], [signIn], [plan]] = await Promise.all([
     db.select().from(coachProviderConfigs).where(eq(coachProviderConfigs.userId, userId)),
     db.select().from(coachProviders).where(eq(coachProviders.userId, userId)),
     db.select().from(coachSettings).where(eq(coachSettings.userId, userId)),
     db.select().from(coachChatgpt).where(eq(coachChatgpt.userId, userId)),
+    db.select({ plan: userSettings.plan, trialEndsAt: userSettings.trialEndsAt }).from(userSettings).where(eq(userSettings.userId, userId)),
   ]);
   const configured = [...rows, ...legacy && !rows.some(row => row.provider === legacy.provider) ? [legacy] : []].map(opened);
   const chatgpt = signIn ? chatgptDto(signIn, Boolean(tokens)) : null;
@@ -47,7 +67,17 @@ export async function getCoachState(userId: string): Promise<CoachState> {
     provider: "chatgpt", model: signIn.model, baseUrl: null, apiKey: tokens?.accessToken ?? null, keyLast4: null,
     configuredAt: signIn.createdAt, usable: Boolean(tokens),
   });
-  return { configured, chatgpt, chosen: settings?.activeProvider ?? null };
+  return { configured: withHosted(configured, userId, isPaid(effectivePlan(plan?.plan ?? "free", plan?.trialEndsAt ?? null))), chatgpt, chosen: settings?.activeProvider ?? null };
+}
+
+/**
+ * The hosted Coach joins only when the user configured nothing of their own, so
+ * an own provider always wins, and a broken one keeps its "cannot run" state
+ * (build 37's provider picker cannot draw "hosted", and only shows with an own provider).
+ */
+export function withHosted(configured: ConfiguredProvider[], userId: string, paid: boolean, env: Environment = process.env): ConfiguredProvider[] {
+  const hosted = paid && configured.length === 0 ? hostedCoach(userId, env) : null;
+  return hosted ? [hosted] : configured;
 }
 
 /**
@@ -60,7 +90,7 @@ export async function getCoachProvider(userId: string): Promise<StoredCoachProvi
   return pickCoachProvider(configured, chosen).provider;
 }
 
-export async function setCoachActive(userId: string, provider: CoachModelKind) {
+export async function setCoachActive(userId: string, provider: Exclude<CoachModelKind, "hosted">) {
   await db.insert(coachSettings).values({ userId, activeProvider: provider })
     .onConflictDoUpdate({ target: coachSettings.userId, set: { activeProvider: provider, updatedAt: new Date() } });
 }

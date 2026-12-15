@@ -100,18 +100,14 @@ _Avoid_: health, RAG status, trajectory
 A task whose `parentId` references another task. Nesting is single-level only — a sub-task cannot itself have sub-tasks.
 _Avoid_: child task, nested task
 
-**Horizon**:
-Where a task without a time waits to be planned: **Now** (the next things to plan), **Next** (the default once a task is sorted) or **Later** (parked: still listed, muted, never proposed by the Coach until the user names it or it comes due). A scheduled task keeps its horizon.
-_Avoid_: bucket, status, someday
-
-**Unsorted**:
-An Inbox task without a horizon. Sorting a task means giving it a horizon, a project, or both; a project task without a horizon counts as Next.
-_Avoid_: untriaged, new
+**Inbox**:
+Open tasks with no project and no date (a deadline alone doesn't count). The date says when a task happens; there is no separate horizon (Now / Next / Later was removed 2026-12-15). The Inbox may have its own sections (sections with no project).
+_Avoid_: unsorted, backlog, horizon
 
 **Stale**:
-An open, top-level task without a date and not Later that nobody touched (edited it or one of its sub-tasks, or kept it in a tidy-up) for 30 days or more.
+An open, top-level task without a date that nobody touched (edited it or one of its sub-tasks, or kept it in a tidy-up) for 30 days or more.
 _Avoid_: old, abandoned, rotten
 
 **Tidy-up**:
-A Coach chat request ("Tidy up my backlog", the bar's chip or the Weekly review's nudge) that drafts one change per stale task, each with a reason: park (Later), delete, complete, move, or keep. A Keep changes nothing but makes the task fresh for another 30 days.
+A Coach chat request ("Tidy up my backlog", the bar's chip or the Weekly review's nudge) that drafts one change per stale task, each with a reason: delete, complete, move, or keep. A Keep changes nothing but makes the task fresh for another 30 days.
 _Avoid_: cleanup, triage, purge

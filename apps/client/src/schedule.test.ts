@@ -379,32 +379,29 @@ describe("Plan sidebar groups and the next free slot (goals tickets 14b, 14c)", 
   };
   it.each([
     ["every project: goal tasks first, then by date", {}, {
-      overdue: ["Overdue", "Timed overdue"], today: ["Goal today:g2", "Due today"], week: ["Tomorrow", "In a week"], now: [], next: ["Someday"], inbox: ["Linked inbox:g1", "Inbox"], later: [],
+      overdue: ["Overdue", "Timed overdue"], today: ["Goal today:g2", "Due today"], week: ["Tomorrow", "In a week"], undated: ["Linked inbox:g1", "Inbox", "Someday"],
     }],
-    ["one project", { projectId: "p1" }, { overdue: ["Overdue"], today: ["Due today"], week: ["Tomorrow"], now: [], next: ["Someday"], inbox: [], later: [] }],
-    ["the Inbox", { projectId: null }, { overdue: ["Timed overdue"], today: [], week: ["In a week"], now: [], next: [], inbox: ["Linked inbox:g1", "Inbox"], later: [] }],
+    ["one project", { projectId: "p1" }, { overdue: ["Overdue"], today: ["Due today"], week: ["Tomorrow"], undated: ["Someday"] }],
+    ["the Inbox", { projectId: null }, { overdue: ["Timed overdue"], today: [], week: ["In a week"], undated: ["Linked inbox:g1", "Inbox"] }],
   ] as const)("groups %s", (_name, filter, expected) => expect(listed(filter)).toEqual(expected));
 
-  it("sorts undated tasks by horizon (ticket 31): primary, secondary, priority, oldest first; Later until due", () => {
+  it("sorts No date: primary, secondary, priority, oldest first", () => {
     const old = "2026-01-01T00:00:00.000Z", young = "2026-02-01T00:00:00.000Z";
     const sorted = [
-      task("Young P4", { horizon: "now", createdAt: young }),
-      task("Old P4", { horizon: "now", createdAt: old }),
-      task("P1", { horizon: "now", priority: 1, createdAt: young }),
-      task("Secondary", { horizon: "now", projectId: "p-goal", createdAt: young }),
-      task("Primary", { horizon: "now", createdAt: young }),
-      task("Next in Inbox", { horizon: "next" }),
-      task("Parked", { horizon: "later", projectId: "p1" }),
-      task("Parked, due", { horizon: "later", dueDate: "2026-02-20T23:00:00.000Z" }),
-      task("Unsorted", {}),
+      task("Young P4", { createdAt: young }),
+      task("Old P4", { createdAt: old }),
+      task("P1", { priority: 1, createdAt: young }),
+      task("Secondary", { projectId: "p-goal", createdAt: young }),
+      task("Primary", { createdAt: young }),
+      task("Due", { dueDate: "2026-02-20T23:00:00.000Z" }),
     ];
     const groups = planGroups(sorted, goals, { projects: links.projects, tasks: [{ goalId: "g1", taskId: "Primary" }] }, { tiers: new Map([["g1", "primary"], ["g2", "secondary"]]) }, now);
     expect(Object.fromEntries(Object.entries(groups).map(([group, items]) => [group, items.map(item => item.task.id)]))).toEqual({
-      overdue: [], today: ["Parked, due"], week: [], now: ["Primary", "Secondary", "P1", "Old P4", "Young P4"], next: ["Next in Inbox"], inbox: ["Unsorted"], later: ["Parked"],
+      overdue: [], today: ["Due"], week: [], undated: ["Primary", "Secondary", "P1", "Old P4", "Young P4"],
     });
   });
 
-  it("counts the open time left this week by the overflow rules (ticket 31's Now warning)", () => {
+  it("counts the open time left this week by the overflow rules (the Plan offer's free time)", () => {
     // Saturday 10:07: today 10:07–22:00 and Sunday 08:00–22:00, less a 1 h task, a 30 min event and an overlapping 45 min one; all-day events never block.
     const sunday = addDays(startOfWeek(now, 1), 7);
     const busy = [task("Gym", { dueDate: "2026-02-21T11:00:00.000Z", dueDateEnd: "2026-02-21T12:00:00.000Z" })];

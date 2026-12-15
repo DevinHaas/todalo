@@ -35,11 +35,15 @@ export function MoveSheet({ at, projects, slots, onPick, onClose }: {
         {sections.map(section => row(section.id, <Rows2 />, section.name, at.sectionId === section.id, [project.id, section.id], true))}
       </Fragment>;
     }).filter(Boolean);
+    const inboxSections = slots.sections.filter(section => section.projectId === null && (matches("Inbox") || matches(section.name)));
     return <>
       <label className="move-search"><Search aria-hidden="true" />
         <input type="search" placeholder="Type a project or section" aria-label="Search projects and sections" value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
-      {matches("Inbox") && <ul className="sheet-group">{row("inbox", <Inbox />, "Inbox", at.projectId === null, [null, null])}</ul>}
+      {(matches("Inbox") || inboxSections.length > 0) && <ul className="sheet-group">
+        {row("inbox", <Inbox />, "Inbox", at.projectId === null && !at.sectionId, [null, null])}
+        {inboxSections.map(section => row(section.id, <Rows2 />, section.name, at.sectionId === section.id, [null, section.id], true))}
+      </ul>}
       {groups.length > 0 && <>
         <h3 className="sheet-group-title">
           {owner.image ? <img className="avatar" src={owner.image} alt="" referrerPolicy="no-referrer" /> : <span className="avatar" aria-hidden="true">{owner.name.slice(0, 1).toUpperCase() || "?"}</span>}
@@ -47,7 +51,7 @@ export function MoveSheet({ at, projects, slots, onPick, onClose }: {
         </h3>
         <ul className="sheet-group">{groups}</ul>
       </>}
-      {!groups.length && !matches("Inbox") && <p className="move-empty">Nothing matches “{query.trim()}”.</p>}
+      {!groups.length && !matches("Inbox") && !inboxSections.length && <p className="move-empty">Nothing matches “{query.trim()}”.</p>}
     </>;
   }}</PhoneSheet>;
 }

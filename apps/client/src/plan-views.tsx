@@ -80,7 +80,7 @@ export interface PlanRowData {
   /** The suggested time today (HH:MM): the next free slot. */
   slot: string;
 }
-const groupTitles: Record<PlanGroup, string> = { overdue: "Overdue", today: "Today", week: "Next 7 days", now: "Now", next: "Next", inbox: "Inbox", later: "Later" };
+const groupTitles: Record<PlanGroup, string> = { overdue: "Overdue", today: "Today", week: "Next 7 days", undated: "No date" };
 /** Ticket 31: the sections the user collapsed, under `key` (default: Next, Inbox and Later). */
 function storedClosed(key: string | undefined): ReadonlySet<PlanGroup> {
   try {
@@ -202,12 +202,10 @@ function PlanRow({ row, slots, checkIn, onLeave }: { row: PlanRowData; slots: Pl
  * The Plan sidebar. `ritual` (the Check-in) adds its header, progress and Done;
  * its "Leave" drops a row from this run only.
  */
-export function PlanSidebar({ groups, projects, projectId, onProject, slots, ritual, coach, remember, nowLoad }: {
+export function PlanSidebar({ groups, projects, projectId, onProject, slots, ritual, coach, remember }: {
   groups: Record<PlanGroup, PlanRowData[]>;
   /** Ticket 31: the localStorage key keeping which sections the user collapsed. */
   remember?: string;
-  /** Ticket 31: the Now tasks' minutes (30 without an estimate) and the open minutes left this week. */
-  nowLoad?: { minutes: number; free: number };
   projects: { id: string; name: string }[];
   /** undefined: all projects; null: the Inbox. */
   projectId: string | null | undefined; onProject(projectId: string | null | undefined): void;
@@ -282,13 +280,11 @@ export function PlanSidebar({ groups, projects, projectId, onProject, slots, rit
             {group === "overdue" && <Button type="button" variant="link" size="xs" className="px-0 text-destructive" data-plan-action="reschedule"
               onClick={() => slots.onReschedule(rows.map(row => row.id))}>Reschedule</Button>}
           </div>
-          {group === "now" && nowLoad && nowLoad.minutes > nowLoad.free && <Hint className="pt-1 text-xs text-attention" role="status" data-plan-now-warning="">
-            Now has {hoursLabel(nowLoad.minutes)}; about {hoursLabel(nowLoad.free)} are free this week.</Hint>}
           {open && <ul aria-label={groupTitles[group]} className="flex flex-col gap-1.5">{rows.map(row => <PlanRow key={row.id} row={row} slots={slots} checkIn={Boolean(ritual)}
             onLeave={() => setLeft(current => new Set(current).add(row.id))} />)}</ul>}
         </section>;
       })}
-      {!all.length ? <Hint className="py-2">Nothing to plan: no overdue, upcoming, Now, Next, Inbox or Later tasks without a time.</Hint>
+      {!all.length ? <Hint className="py-2">Nothing to plan: no overdue, upcoming or undated tasks without a time.</Hint>
         : !shownIds.size && <Hint className="py-2">No task matches the search or filters.</Hint>}
       <Button type="button" variant="ghost" size="sm" className="-ml-2 self-start font-normal text-muted-foreground hover:text-brand" data-plan-action="add" onClick={slots.onAdd}>
         <Plus className="text-brand" />Add task</Button>

@@ -70,7 +70,7 @@ export function MoveDialog({ task, destinations, onRetry, pending, error, onSubm
 }) {
   const [projectId, setProjectId] = useState(task.projectId ?? "");
   const [sectionId, setSectionId] = useState(task.sectionId ?? "");
-  const submit = (event: FormEvent) => { event.preventDefault(); void onSubmit({ projectId: projectId || null, sectionId: projectId && sectionId || null }); };
+  const submit = (event: FormEvent) => { event.preventDefault(); void onSubmit({ projectId: projectId || null, sectionId: sectionId || null }); };
   const data = destinations.data;
   return <Dialog title="Move task" pending={pending} onClose={onClose}>
     {error && <p role="alert" className="form-error">{error}</p>}
@@ -81,9 +81,9 @@ export function MoveDialog({ task, destinations, onRetry, pending, error, onSubm
           <option value="">Inbox</option>
           {data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>
-        {projectId && <label>Section<select aria-label="Move to section" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
+        {data.sections.some(section => section.projectId === (projectId || null)) && <label>Section<select aria-label="Move to section" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
           <option value="">No section</option>
-          {data.sections.filter(section => section.projectId === projectId).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}
+          {data.sections.filter(section => section.projectId === (projectId || null)).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}
         </select></label>}
         <div className="composer-actions">
           <button type="button" className="button outline" onClick={onClose}>Cancel</button>

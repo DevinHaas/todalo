@@ -30,7 +30,7 @@ const onWeekday = (weekday: number, h: number, m = 0) => { const date = new Date
 const task = (id: string, title: string, projectId: keyof typeof colors | null, start: Date | null, end: Date | null = null): TaskDto => ({
   id, title, description: null, status: "todo", priority: 4, projectId, sectionId: null, parentId: null,
   dueDate: start?.toISOString() ?? null, dueDateEnd: end?.toISOString() ?? null, deadline: null,
-  completedAt: null, labelIds: [], recurrence: null, updatedAt: new Date().toISOString(), horizon: null, createdAt: new Date().toISOString(),
+  completedAt: null, labelIds: [], recurrence: null, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
 });
 const event = (id: string, title: string, start: Date, end: Date): CalendarEventDto => ({ id, title, start: start.toISOString(), end: end.toISOString(), allDay: false, htmlLink: null, color: "#7a8699" });
 const draft = (itemId: string, title: string, start: Date, minutes: number, color: string | null, op: DraftBlock["op"] = "add"): DraftBlock =>
@@ -427,8 +427,8 @@ function RealSidebar() {
   const groups: Record<PlanGroup, PlanRowData[]> = {
     overdue: [row("o1", "Book dentist", null, { date: "2 days ago", tone: "overdue", project: "Health" }), row("o2", "Call the insurance", null, { date: "Yesterday", tone: "overdue" })],
     today: [row("t1", "QC exam prep: past paper 2", qc, { date: "Today", tone: "today", project: "QC", subtasks: { done: 1, total: 3 } })],
-    week: [], now: [row("n1", "Read chapter 5", qc, { project: "QC", comments: 2 }), row("n2", "Easy run, 5k", run, { project: "Health" }), row("n3", "Write to Urgrosi", family, { project: "Family" })],
-    next: [row("x1", "Tidy desk", null)], inbox: [row("i1", "Renew passport", null), row("i2", "Plan Mia's birthday", family, { project: "Family" })], later: [],
+    week: [], undated: [row("n1", "Read chapter 5", qc, { project: "QC", comments: 2 }), row("n2", "Easy run, 5k", run, { project: "Health" }), row("n3", "Write to Urgrosi", family, { project: "Family" }),
+      row("x1", "Tidy desk", null), row("i1", "Renew passport", null), row("i2", "Plan Mia's birthday", family, { project: "Family" })],
   };
   const slotsProxy = new Proxy({}, { get: () => () => {} }) as PlanSlots;
   return <div className="qp-row">
@@ -439,7 +439,7 @@ function RealSidebar() {
         events={[event("e1", "Team sync", at(0, 10), at(0, 10, 45))]} slots={slots([])} now={at(0, 7, 45)} /></div></div>
     </div>
     <PlanSidebar groups={groups} projects={[{ id: "qc", name: "QC" }, { id: "health", name: "Health" }]} projectId={undefined} onProject={() => {}} slots={slotsProxy}
-      nowLoad={{ minutes: 115, free: 600 }} remember="lab-plan-closed" />
+      remember="lab-plan-closed" />
   </div>;
 }
 
@@ -612,8 +612,8 @@ function RealSidebarParts() {
   const groups: Record<PlanGroup, PlanRowData[]> = {
     overdue: [row("o1", "Book dentist", null, { date: "2 days ago", tone: "overdue", project: "Health" }), row("o2", "Call the insurance", null, { date: "Yesterday", tone: "overdue" })],
     today: [row("t1", "QC exam prep: past paper 2", qc, { date: "Today", tone: "today", project: "QC" })],
-    week: [], now: [row("n1", "Read chapter 5", qc, { project: "QC" }), row("n2", "Easy run, 5k", run, { project: "Health" }), row("n3", "Write to Urgrosi", family, { project: "Family" })],
-    next: [row("x1", "Tidy desk", null)], inbox: [row("i1", "Renew passport", null), row("i2", "Plan Mia's birthday", family, { project: "Family" })], later: [],
+    week: [], undated: [row("n1", "Read chapter 5", qc, { project: "QC" }), row("n2", "Easy run, 5k", run, { project: "Health" }), row("n3", "Write to Urgrosi", family, { project: "Family" }),
+      row("x1", "Tidy desk", null), row("i1", "Renew passport", null), row("i2", "Plan Mia's birthday", family, { project: "Family" })],
   };
   return <PlanSidebar groups={groups} projects={[{ id: "qc", name: "QC" }]} projectId={undefined} onProject={() => {}} slots={new Proxy({}, { get: () => () => {} }) as PlanSlots} remember="lab-plan-closed" />;
 }

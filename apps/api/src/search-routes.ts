@@ -11,7 +11,7 @@ export interface SearchStore {
   titles(userId: string): Promise<{ id: string; title: string }[]>;
   /** The user's projects by name and sections by sortOrder, name (Quick Find). */
   projects(userId: string): Promise<{ id: string; name: string }[]>;
-  sections(userId: string): Promise<{ id: string; projectId: string; name: string }[]>;
+  sections(userId: string): Promise<{ id: string; projectId: string | null; name: string }[]>;
   /** getCompletedTasks: up to `limit` completed tasks, latest first, completed before `before`. */
   completed(userId: string, before: Date | null, limit: number): Promise<TaskRecord[]>;
 }

@@ -40,11 +40,11 @@ describe("planTodoistImport", () => {
     expect(task(plan, "Inbox task").projectId).toBeNull();
   });
 
-  it("imports sections of real projects only and drops Inbox sections", () => {
+  it("imports project sections and Inbox sections (projectId null)", () => {
     const plan = run();
-    expect(plan.sections).toEqual([{ id: expect.any(String), projectId: plan.projects[0].id, name: "Doing", sortOrder: 2 }]);
+    expect(plan.sections).toEqual([{ id: expect.any(String), projectId: plan.projects[0].id, name: "Doing", sortOrder: 2 }, { id: expect.any(String), projectId: null, name: "Later", sortOrder: 0 }]);
     expect(task(plan, "Top").sectionId).toBe(plan.sections[0].id);
-    expect(task(plan, "Inbox task").sectionId).toBeNull();
+    expect(task(plan, "Inbox task").sectionId).toBe(plan.sections[1].id);
     expect(run({ sections: false }).sections).toEqual([]);
   });
 

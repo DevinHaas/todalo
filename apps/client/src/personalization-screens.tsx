@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, CalendarDays, CalendarClock, CalendarRange, ChevronDown, Copy, Eye, EyeOff, FileUp, Hash, Inbox, LineChart, ListFilter, MoreHorizontal, RotateCcw, Search, Star, Target, Trash2 } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarClock, CalendarRange, ChevronDown, Copy, Eye, EyeOff, FileUp, Hash, Inbox, LineChart, ListFilter, RotateCcw, Search, Star, Target, Trash2 } from "lucide-react";
 import { personalization, personalizationReads } from "./runtime";
 import { theme } from "./theme";
 import { CUSTOM_CSS_MAX_LENGTH, applyDesign, applyWallpaper, defaultDesign, defaultPersonalization, designCode, personalizationKeys, readDesignCode, sidebarOrder, type PersonalizationDto, type SidebarEntry } from "./personalization";
@@ -176,7 +176,9 @@ function CustomCssSection({ document, update }: { document: PersonalizationDto; 
 
 // ---- Settings › Sidebar --------------------------------------------------------------
 
-export const sidebarLabels: Record<SidebarEntry, { label: string; icon: ReactNode; hint?: string }> = {
+/** sidebarOrder never yields a retired entry ("more"). */
+type Shown = Exclude<SidebarEntry, "more">;
+export const sidebarLabels: Record<Shown, { label: string; icon: ReactNode; hint?: string }> = {
   rituals: { label: "Due rituals", icon: <CalendarCheck />, hint: "Only while one is due" },
   season: { label: "Season", icon: <CalendarRange /> },
   goals: { label: "Goals", icon: <Target /> },
@@ -186,7 +188,6 @@ export const sidebarLabels: Record<SidebarEntry, { label: string; icon: ReactNod
   upcoming: { label: "Upcoming", icon: <CalendarDays /> },
   filters: { label: "Filters & Labels", icon: <ListFilter /> },
   reporting: { label: "Reporting", icon: <LineChart /> },
-  more: { label: "More", icon: <MoreHorizontal /> },
   favorites: { label: "Favorites", icon: <Star />, hint: "When you have favourites" },
   projects: { label: "My Projects", icon: <Hash /> },
 };
@@ -204,8 +205,8 @@ export function SidebarSettingsScreen({ userId }: { userId: string }) {
   if (!loaded) return null;
   return <div className="ui flex flex-col gap-4" data-sidebar-settings="">
     <Hint>Choose what the sidebar shows, and drag to reorder. Views next to each other share one list; Season, Goals, Favorites and My Projects each keep their heading.</Hint>
-    <SortableTasks ids={order} label={(id) => sidebarLabels[id as SidebarEntry].label} onReorder={(id, overId, position) => move(id as SidebarEntry, overId as SidebarEntry, position)}>
-      <ul className="flex flex-col" aria-label="Sidebar entries">{order.map(id => { const entry = sidebarLabels[id]; const shown = !hidden.has(id); return <li key={id}>
+    <SortableTasks ids={order} label={(id) => sidebarLabels[id as Shown].label} onReorder={(id, overId, position) => move(id as SidebarEntry, overId as SidebarEntry, position)}>
+      <ul className="flex flex-col" aria-label="Sidebar entries">{order.map(id => { const entry = sidebarLabels[id as Shown]; const shown = !hidden.has(id); return <li key={id}>
         <SortableRow id={id} title={entry.label} className="sidebar-setting group/row" handleClassName="inline-grid size-6 cursor-grab place-items-center text-muted-foreground [&_svg]:size-4">
           <span className={cn("flex min-w-0 flex-1 items-center gap-2.5 [&_svg]:size-4 [&_svg]:text-subtle-foreground", !shown && "text-muted-foreground")}>
             {entry.icon}<span className="truncate">{entry.label}</span>{entry.hint && <span className="text-xs text-subtle-foreground">{entry.hint}</span>}

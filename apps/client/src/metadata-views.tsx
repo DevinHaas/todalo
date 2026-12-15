@@ -308,8 +308,12 @@ export function CollectionBody({ tasks, projectNames = {}, actions, now = new Da
 }
 
 /** Legacy label, saved-filter or Inbox page: its name, the manage link and the matching tasks. */
-export function TaskCollectionView({ kind, state, onRetry, ...slots }: CollectionSlots & {
+export function TaskCollectionView({ kind, state, onRetry, menu, list, ...slots }: CollectionSlots & {
   kind: "label" | "filter" | "inbox"; onRetry: () => void;
+  /** Header actions beside the title (the Inbox's ••• menu). */
+  menu?: ReactNode;
+  /** The list layout's body in place of the date buckets (the Inbox's sections). */
+  list?: (tasks: TaskDto[]) => ReactNode;
   /** A query filter: its description, and one list per comma-separated part (more than one replaces the date buckets). */
   state: ReadState<{ name: string; tasks: TaskDto[]; description?: string | null; groups?: { title: string; tasks: TaskDto[] }[] } | null>;
 }) {
@@ -319,7 +323,7 @@ export function TaskCollectionView({ kind, state, onRetry, ...slots }: Collectio
   if (!state.data) return <div className="collection"><h1 className="page-title">{kind === "label" ? "Label not found" : "Filter not found"}</h1>
     <p className="state">This {kind} does not exist or you do not have access to it.</p>{manage}</div>;
   return <div className="collection">
-    <div className="project-header"><h1 className="page-title">{state.data.name}</h1></div>
+    <div className="project-header"><h1 className="page-title">{state.data.name}</h1>{menu}</div>
     {state.data.description && <p className="state">{state.data.description}</p>}
     {manage}
     {state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}
@@ -329,7 +333,7 @@ export function TaskCollectionView({ kind, state, onRetry, ...slots }: Collectio
         {items.length ? items.map(task => <TaskRow key={task.id} task={task} now={slots.now ?? new Date()} projectName={task.projectId ? slots.projectNames?.[task.projectId] : undefined} actions={slots.actions} selection={slots.selection?.row(task)} {...tree(task)} />)
           : <p className="state">No tasks.</p>}
       </section>; })}
-    </div></> : <CollectionBody tasks={state.data.tasks} {...slots} />}
+    </div></> : list && !slots.layout ? <>{slots.selection?.toolbar}{list(state.data.tasks)}</> : <CollectionBody tasks={state.data.tasks} {...slots} />}
     {/* Ticket 29: a Coach draft's new tasks land in the Inbox once accepted. */}
     {kind === "inbox" && !slots.layout && <PendingNewTasks />}
   </div>;

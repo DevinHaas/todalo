@@ -91,7 +91,10 @@ describe("sharing a design", () => {
 describe("sidebar order", () => {
   it("keeps the saved order and puts each entry it lacks right after its default neighbour", () => {
     expect(sidebarOrder({ order: ["projects", "today", "season"], hidden: [] })).toEqual(
-      ["rituals", "projects", "today", "upcoming", "filters", "reporting", "more", "favorites", "season", "goals", "inbox"]);
+      ["rituals", "projects", "today", "upcoming", "filters", "reporting", "favorites", "season", "goals", "inbox"]);
+  });
+  it("never shows the retired More, even in a saved order that has it", () => {
+    expect(sidebarOrder({ order: ["more", "today"], hidden: ["more"] })).not.toContain("more");
   });
   it("never orders Search: it is pinned under Add task, even in a saved order that has it", () => {
     expect(sidebarOrder({ order: ["today", "search", "inbox"], hidden: [] })).not.toContain("search");

@@ -8,4 +8,10 @@ describe("owned task organization", () => {
   it("rejects a section belonging to a different project even for the same account", () => {
     expect(() => validateTaskOrganization({ userId: "alice", projectId: "work", sectionId: "personal-section" }, { id: "work", userId: "alice" }, { id: "personal-section", projectId: "personal", userId: "alice" })).toThrow("Section not found");
   });
+  it("puts Inbox tasks in an Inbox section only (a section with no project)", () => {
+    const inboxSection = { id: "someday", projectId: null, userId: "alice" };
+    expect(() => validateTaskOrganization({ userId: "alice", projectId: null, sectionId: "someday" }, undefined, inboxSection)).not.toThrow();
+    expect(() => validateTaskOrganization({ userId: "alice", projectId: "work", sectionId: "someday" }, { id: "work", userId: "alice" }, inboxSection)).toThrow("Section not found");
+    expect(() => validateTaskOrganization({ userId: "alice", projectId: null, sectionId: "doing" }, undefined, { id: "doing", projectId: "work", userId: "alice" })).toThrow("Section not found");
+  });
 });

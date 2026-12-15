@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Play, Square } from "lucide-react";
+import { Check, ChevronDown, Cloud, Play, Square } from "lucide-react";
 import { AnthropicMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
@@ -18,6 +18,7 @@ import {
   ToggleGroup, ToggleGroupItem, cn,
 } from "./ui";
 import { CardsSkeleton } from "./skeletons";
+import { ProAiNudge } from "./paywall";
 import { preview, saveVoiceSettings, speak, stopSpeaking, voiceSettings, voices, type VoiceSettingsChange } from "./voice";
 
 /**
@@ -55,6 +56,7 @@ const marks: Record<CoachModelKind, { icon: ReactNode; className: string }> = {
   anthropic: { icon: <AnthropicMark />, className: "bg-provider-anthropic" },
   openrouter: { icon: <OpenRouterMark />, className: "bg-provider-openrouter" },
   ollama: { icon: <OllamaMark />, className: "bg-provider-ollama" },
+  hosted: { icon: <Cloud />, className: "bg-primary" },
 };
 
 /** The brand icon on a coloured rounded square (theme.css --color-provider-*). */
@@ -96,8 +98,18 @@ function keyStatus(kind: CoachModelKind, state: CoachDto): string {
 
 function CoachSettings({ userId, coach: state, open, setOpen, providersOnly }: { userId: string; coach: CoachDto; open: CoachModelKind | null; setOpen: (kind: CoachModelKind | null) => void; providersOnly: boolean }) {
   const set = configured(state);
+  // Pro, trial and Lifetime with nothing connected: the server runs the Coach on todalo's model.
+  const hosted = state.provider?.provider === "hosted" ? state.provider : null;
   return <div className="ui flex flex-col gap-4" data-coach-settings="">
-    {!providersOnly && <Hint>The Coach is optional. With an AI provider it explains each goal's status in plain words; everything else works the same without one.</Hint>}
+    {!hosted && <ProAiNudge reason="settings" title="Let Sprout run on todalo's AI">Pro includes todalo's AI for the Coach, Ramble and Sprout's voice: no keys to set up.</ProAiNudge>}
+    {!providersOnly && !hosted && <Hint>The Coach is optional. With an AI provider it explains each goal's status in plain words; everything else works the same without one.</Hint>}
+    {!providersOnly && hosted && <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-card-foreground" data-coach-hosted="">
+      <ProviderMark kind="hosted" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">Included with your plan</p>
+        <p className="text-xs-plus text-muted-foreground">The Coach runs on Todalo's AI ({hosted.model}) within a daily allowance. Connect your own provider below to use it instead.</p>
+      </div>
+    </div>}
     {set.length > 0 && <ActivePicker userId={userId} state={state} configured={set} />}
     <ul className="flex flex-col gap-2" aria-label="AI providers">
       {cardKinds.map(kind => {
@@ -137,7 +149,9 @@ function CoachSettings({ userId, coach: state, open, setOpen, providersOnly }: {
     </>}
     {providersOnly
       ? <Hint>Ramble and the Coach share this provider. What you say in Ramble, with your project and label names, is sent to it to find your tasks.</Hint>
-      : <Hint>When connected, your goal titles, season targets and status numbers (and your patterns) are sent to the active provider to write the explanations. Nothing is sent without a provider.</Hint>}
+      : hosted
+        ? <Hint>Your goal titles, season targets and status numbers (and your patterns), and for planning your tasks and when your calendar events make you busy, are sent to Todalo's AI provider to write the Coach's answers.</Hint>
+        : <Hint>When connected, your goal titles, season targets and status numbers (and your patterns) are sent to the active provider to write the explanations. Nothing is sent without a provider.</Hint>}
   </div>;
 }
 

@@ -364,6 +364,57 @@ function ProjectList(body: Body) {
   </div>;
 }
 
+/** The Inbox's ••• menu (as a project's): Add section; S presses the hidden button (keyboard-screens.tsx). */
+export function InboxMenu({ onAddSection }: { onAddSection: () => void }) {
+  return <div className="ui flex items-center">
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More Inbox actions" />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuItem onClick={onAddSection}><Plus />Add section<DropdownMenuShortcut>S</DropdownMenuShortcut></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+    <button type="button" hidden data-project-action="section" onClick={onAddSection}>Add section</button>
+  </div>;
+}
+
+/**
+ * The Inbox's list with its own sections (projectId null), as a project's: unsectioned tasks lead
+ * without a heading, each section folds and has Edit / Add section / Delete, and each group adds
+ * an undated task in place. `adding`: the section a new one goes after (null first, LAST at the end).
+ */
+export function InboxList({ tasks, sections, sectionActions, adding, setAdding, now = new Date(), actions, selection, onCreate }: {
+  tasks: TaskDto[]; sections: SectionDto[]; sectionActions: SectionActions;
+  adding: string | null | undefined; setAdding: (after: string | null | undefined) => void;
+  now?: Date; actions?: RowActions; selection?: SelectionSlots; onCreate?: (task: NewTask) => Promise<unknown>;
+}) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const tree = listTree(tasks);
+  const toggle = (key: string) => setCollapsed(current => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next; });
+  const divider = (after: string | null) => adding === after
+    ? <SectionForm submit="Add section" onClose={() => setAdding(undefined)} onSubmit={(name) => sectionActions.create(name, after)} />
+    : <AddSectionDivider onAdd={() => setAdding(after)} />;
+  return <div className="sections" data-region="task-list">
+    {sectionGroups(sections, tasks).map(({ section, tasks: grouped }) => {
+      const key = section?.id ?? "none", open = !section || !collapsed.has(key);
+      return <section key={key} id={section ? `section-${section.id}` : undefined} tabIndex={section ? -1 : undefined}>
+        {section && (renaming === section.id
+          ? <SectionForm initial={section.name} submit="Save" onClose={() => setRenaming(null)} onSubmit={(name) => sectionActions.rename(section, name)} />
+          : <GroupHeader title={section.name} count={grouped.length} collapsed={!open} onToggle={() => toggle(key)} section={section} sections={sectionActions}
+            onRename={() => setRenaming(section.id)} onAddAfter={() => setAdding(section.id)} />)}
+        {open && <>
+          {grouped.map(task => <TaskRow key={task.id} task={task} now={now} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
+          {onCreate && <Composer dueDate={() => null} projectId={null} sectionId={section?.id ?? null} placement={{ edge: "bottom" }} onCreate={onCreate} />}
+        </>}
+        {divider(section?.id ?? null)}
+      </section>;
+    })}
+    {adding === LAST && <SectionForm submit="Add section" onClose={() => setAdding(undefined)} onSubmit={(name) => sectionActions.create(name)} />}
+  </div>;
+}
+/** InboxList's `adding` for "at the end" (the ••• menu). */
+export const ADD_LAST_SECTION = LAST;
+
 const columnKey = (id: string) => `column:${id}`;
 // The card under the pointer wins over its column; keyboard drags take the nearest corners.
 const collision: CollisionDetection = (args) => {

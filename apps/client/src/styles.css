@@ -447,8 +447,10 @@ input.switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--row-tint
 .calendar-list .icon-button:hover { color: var(--foreground); }
 .calendar-list .icon-button:disabled { opacity: .5; }
 .calendar-link { display: grid; justify-items: start; gap: .25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
-/* The schedule's sticky header (z 20) must stay under the mobile sidebar and its backdrop. */
-.inset { isolation: isolate; }
+/* The schedule's sticky header (z 20) must stay under the sidebar. Isolating the schedule, not the whole
+   page column, keeps dialogs rendered in the column (the task sheet) above the desktop sidebar. */
+.schedule { isolation: isolate; }
+@media (max-width: 767px) { .inset { isolation: isolate; } }
 .schedule { position: relative; overflow-x: hidden; overflow-y: auto; height: max(18.75rem, 100svh - 10rem); }
 /* One screen (calendar layouts, md and up): the page never scrolls. The shell is the
    viewport's height and every box from .content down to the hour grid or month grid
@@ -803,6 +805,13 @@ input:focus-visible, textarea:focus-visible, .dropdown-trigger:focus-visible, .c
 .sheet-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 16.5rem; grid-template-rows: minmax(0, 1fr); min-height: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
 .sheet-main { display: grid; align-content: start; gap: .25rem; min-height: 0; overflow-y: auto; padding: 1rem 1rem 2rem 1.5rem; border-bottom-left-radius: var(--sheet-radius); }
 .sheet-side { display: grid; align-content: start; padding: 1.5rem 1.5rem 1rem; background: var(--sheet-side); border-bottom-right-radius: var(--sheet-radius); }
+/* A narrow window: the properties drop under the description instead of squeezing it. */
+.dialog.task-sheet { container-type: inline-size; }
+@container (max-width: 40rem) {
+  .sheet-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; overflow-y: auto; }
+  .sheet-main { overflow: visible; }
+  .sheet-side { border-bottom-left-radius: var(--sheet-radius); }
+}
 .task-sheet textarea { width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; resize: none; overflow: hidden; color: inherit; outline: none; }
 .sheet-title-row { display: flex; align-items: flex-start; gap: .75rem; }
 .sheet-title-row .checkbox { width: 1.25rem; height: 1.25rem; margin-top: .3rem; }
@@ -1101,8 +1110,9 @@ button.property-value:hover { background: var(--accent); }
 .settings-nav-item > span { display: grid; min-width: 0; }
 .settings-match { color: var(--muted-foreground); font-size: .75rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-empty { padding: .5rem; }
+/* flex: none on the header: its min-height overrides min-height:auto, so a long page (Integrations) would squash it. */
 .settings-pane { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.settings-pane-head { position: sticky; top: 0; z-index: 1; padding: 1rem 1rem .75rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--background); }
+.settings-pane-head { position: sticky; top: 0; z-index: 1; flex: none; padding: 1rem 1rem .75rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--background); }
 .settings-back, .settings-close-narrow { display: none !important; }
 .settings-grab { display: none; }
 @media (prefers-reduced-motion: reduce) { .settings-backdrop, .settings-dialog { animation: none !important; } }
@@ -1893,7 +1903,7 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
 
 /* Phone quick add (composer.tsx): Todoist's row, chips scrolling sideways under the pinned Ramble / send button. */
 .composer-bar { position: relative; display: flex; align-items: center; min-width: 0; }
-.composer-scroll { flex: 1; min-width: 0; display: flex; align-items: center; gap: .375rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+.composer-scroll { flex: 1; min-width: 0; contain: inline-size; /* its chips don't widen the composer (or the page) past the screen */ display: flex; align-items: center; gap: .375rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
   margin-right: -3rem; padding: .125rem 3.5rem .125rem 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 4.5rem), transparent calc(100% - 2rem)); mask-image: linear-gradient(to right, #000 calc(100% - 4.5rem), transparent calc(100% - 2rem)); }
 .composer-scroll::-webkit-scrollbar { display: none; }
 .composer-scroll .composer-pills { flex-wrap: nowrap; flex: none; }
@@ -1958,7 +1968,8 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
 /* Today with nothing due (today-empty.tsx): the seedling grows in, each slice from where the trunk
    crosses it (growthPlan's --from, --start, --dur); then the red check pops in and both drift for good. */
 .today-empty { display: flex; flex-direction: column; align-items: center; gap: .375rem; padding: 2.5rem 1rem 1.5rem; text-align: center; }
-.today-empty-art { width: min(14rem, 62vw); height: auto; margin-bottom: 1.25rem; overflow: visible; color: color-mix(in srgb, var(--foreground) 82%, transparent); }
+/* .today-empty scope: outranks `.app-shell svg { width: 1rem; height: 1rem }`, which shrank the art to an icon. */
+.today-empty .today-empty-art { width: 8rem; height: auto; margin-bottom: 1rem; overflow: visible; color: color-mix(in srgb, var(--foreground) 82%, transparent); }
 .today-empty-art line { transform-box: fill-box; transform-origin: var(--from) 50%; animation: today-grow var(--dur) cubic-bezier(.2, .7, .3, 1) var(--start) backwards; }
 @keyframes today-grow { from { scale: 0 1; } }
 .today-empty-plant { transform-box: fill-box; transform-origin: 50% 100%; animation: today-sway 5.5s ease-in-out calc(var(--grown) + .4s) infinite; }
@@ -1970,7 +1981,7 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
 @keyframes today-pop { from { scale: 0; opacity: 0; } }
 @keyframes today-tick { from { stroke-dashoffset: 1; } }
 @keyframes today-float { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -9px; rotate: 6deg; } }
-.today-empty h3 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.today-empty h3 { margin: 0; font-size: 1.375rem; font-weight: 700; }
 .today-empty p { margin: 0; max-width: 18rem; color: var(--muted-foreground); font-size: .9375rem; }
 @media (prefers-reduced-motion: reduce) { .today-empty-art :is(line, .today-empty-plant, .today-empty-check, path) { animation: none; } }
 

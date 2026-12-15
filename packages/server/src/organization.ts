@@ -2,7 +2,7 @@
 // the legacy organization Server Actions, which now only add revalidatePath).
 // Callers authenticate first and pass the session's userId; every query is
 // owner-scoped, so a foreign ID behaves exactly like a missing one.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { sections, tasks } from "@todalo/db/schema";
 import { assertTaskOrganization } from "@todalo/db/task-organization";
@@ -15,26 +15,28 @@ import { atomically, inCollection } from "./bulk";
 import { manualOrder } from "./today";
 import { sectionInput, taskDestination, type TaskDestination } from "./organization-input";
 
-export async function getSectionsForUser(userId: string, projectId?: string) {
-  return db.select().from(sections).where(projectId ? and(eq(sections.userId, userId), eq(sections.projectId, projectId)) : eq(sections.userId, userId)).orderBy(sections.sortOrder, sections.name);
+/** One project's sections (null: the Inbox's), or every section without `projectId`. */
+export async function getSectionsForUser(userId: string, projectId?: string | null) {
+  const scope = projectId === undefined ? undefined : projectId === null ? isNull(sections.projectId) : eq(sections.projectId, projectId);
+  return db.select().from(sections).where(and(eq(sections.userId, userId), scope)).orderBy(sections.sortOrder, sections.name);
 }
 
 /** Every place a task can be moved to (Inbox is `projectId: null`). */
 export async function getOrganizationDestinations(userId: string) {
   const [projects, owned] = await Promise.all([getProjectsForUser(userId), getSectionsForUser(userId)]);
-  // Archived projects (and their sections) are not destinations.
+  // Archived projects (and their sections) are not destinations; the Inbox's sections (projectId null) are.
   const active = projects.filter(project => !project.archivedAt);
   const ids = new Set(active.map(project => project.id));
-  return { projects: active.map(({ id, name }) => ({ id, name })), sections: owned.filter(section => ids.has(section.projectId)).map(({ id, projectId, name }) => ({ id, projectId, name })) };
+  return { projects: active.map(({ id, name }) => ({ id, name })), sections: owned.filter(section => section.projectId === null || ids.has(section.projectId)).map(({ id, projectId, name }) => ({ id, projectId, name })) };
 }
 
 /**
- * Throws TaskOrganizationError("missing") for another user's or a missing project.
+ * Throws TaskOrganizationError("missing") for another user's or a missing project; null adds an Inbox section.
  * `after` places it (Todoist's "Add section" between sections): after that section,
  * or first for null; the project's sections are then renumbered. Without it the
  * legacy rule stands (sortOrder 0, so name order among unplaced sections).
  */
-export async function createSection(userId: string, projectId: string, name: string, after?: string | null) {
+export async function createSection(userId: string, projectId: string | null, name: string, after?: string | null) {
   const parsed = sectionInput.parse({ projectId, name });
   await assertTaskOrganization({ userId, projectId: parsed.projectId, sectionId: null });
   if (after === undefined) {
