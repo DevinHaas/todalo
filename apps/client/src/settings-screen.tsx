@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { metadataReads, projectReads, settings, settingsReads } from "./runtime";
+import { metadata as metadataWrites, metadataReads, projectReads, settings, settingsReads } from "./runtime";
+import { metadataMutations } from "./metadata";
 import { settingsMutations } from "./settings";
 import { ComposerChoices, SmartDates } from "./composer";
 import { SmartDatesSetting } from "./settings-views";
@@ -16,7 +17,11 @@ export function SmartDatesProvider({ userId, children }: { userId: string; child
 export function ComposerChoicesProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const projects = useQuery(projectReads.list(userId));
   const metadata = useQuery(metadataReads.list(userId));
-  const value = useMemo(() => ({ projects: projects.data, labels: metadata.data?.labels }), [projects.data, metadata.data]);
+  const cache = useQueryClient();
+  const value = useMemo(() => ({
+    projects: projects.data, labels: metadata.data?.labels,
+    createLabel: (id: string, name: string) => metadataMutations(metadataWrites, cache, userId).createLabel(id, { name, color: null, favorite: false }),
+  }), [projects.data, metadata.data, cache, userId]);
   return <ComposerChoices.Provider value={value}>{children}</ComposerChoices.Provider>;
 }
 

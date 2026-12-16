@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import {
   ArrowDown, ArrowUp, CalendarDays, Check, CalendarMinus, Link2, SquareArrowOutUpRight, ChevronDown, ChevronRight, ChevronUp, Circle as CircleIcon, CircleCheck, Ellipsis, Flag, GitBranch, Goal, Hash, Inbox, Milestone, Zap, Paperclip, FolderInput, Plus, Repeat, Tag, TextAlignStart, Trash2, X,
@@ -16,7 +16,7 @@ import { releaseFocus } from "./software-keyboard";
 import { copyText, taskPath } from "./links";
 import { Calendar, Dropdown, Popover } from "./popover";
 import { DateSheet, dayValue, repeatOptions, type DateFields } from "./date-sheet";
-import { Composer, ComposerChoices, priorityOptions, SmartDates, TitleHighlights } from "./composer";
+import { Composer, ComposerChoices, priorityOptions, SmartDates, TitleHighlights, useLabelMention } from "./composer";
 import { parseTitle, rejectPhrase, savedPhrases, titlePhrases } from "./quick-add";
 import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
@@ -121,7 +121,6 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [rejected, setRejected] = useState(() => savedPhrases(task.title, smartDates));
   const live = useMemo(() => parseTitle(draft.title, smartDates, rejected, undefined, draft.date && draft.start ? { start: draft.start, end: draft.end || null } : undefined, true),
     [draft.title, draft.date, draft.start, draft.end, smartDates, rejected]);
-  const textChanged = draft.title !== base.title || draft.description !== (base.description ?? "");
   // Saves run one after another, each from the version the last one returned, so quick picks never conflict.
   const version = useRef(base.updatedAt);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -131,12 +130,17 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   useEffect(() => { if (!dirty && !syncing && task.updatedAt !== base.updatedAt) load(task); }, [task, dirty, syncing, base.updatedAt]);
   const edit = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setDirty(true); };
   const changed = error instanceof AccountTransportError && error.code === "TASK_CHANGED";
+  // The task's labels show in the title as `@name` tokens, as the composer's; the saved title is without them.
+  const mention = useLabelMention({ title: draft.title, labelIds: draft.labelIds, onType: (title, labelIds) => edit({ title, labelIds }),
+    onSync: (title) => setDraft(current => ({ ...current, title })) });
+  const plainTitle = mention.strip(draft.title).trim();
+  const textChanged = plainTitle !== base.title.trim() || draft.description !== (base.description ?? "");
 
   function write(next: Draft) {
     setSyncing(count => count + 1);
     const run = queue.current.then(async () => {
       const saved = await onSave({
-        updatedAt: version.current ?? "", title: next.title.trim(), description: next.description, priority: next.priority,
+        updatedAt: version.current ?? "", title: mention.strip(next.title).trim(), description: next.description, priority: next.priority,
         deadline: next.deadline ? localInstant(next.deadline) : null,
         dueDate: next.date ? localInstant(next.date, next.start) : null,
         dueDateEnd: next.date && next.end ? localInstant(next.date, next.end) : null,
@@ -149,7 +153,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
     return run;
   }
   async function save(after?: "above" | "below" | -1 | 1) {
-    if (!draft.title.trim() || pending) return false;
+    if (!plainTitle || pending) return false;
     setPending(true); setError(null);
     try {
       // New phrases in the title set the date, time and repeat and leave the title, as quick add.
@@ -174,7 +178,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const commit = (change: Partial<Draft>) => {
     const next = { ...draft, ...change };
     setDraft(next);
-    if (!next.title.trim()) { setDirty(true); return; }
+    if (!mention.strip(next.title).trim()) { setDirty(true); return; }
     setError(null);
     write(next).catch((reason: unknown) => {
       setDirty(true);
@@ -280,7 +284,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
           {editing && <div className="sheet-edit-bar">
             <button type="button" className="sheet-round" aria-label="Discard changes" onMouseDown={keepFocus} onClick={() => { load(task); stopWriting(); }}><X /></button>
             <span className="sheet-edit-title">Edit Task</span>
-            <button type="button" className="sheet-round sheet-confirm" aria-label="Save" data-ready={textChanged || undefined} disabled={!draft.title.trim()} onMouseDown={keepFocus}
+            <button type="button" className="sheet-round sheet-confirm" aria-label="Save" data-ready={textChanged || undefined} disabled={!plainTitle} onMouseDown={keepFocus}
               onClick={() => void save().then(saved => { if (saved) stopWriting(); })}><Check /></button>
           </div>}
           <nav className="sheet-crumbs" aria-label="Task location">
@@ -292,8 +296,8 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
           <h2 id="task-editor-title" className="sr-only">{base.title}</h2>
           <div className="sheet-tools">
             {navigation && <>
-              <button type="button" className="icon-button" data-navigate="-1" aria-label="Previous task" title="Previous task" disabled={pending || !navigation.previous || !draft.title.trim()} onClick={() => void save(-1)}><ChevronUp /></button>
-              <button type="button" className="icon-button" data-navigate="1" aria-label="Next task" title="Next task" disabled={pending || !navigation.next || !draft.title.trim()} onClick={() => void save(1)}><ChevronDown /></button>
+              <button type="button" className="icon-button" data-navigate="-1" aria-label="Previous task" title="Previous task" disabled={pending || !navigation.previous || !plainTitle} onClick={() => void save(-1)}><ChevronUp /></button>
+              <button type="button" className="icon-button" data-navigate="1" aria-label="Next task" title="Next task" disabled={pending || !navigation.next || !plainTitle} onClick={() => void save(1)}><ChevronDown /></button>
             </>}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label="More actions" title="More actions" data-sheet-action="more" />}><Ellipsis /></DropdownMenuTrigger>
@@ -301,11 +305,11 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
                 {routed && <DropdownMenuItem render={<Link to={taskPath(base.id)} onClick={onClose} />}><SquareArrowOutUpRight />Open task page</DropdownMenuItem>}
                 {shareUrl && <DropdownMenuItem onClick={() => copyText(shareUrl).then(() => setCopied(true), (reason: Error) => setError(reason))}><Link2 />Copy link</DropdownMenuItem>}
                 {/* Unschedule saves through the draft (same version check); the task keeps its day. */}
-                {draft.date && draft.start && <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => commit({ start: "", end: "" })}><CalendarMinus />Unschedule</DropdownMenuItem>}
+                {draft.date && draft.start && <DropdownMenuItem disabled={!plainTitle} onClick={() => commit({ start: "", end: "" })}><CalendarMinus />Unschedule</DropdownMenuItem>}
                 {onInsert && <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => void save("above")}><ArrowUp />Save and add task above</DropdownMenuItem>
-                  <DropdownMenuItem disabled={!draft.title.trim()} onClick={() => void save("below")}><ArrowDown />Save and add task below</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!plainTitle} onClick={() => void save("above")}><ArrowUp />Save and add task above</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!plainTitle} onClick={() => void save("below")}><ArrowDown />Save and add task below</DropdownMenuItem>
                 </>}
                 {onRemove && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={onRemove}><Trash2 />Delete task</DropdownMenuItem></>}
               </DropdownMenuContent>
@@ -315,8 +319,8 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
         </header>
         {/* Keyboard targets (Save and add) without a visible duplicate; the … menu offers them to pointers. */}
         {onInsert && <div hidden>
-          <button type="button" data-insert="above" disabled={pending || !draft.title.trim()} onClick={() => void save("above")}>Save and add above</button>
-          <button type="button" data-insert="below" disabled={pending || !draft.title.trim()} onClick={() => void save("below")}>Save and add below</button>
+          <button type="button" data-insert="above" disabled={pending || !plainTitle} onClick={() => void save("above")}>Save and add above</button>
+          <button type="button" data-insert="below" disabled={pending || !plainTitle} onClick={() => void save("below")}>Save and add below</button>
         </div>}
         {/* A toasted failure (toasts.ts) is not repeated here; a conflict still offers the draft choice. */}
         {((error && (changed || !toasted(error))) || copied) && <div className="sheet-notice">
@@ -336,10 +340,12 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
               <div className="sheet-text" data-editing={writing || undefined} onFocus={() => setWriting(true)}
                 onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWriting(textChanged); }}>
                 <div className="sheet-title-field">
-                  <TitleHighlights className="sheet-title sheet-title-backdrop" title={draft.title} matches={live.matches}
+                  <TitleHighlights className="sheet-title sheet-title-backdrop" title={draft.title} matches={live.matches} labels={mention.tokens}
                     onReject={(match) => setRejected(current => rejectPhrase(current, match.text))} />
-                  <AutoGrow className="sheet-title" aria-label="Task name" value={draft.title} enterKeyHint="done"
-                    onEnter={() => void save()} onChange={(title) => edit({ title: title.replace(/\n/g, " ") })} />
+                  <AutoGrow className="sheet-title" aria-label="Task name" value={draft.title} enterKeyHint="done" {...mention.props}
+                    onSelect={(event) => mention.track(event.currentTarget)}
+                    onEnter={() => void save()} onChange={(title) => mention.type(title.replace(/\n/g, " "))} />
+                  {mention.menu}
                 </div>
                 <label className="sheet-description"><TextAlignStart aria-hidden="true" />
                   <AutoGrow aria-label="Description" placeholder="Description" value={draft.description} onChange={(description) => edit({ description })} />
@@ -348,7 +354,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
             </div>
             <div className="sheet-actions" hidden={!dirty && !writing}>
               <button type="button" className={phone ? "button outline" : "button outline small"} onClick={() => { load(task); setWriting(false); }}>Cancel</button>
-              <button type="button" className={phone ? "button" : "button small"} data-save disabled={!draft.title.trim()} onClick={() => void save()}>Save</button>
+              <button type="button" className={phone ? "button" : "button small"} data-save disabled={!plainTitle} onClick={() => void save()}>Save</button>
             </div>
             {phone && <>
               <div className="sheet-rows">{project}{date}</div>
@@ -374,11 +380,14 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
 }
 
 /** A textarea that grows with its text; Enter calls `onEnter` when given (the title). */
-function AutoGrow({ value, onChange, onEnter, className, ...rest }: { value: string; onChange(value: string): void; onEnter?: () => void; className?: string; placeholder?: string; "aria-label": string; enterKeyHint?: "done" }) {
+function AutoGrow({ value, onChange, onEnter, onKeyDown, className, ...rest }: { value: string; onChange(value: string): void; onEnter?: () => void; "aria-label": string } & Omit<ComponentProps<"textarea">, "value" | "onChange">) {
   const grow = useCallback((element: HTMLTextAreaElement | null) => { if (element) { element.style.height = "auto"; element.style.height = `${element.scrollHeight}px`; } }, []);
   return <textarea ref={grow} rows={1} className={className} value={value} {...rest}
     onInput={(event) => grow(event.currentTarget)} onChange={(event) => onChange(event.target.value)}
-    onKeyDown={onEnter ? (event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onEnter(); } } : undefined} />;
+    onKeyDown={(event) => {
+      onKeyDown?.(event);
+      if (onEnter && !event.defaultPrevented && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onEnter(); }
+    }} />;
 }
 
 /** A sub-task's parent above its title: status, title and the parent's sub-task count; opens the parent. */

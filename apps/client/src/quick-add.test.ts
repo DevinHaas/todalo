@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialSyncState, syncQuickAddFields } from "@todalo/ramble/quick-add-sync";
-import { composerFields, dueDateLabel, fromDateValue, labelMention, parseTitle, quickAddTask, quickDateOptions, quickDates, fitOnScreen, rejectPhrase, repeatPresetsFor, savedPhrases, snapToGuides, titlePhrases, withoutMention,
+import { composerFields, dueDateLabel, fromDateValue, labelMention, labelTokens, parseTitle, quickAddTask, quickDateOptions, retoken, stripLabels, syncLabels, withMention, quickDates, fitOnScreen, rejectPhrase, repeatPresetsFor, savedPhrases, snapToGuides, titlePhrases,
   type RejectedPhrases } from "./quick-add";
 
 const now = new Date(2026, 9, 15, 10); // Thursday 15 Oct 2026
@@ -98,10 +98,33 @@ describe("@label mentions", () => {
     expect(labelMention("mail me@work", 12)).toBeNull();
     expect(labelMention("@Gym done", 9)).toBeNull();
   });
-  it("removes a picked mention without doubling spaces", () => {
-    expect(withoutMention("Buy @Gr milk", { start: 4 }, 7)).toEqual({ title: "Buy milk", caret: 4 });
-    expect(withoutMention("Buy milk @Gr", { start: 9 }, 12)).toEqual({ title: "Buy milk ", caret: 9 });
-    expect(withoutMention("@", { start: 0 }, 1)).toEqual({ title: "", caret: 0 });
+  it("turns a picked mention into the label's token without doubling spaces", () => {
+    expect(withMention("Buy @Gr milk", { start: 4 }, 7, "Groceries")).toEqual({ title: "Buy @Groceries milk", caret: 15 });
+    expect(withMention("Buy milk @Gr", { start: 9 }, 12, "Groceries")).toEqual({ title: "Buy milk @Groceries ", caret: 20 });
+  });
+  const labels = [{ id: "a", name: "Admin" }, { id: "d", name: "Deep Work" }, { id: "w", name: "Work" }];
+  it("finds label tokens, longest name first, only as whole words", () => {
+    expect(labelTokens("Call @admin and @Deep Work now", labels)).toEqual([{ start: 5, end: 11, id: "a" }, { start: 16, end: 26, id: "d" }]);
+    expect(labelTokens("me@Work @Workshop @Wor", labels)).toEqual([]);
+  });
+  it("strips tokens for the saved title and keeps the rest of the text as typed", () => {
+    expect(stripLabels("Call @Admin", labels)).toBe("Call");
+    expect(stripLabels("@Admin Call  mum @Work now", labels)).toBe("Call  mum now");
+    expect(stripLabels("Call @Admin @Work", labels, ["w"])).toBe("Call @Work");
+  });
+  it("shows a token for exactly the task's labels", () => {
+    expect(syncLabels("Call", labels, ["a", "w"])).toBe("Call @Admin @Work");
+    expect(syncLabels("Call @Admin @Work", labels, ["w"])).toBe("Call @Work");
+    expect(syncLabels("Call @Work", labels, ["w"])).toBe("Call @Work");
+    expect(syncLabels("", labels, ["a"])).toBe("@Admin");
+  });
+  it("follows the tokens as the title is edited", () => {
+    const ids = ["a"];
+    expect(retoken("Call @Admin", "Call @Admin now", labels, ids)).toBe(ids);
+    expect(retoken("Call @Admin", "Call @Admi", labels, ids)).toEqual([]);
+    expect(retoken("Call @Admin @Wor", "Call @Admin @Work", labels, ids)).toEqual(["a", "w"]);
+    // A label without a token (labels still loading when the title was seeded) is left alone.
+    expect(retoken("Call", "Call me", labels, ids)).toBe(ids);
   });
 });
 

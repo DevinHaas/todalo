@@ -10,13 +10,13 @@ import {
 import type { Recurrence } from "@todalo/ramble/recurrence";
 import { dateInputValue, localInstant, operationId, timeInputValue, type NewTask, type Placement, type TaskDetails, type TaskDto } from "./tasks";
 import {
-  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, parseTitle, quickAddTask, quickDates, rejectPhrase, savedPhrases, scheduleOf, seedState,
-  toRecurrenceDto, withoutMention, type RejectedPhrases,
+  composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, labelTokens, parseTitle, quickAddTask, quickDates, rejectPhrase, retoken, savedPhrases, scheduleOf, seedState,
+  stripLabels, syncLabels, toRecurrenceDto, withMention, type LabelToken, type RejectedPhrases,
 } from "./quick-add";
 import { CHARCOAL } from "./metadata";
 import { Calendar, Dropdown, Popover, type Option } from "./popover";
 import { releaseFocus } from "./software-keyboard";
-import { inlineError } from "./toasts";
+import { inlineError, toasts } from "./toasts";
 import { cn } from "./ui";
 import { LinesSkeleton } from "./skeletons";
 import { DatePicker, DateSheet, type DateFields } from "./date-sheet";
@@ -38,7 +38,80 @@ export const SmartDates = createContext(false);
  * offers Inbox and the composer's own project, and labels show as loading.
  */
 export interface Choice { id: string; name: string; color?: string | null }
-export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[] }>({});
+export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[]; /** Creates the label a title's `@name` asks for, under this id. */ createLabel?(id: string, name: string): Promise<unknown> }>({});
+const NO_LABELS: Choice[] = [];
+
+/**
+ * Labels in a title field (the composer's input, the task sheet's title), as Todoist: each of the
+ * task's labels shows as an `@name` token, `@` opens the labels matching what follows (then
+ * "Create <name>" when no label has that name), and removing a token removes the label. The label
+ * ids stay the truth; `strip` gives the title to save.
+ */
+export function useLabelMention({ title, labelIds, onType, onSync }: {
+  title: string; labelIds: string[];
+  /** The user's edit: the title as typed, and the labels its tokens now give. */
+  onType(title: string, labelIds: string[]): void;
+  /** The title with its tokens brought in line with labels changed elsewhere (a picker, a reload): not an edit. */
+  onSync(title: string): void;
+}) {
+  const { labels, createLabel } = useContext(ComposerChoices);
+  const known = labels ?? NO_LABELS;
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const id = useId();
+  const tokens = useMemo(() => labelTokens(title, known), [title, known]);
+  const synced = syncLabels(title, known, labelIds);
+  // Only a settled result, so an odd label name can never make this loop.
+  useEffect(() => { if (synced !== title && syncLabels(synced, known, labelIds) === synced) onSync(synced); });
+  const found = labelMention(title, caret);
+  const mention = found && found.start !== dismissed && labels ? found : null;
+  const query = mention?.query.toLowerCase() ?? "";
+  const options: (Choice | string)[] = mention ? known.filter(label => !labelIds.includes(label.id) && label.name.toLowerCase().includes(query)) : [];
+  if (mention && query && createLabel && !known.some(label => label.name.toLowerCase() === query)) options.push(mention.query);
+  const highlighted = Math.min(active, options.length - 1);
+  function pick(option: Choice | string) {
+    if (!mention) return;
+    const created = typeof option === "string";
+    const picked = created ? { id: operationId(), name: option } : option;
+    // The new label is in the list at once (the write is optimistic), so its token shows straight away.
+    if (created) createLabel!(picked.id, picked.name).catch((error: unknown) => {
+      toasts.add({ type: "error", title: `Label “${picked.name}” was not created`, description: error instanceof Error ? error.message : "Try again." });
+    });
+    const next = withMention(title, mention, caret, picked.name);
+    onType(next.title, [...labelIds, picked.id]); setCaret(next.caret); setActive(0);
+    requestAnimationFrame(() => field.current?.setSelectionRange(next.caret, next.caret));
+  }
+  /** Call from the field's onChange and onSelect. */
+  const track = (element: HTMLInputElement | HTMLTextAreaElement) => { field.current = element; setCaret(element.selectionStart ?? element.value.length); };
+  return {
+    track, tokens,
+    /** The field's new value, typed by the user. */
+    type: (next: string) => onType(next, retoken(title, next, known, labelIds)),
+    /** A title without its label tokens: what is saved. */
+    strip: (text: string) => stripLabels(text, known),
+    /** Spread on the field. */
+    props: {
+      role: "combobox", "aria-autocomplete": "list", "aria-expanded": options.length > 0, "aria-controls": id,
+      "aria-activedescendant": options.length ? `${id}-${highlighted}` : undefined,
+      onKeyDown(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+        if (!options.length || !mention) return;
+        const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        if (step) { event.preventDefault(); setActive((highlighted + step + options.length) % options.length); }
+        else if ((event.key === "Enter" && !event.nativeEvent.isComposing) || event.key === "Tab") { event.preventDefault(); pick(options[highlighted]!); }
+        else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDismissed(mention.start); }
+      },
+    } as const,
+    /** Render next to the field, inside its `position: relative` box. */
+    menu: options.length > 0 && <div id={id} role="listbox" aria-label="Labels" className="popover mention-menu">
+      {options.map((option, index) => <div key={typeof option === "string" ? "" : option.id} id={`${id}-${index}`} role="option" aria-selected={index === highlighted} className="popover-item"
+        onPointerDown={(event) => { event.preventDefault(); pick(option); }} onPointerEnter={() => setActive(index)}>
+        {typeof option === "string" ? <span>Label not found. <strong>Create {option}</strong></span> : <><Tag style={{ color: option.color ?? CHARCOAL }} />{option.name}</>}
+      </div>)}
+    </div>,
+  };
+}
 
 /**
  * The one add/edit-task UI; variants differ only in chrome:
@@ -131,11 +204,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const closeNow = useRef((_refocus?: boolean) => {});
   const trigger = useRef<HTMLButtonElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  // `@` label autocomplete: the caret, the active suggestion, and a mention dismissed with Escape.
-  const [caret, setCaret] = useState(0);
-  const [active, setActive] = useState(0);
-  const [dismissed, setDismissed] = useState<number | null>(null);
-  const menuId = useId();
+  const mention = useLabelMention({ title, labelIds: metadata.labelIds, onSync: setTitle,
+    onType: (next, labelIds) => { setTitle(next); if (labelIds !== metadata.labelIds) setMetadata(current => ({ ...current, labelIds })); } });
+  // The title that is saved: without the label tokens.
+  const plain = mention.strip(title).trim();
 
   useEffect(() => { const timer = setTimeout(() => setParsedTitle(title), PARSE_DEBOUNCE_MS); return () => clearTimeout(timer); }, [title]);
   // Debounced, so field sync does not refire on every keystroke…
@@ -143,10 +215,6 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   useEffect(() => dispatch({ type: "parse", parsed }), [parsed]);
   // …while the highlight offsets always follow the title as typed.
   const live = useMemo(() => parseTitle(title, smartDates, rejected, undefined, base, true), [title, smartDates, rejected, base]);
-  const mention = labelMention(title, caret);
-  const suggestions = mention && mention.start !== dismissed && choices.labels
-    ? choices.labels.filter(label => !metadata.labelIds.includes(label.id) && label.name.toLowerCase().includes(mention.query.toLowerCase())) : [];
-  const highlighted = Math.min(active, suggestions.length - 1);
   const schedule = useMemo(() => scheduleOf(sync), [sync]);
   // The chips row (ComposerChips, memoised) calls the latest schedule actions through these
   // stable wrappers, so typing a title does not re-render it.
@@ -215,20 +283,6 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     dispatch({ type: "manualRecurrence", recurrence, matchText: manualPhrase("recurrence", recurrence ? canonicalRecurrenceText(recurrence) : null) });
   }
   latest.current = { date: changeDate, start: changeStart, end: changeEnd, repeat: changeRepeat };
-  function pickLabel(label: Choice) {
-    if (!mention) return;
-    const next = withoutMention(title, mention, caret);
-    setTitle(next.title); setCaret(next.caret); setActive(0);
-    setMetadata(current => ({ ...current, labelIds: [...current.labelIds, label.id] }));
-    requestAnimationFrame(() => input.current?.setSelectionRange(next.caret, next.caret));
-  }
-  function mentionKeys(event: KeyboardEvent<HTMLInputElement>) {
-    if (!suggestions.length || !mention) return;
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step) { event.preventDefault(); setActive((highlighted + step + suggestions.length) % suggestions.length); }
-    else if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); pickLabel(suggestions[highlighted]!); }
-    else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDismissed(mention.start); }
-  }
   const syncScroll = () => { if (backdrop.current && input.current) backdrop.current.scrollLeft = input.current.scrollLeft; };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -236,8 +290,9 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     // Save task and add above (keyboard) submits through the same Add task button.
     const direction = event.currentTarget.dataset.direction === "above" ? "above" : "below";
     delete event.currentTarget.dataset.direction;
-    if (!title.trim() || pending) return;
+    if (!plain || pending) return;
     const fields = quickAddTask(title, sync, parseTitle(title, smartDates, rejected, undefined, base));
+    fields.title = mention.strip(fields.title).trim();
     if (editing) {
       setPending(true); setError(null);
       try {
@@ -291,8 +346,8 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   // Legacy composer waveform: Ramble with this draft's date as the default (ticket 21).
   const ramble = (className: string) => routed && <Link to={schedule.date ? `/ramble?date=${dateValue(schedule.date)}` : "/ramble"} className={className} aria-label="Open Ramble" onClick={() => close()}><AudioLines /></Link>;
   // Quick add's one action: save an edit, send a title, or (empty) open Ramble.
-  const primary = editing ? <button type="submit" className="quick-primary" aria-label="Save task" disabled={pending || !title.trim()}><Check /></button>
-    : title.trim() ? <button type="submit" className="quick-primary" aria-label="Add task" disabled={pending}><ArrowUp /></button>
+  const primary = editing ? <button type="submit" className="quick-primary" aria-label="Save task" disabled={pending || !plain}><Check /></button>
+    : plain ? <button type="submit" className="quick-primary" aria-label="Add task" disabled={pending}><ArrowUp /></button>
     : ramble("quick-primary") || <button type="submit" className="quick-primary" aria-label="Add task" disabled><AudioLines /></button>;
   // Every composer has the quick add's layout; an inline one (lists, Upcoming days) is the
   // compact Todoist row: title line, then one line of chips with close and send.
@@ -301,18 +356,12 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }} data-region="composer">
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="quick-add-title">
-        <TitleHighlights ref={backdrop} className="quick-add-backdrop" title={title} matches={live.matches} onReject={reject} />
+        <TitleHighlights ref={backdrop} className="quick-add-backdrop" title={title} matches={live.matches} labels={mention.tokens} onReject={reject} />
         <input ref={input} autoFocus={variant === "inline"} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
-          role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls={menuId}
-          aria-activedescendant={suggestions.length ? `${menuId}-${highlighted}` : undefined} onKeyDown={mentionKeys}
-          onChange={(event) => { setTitle(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); setActive(0); }}
-          onScroll={syncScroll} onSelect={(event) => { syncScroll(); setCaret(event.currentTarget.selectionStart ?? 0); }} />
-        {suggestions.length > 0 && <div id={menuId} role="listbox" aria-label="Labels" className="popover mention-menu">
-          {suggestions.map((label, index) => <div key={label.id} id={`${menuId}-${index}`} role="option" aria-selected={index === highlighted} className="popover-item"
-            onPointerDown={(event) => { event.preventDefault(); pickLabel(label); }} onPointerEnter={() => setActive(index)}>
-            <Tag style={{ color: label.color ?? CHARCOAL }} />{label.name}
-          </div>)}
-        </div>}
+          {...mention.props}
+          onChange={(event) => { mention.type(event.target.value); mention.track(event.target); }}
+          onScroll={syncScroll} onSelect={(event) => { syncScroll(); mention.track(event.currentTarget); }} />
+        {mention.menu}
       </div>
       {describing && <input autoFocus aria-label="Description" placeholder="Description" value={description} onChange={(event) => setDescription(event.target.value)} />}
       {phone ? <div className="composer-bar">
@@ -342,20 +391,25 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
  * highlights show, over the field's own text; a click on one rejects it. The composer's input and
  * the task sheet's title share it; `className` gives it the field's exact box and typography.
  */
-export function TitleHighlights({ ref, className, title, matches, onReject }: {
-  ref?: Ref<HTMLDivElement>; className: string; title: string; matches: QuickAddMatch[]; onReject(match: QuickAddMatch): void;
+export function TitleHighlights({ ref, className, title, matches, labels = [], onReject }: {
+  ref?: Ref<HTMLDivElement>; className: string; title: string; matches: QuickAddMatch[]; /** The title's label tokens (useLabelMention). */ labels?: LabelToken[]; onReject(match: QuickAddMatch): void;
 }) {
-  const segments = highlightSegments(title, matches);
+  // A label's token wins over a phrase inside it (a label named "Today").
+  const marks: (QuickAddMatch | LabelToken)[] = [...matches.filter(match => !labels.some(token => match.start < token.end && token.start < match.end)), ...labels].sort((a, b) => a.start - b.start);
+  const segments = highlightSegments(title, marks as QuickAddMatch[]) as { text: string; match: QuickAddMatch | LabelToken | null }[];
+  const phrase = (at: number) => { const match = segments[at]?.match; return match && "kind" in match ? match : null; };
   return <div ref={ref} className={className} aria-hidden="true">
     {segments.map((segment, index) => {
       // Phrases only a space apart share one highlight ("today 4pm for 1h"); its ends get the
       // padding, offset by an equal negative margin so the highlight stays on the input's text.
-      const lit = (at: number) => Boolean(segments[at]?.match) || (/^\s+$/.test(segments[at]?.text ?? "x") && Boolean(segments[at - 1]?.match && segments[at + 1]?.match));
+      // Labels are each their own.
+      const lit = (at: number) => Boolean(segments[at]?.match) || (/^\s+$/.test(segments[at]?.text ?? "x") && Boolean(phrase(at - 1) && phrase(at + 1)));
       if (!lit(index)) return <span key={index}>{segment.text}</span>;
       const ends = cn("py-1", !lit(index - 1) && "-ml-0.5 rounded-l pl-0.5", !lit(index + 1) && "-mr-0.5 rounded-r pr-0.5");
-      return segment.match
-        ? <span key={index} role="button" tabIndex={-1} className={cn("quick-add-match", ends)} data-kind={segment.match.kind} onClick={() => onReject(segment.match!)}>{segment.text}</span>
-        : <span key={index} className={cn("quick-add-match pointer-events-none", ends)}>{segment.text}</span>;
+      const match = phrase(index);
+      return match
+        ? <span key={index} role="button" tabIndex={-1} className={cn("quick-add-match", ends)} data-kind={match.kind} onClick={() => onReject(match)}>{segment.text}</span>
+        : <span key={index} className={cn("quick-add-match pointer-events-none", ends)} data-kind={segment.match ? "label" : undefined}>{segment.text}</span>;
     })}
   </div>;
 }

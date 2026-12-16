@@ -166,10 +166,61 @@ export function labelMention(title: string, caret: number): { start: number; que
   return match ? { start: caret - match[1]!.length - 1, query: match[1]! } : null;
 }
 
-/** The title once a picked mention is removed: the text either side, without a doubled space. */
-export function withoutMention(title: string, mention: { start: number }, caret: number) {
-  const before = title.slice(0, mention.start);
+/** The title once the mention being typed becomes the picked label's `@name `, and the caret after it. */
+export function withMention(title: string, mention: { start: number }, caret: number, name: string) {
+  const before = `${title.slice(0, mention.start)}@${name} `;
   return { title: before + title.slice(caret).replace(/^\s+/, ""), caret: before.length };
+}
+
+/*
+ * A title field shows the task's labels as `@name` tokens (as Todoist): typed or picked there,
+ * kept while editing, and taken out of the title that is saved. The label ids stay the truth.
+ */
+type NamedLabel = { id: string; name: string };
+export interface LabelToken { start: number; end: number; id: string }
+
+/** Each `@name` of a known label: at the start or after a space, and ending at a space or the end. */
+export function labelTokens(title: string, labels: readonly NamedLabel[]): LabelToken[] {
+  // ponytail: assumes lower-casing keeps string length (true outside a few letters such as İ).
+  const lower = title.toLowerCase();
+  const longestFirst = [...labels].sort((a, b) => b.name.length - a.name.length);
+  const tokens: LabelToken[] = [];
+  for (let at = lower.indexOf("@"); at !== -1; at = lower.indexOf("@", at + 1)) {
+    if (at > 0 && !/\s/.test(title[at - 1]!)) continue;
+    const label = longestFirst.find(({ name }) => name && lower.startsWith(name.toLowerCase(), at + 1) && /^(\s|$)/.test(title.slice(at + 1 + name.length)));
+    if (label) tokens.push({ start: at, end: at + 1 + label.name.length, id: label.id });
+  }
+  return tokens;
+}
+
+/** The title without its label tokens (each with one space beside it), except those of `keep`. */
+export function stripLabels(title: string, labels: readonly NamedLabel[], keep: readonly string[] = []) {
+  // By name, so two labels of one name behave as one token.
+  const kept = new Set(labels.filter(label => keep.includes(label.id)).map(label => label.name.toLowerCase()));
+  let out = "", cursor = 0;
+  for (const token of labelTokens(title, labels)) {
+    if (kept.has(title.slice(token.start + 1, token.end).toLowerCase())) continue;
+    out += title.slice(cursor, token.start); cursor = token.end;
+    if (/\s$/.test(out)) out = out.slice(0, -1); else if (cursor < title.length) cursor += 1;
+  }
+  return out + title.slice(cursor);
+}
+
+/** The title with a token for exactly the labels of `ids`: others' tokens removed, missing ones added at the end. */
+export function syncLabels(title: string, labels: readonly NamedLabel[], ids: readonly string[]) {
+  const kept = stripLabels(title, labels, ids);
+  const present = new Set(labelTokens(kept, labels).map(token => kept.slice(token.start + 1, token.end).toLowerCase()));
+  const missing: string[] = [];
+  for (const { id, name } of labels) if (name && ids.includes(id) && !present.has(name.toLowerCase())) { present.add(name.toLowerCase()); missing.push(`@${name}`); }
+  return missing.length ? [kept.trimEnd(), ...missing].filter(Boolean).join(" ") : kept;
+}
+
+/** The label ids after the title was edited: a token typed adds its label, a token removed or broken drops it. Same array when unchanged. */
+export function retoken(before: string, after: string, labels: readonly NamedLabel[], ids: string[]) {
+  const was = new Set(labelTokens(before, labels).map(token => token.id));
+  const now = new Set(labelTokens(after, labels).map(token => token.id));
+  const next = [...ids.filter(id => !was.has(id) || now.has(id)), ...[...now].filter(id => !ids.includes(id))];
+  return next.length === ids.length && next.every((id, index) => id === ids[index]) ? ids : next;
 }
 
 /** How close (px) a dragged card must come to a guide to snap onto it. */

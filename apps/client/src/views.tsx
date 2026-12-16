@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { CalendarDays, ChevronDown, ChevronRight, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Plus, Repeat, Tag, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronRight, Ellipsis, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Pencil, Plus, Repeat, Tag, X } from "lucide-react";
 import {
   dateInputValue, deadlineLabel, dueLabel, isDueToday, isOverdue, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
   todayHeading, todaySections, treeDepths, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto, type TodayDto,
@@ -12,7 +12,7 @@ import { EventRow } from "./calendar-views";
 import type { DraftItemDto } from "./coach";
 import { dayKey } from "./schedule";
 import { goalColorValue } from "./goals";
-import { cn } from "./ui";
+import { Button, cn } from "./ui";
 import { copyText, taskPath } from "./links";
 import { Dropdown, type Option } from "./popover";
 import { ComposerChoices } from "./composer";
@@ -182,12 +182,33 @@ const TaskRowBody = memo(function TaskRowBody({ task, minute, projectName, actio
         <span className="pill project">{projectName ?? "Inbox"}{projectName ? <Hash /> : <Inbox />}</span>
       </div>
     </div>
-    {tools}
-    {actions && <button type="button" className="icon-button row-delete" aria-label={`Delete ${task.title}`} onClick={() => actions.remove(task)}><X /></button>}
+    {/* Over the title line's end (styles.css), so the row's second line runs the full width. */}
+    <span className="row-tools">
+      {tools ?? <RowTools task={task} />}
+      {actions && <button type="button" className="icon-button row-delete" aria-label={`Delete ${task.title}`} onClick={() => actions.remove(task)}><X /></button>}
+    </span>
     {/* At the row's end, centred, as on a new task's dashed row (PendingTaskRow). */}
     {change && <PendingDecide change={change} className={pendingDecideEnd} />}
   </div>;
 });
+
+/**
+ * A row's hover tools (Todoist): edit, any extras of the page (`children`), and the task menu,
+ * which is the row's right-click menu opened under the button. Nothing outside the app shell.
+ */
+export function RowTools({ task, children }: { task: TaskDto; children?: ReactNode }) {
+  const dialog = useContext(TaskDialogs);
+  if (!dialog) return null;
+  const more = (event: MouseEvent<HTMLButtonElement>) => {
+    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.closest("[data-task-id]")?.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left, clientY: bottom, button: 2 }));
+  };
+  return <span className="flex shrink-0 items-start opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 pointer-coarse:hidden" data-row-tools="">
+    <Button variant="ghost" size="icon" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => (dialog.edit ?? dialog.open)(task.id)}><Pencil className="size-5" /></Button>
+    {children}
+    <Button variant="ghost" size="icon" aria-label={`More actions for ${task.title}`} title="More actions" onClick={more}><Ellipsis className="size-5" /></Button>
+  </span>;
+}
 
 /** The small flag after a milestone's title (task rows, board cards, the goal page). */
 export const MilestoneMark = () => <span className="milestone-mark" title="Milestone"><FlagTriangleRight aria-hidden="true" /><span className="sr-only">Milestone</span></span>;
@@ -255,8 +276,9 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       {today.slice(0, Math.max(0, budget - (overdueOpen ? overdue.length : 0))).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} inToday {...tree(task)} />)}
       {planned.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} inToday />)}
       <PendingNewTasks day={dayKey(now)} />
-      {today.length === 0 && overdue.length === 0 && todayEvents.length === 0 && <TodayEmpty finished={done.length > 0} />}
       {composer ?? <span className="composer" aria-disabled="true"><Plus />Add task</span>}
+      {/* Calendar events are not tasks: a day with only events left is still clear. */}
+      {today.length === 0 && overdue.length === 0 && planned.length === 0 && <TodayEmpty finished={done.length > 0} />}
     </section>
     {/* Completed today, like Overdue but closed until opened; a row's checkbox reopens it. */}
     {showDone && done.length > 0 && <section>

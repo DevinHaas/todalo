@@ -16,7 +16,7 @@ import {
   Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "./ui";
 import { dateInputValue, shortDateLabel, treeOrder, type NewTask, type TaskDto } from "./tasks";
-import { Composer, Failure, listTree, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
+import { Composer, Failure, listTree, RowTools as BaseRowTools, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
 import { PendingProjectTasks } from "./pending-changes";
 import { SortableRow, SortableTasks, dragAnnouncements, startTaskSelection, useDragSensors } from "./bulk-views";
 import { reorderAnchor, type ReorderPosition } from "./bulk";
@@ -258,7 +258,7 @@ function GroupHeader({ title, count, collapsed, onToggle, section, sections, onR
 
 function SectionMenu({ section, sections, onRename, onAddAfter, className }: { section: SectionDto; sections: SectionActions; onRename?: () => void; onAddAfter?: () => void; className?: string }) {
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`More actions for section ${section.name}`} className={cn("opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100", className)} />}><Ellipsis /></DropdownMenuTrigger>
+    <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for section ${section.name}`} className={cn("opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100", className)} />}><Ellipsis /></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="min-w-44">
       {onRename && <DropdownMenuItem onClick={onRename}><Pencil />Edit</DropdownMenuItem>}
       {onAddAfter && <DropdownMenuItem onClick={onAddAfter}><Plus />Add section</DropdownMenuItem>}
@@ -277,26 +277,19 @@ function Circle({ task, actions }: { task: TaskDto; actions?: RowActions }) {
     : <span className={className} aria-hidden="true" />;
 }
 
-/** The row's hover tools (Todoist): edit, date, comment, and the task menu. */
+/** The project page's hover tools: the row's edit and menu (views.tsx), with date and comment between. */
 function RowTools({ task, dates }: { task: TaskDto; dates?: DateActions }) {
   const dialog = useContext(TaskDialogs);
-  if (!dialog) return null;
-  const more = (event: MouseEvent<HTMLButtonElement>) => {
-    const { left, bottom } = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.closest("[data-task-id]")?.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left, clientY: bottom, button: 2 }));
-  };
-  return <span className="flex shrink-0 items-start opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 pointer-coarse:hidden" data-row-tools="">
-    <Button variant="ghost" size="icon-xs" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => (dialog.edit ?? dialog.open)(task.id)}><Pencil /></Button>
+  return <BaseRowTools task={task}>
     {dates && <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`Set date for ${task.title}`} title="Set date" />}><CalendarDays /></PopoverTrigger>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={`Set date for ${task.title}`} title="Set date" />}><CalendarDays className="size-5" /></PopoverTrigger>
       <PopoverContent align="end" className="w-56 gap-2 p-2">
         <PopoverTitle className="text-xs-plus font-semibold text-muted-foreground">Date</PopoverTitle>
         <DayInput label={`Date for ${task.title}`} value={task.dueDate} onChange={(day) => dates.due(task, day)} />
       </PopoverContent>
     </Popover>}
-    <Button variant="ghost" size="icon-xs" aria-label={`Comment on ${task.title}`} title="Comment" onClick={() => dialog.open(task.id)}><MessageSquare /></Button>
-    <Button variant="ghost" size="icon-xs" aria-label={`More actions for ${task.title}`} title="More actions" onClick={more}><Ellipsis /></Button>
-  </span>;
+    <Button variant="ghost" size="icon" aria-label={`Comment on ${task.title}`} title="Comment" onClick={() => dialog?.open(task.id)}><MessageSquare className="size-5" /></Button>
+  </BaseRowTools>;
 }
 
 function DayInput({ label, value, onChange, className }: { label: string; value: string | null; onChange: (day: string | null) => void; className?: string }) {

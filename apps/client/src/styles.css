@@ -120,7 +120,9 @@ html[data-titlebar="overlay"] .sidebar-toggle { width: 2rem; height: 2rem; }
 .section-header .text-action { font-size: .75rem; }
 .organizer { display: grid; gap: .5rem; margin: 1rem 0; }
 /* Task rows (task-detail-redesign 03): circle + title, then a metadata line with the project at its end. */
-.task-row { --depth: 0; display: flex; align-items: flex-start; gap: .75rem; min-height: 3rem; padding-block: .5rem; border-bottom: 1px solid var(--border); }
+.task-row { --depth: 0; display: flex; align-items: flex-start; gap: .75rem; min-height: 3rem; padding-block: .5rem;
+  /* The line under a row: straight, and as wide as the row's content (a border would bend round the row's corners). */
+  background: linear-gradient(var(--border), var(--border)) no-repeat .5rem 100% / calc(100% - 1rem) 1px; }
 /* Perf: offscreen rows skip style, layout and paint (lists run to hundreds of rows); `auto` keeps a row's last measured height as its placeholder. */
 .task-row { content-visibility: auto; contain-intrinsic-size: auto 3.25rem; }
 /* Collapsed sub-tasks (Shift+E); the drag handle goes with its row. */
@@ -135,6 +137,11 @@ html[data-titlebar="overlay"] .sidebar-toggle { width: 2rem; height: 2rem; }
 .checkbox[aria-checked="true"]::before, .task-row[data-done] .checkbox::before, .task-row[data-pending="complete"] .checkbox::before { opacity: 1; }
 /* Hover preview (Todoist): the check in the ring's colour before the tap. */
 @media (hover: hover) { button.checkbox:not([aria-checked="true"]):hover::before { background: var(--ring-color); opacity: 1; } }
+/* …drawn from its first point to its last. The stroke only ever moves right, so a left-to-right wipe is the pen's path. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button.checkbox:not([aria-checked="true"]):hover::before { animation: check-draw .28s cubic-bezier(.4, 0, .2, 1) both; }
+}
+@keyframes check-draw { from { clip-path: inset(0 81% 0 0); } to { clip-path: inset(0 18% 0 0); } }
 span.checkbox { position: relative; }
 .row-body { flex: 1; min-width: 0; display: grid; gap: .25rem; }
 .task-title { font-size: 1rem; line-height: 1.5rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
@@ -184,6 +191,13 @@ button.checkbox { position: relative; padding: 0; background: var(--background);
 /* 44px-tall touch target around the 16px legacy box, short of the title link. */
 button.checkbox::after { content: ""; position: absolute; inset: -14px -10px; }
 button.checkbox:hover { border-color: var(--muted-foreground); }
+/* The row's hover buttons lie over the end of the title line (the title keeps clear of them), so
+   the line under it, and its project, reach the row's edge. */
+.task-row { position: relative; --row-tools: 5.5rem; }
+.task-row:has([data-row-tools] > :nth-child(4)) { --row-tools: 9rem; }
+.task-row .task-title { margin-right: var(--row-tools); }
+.row-tools { position: absolute; top: .25rem; right: .5rem; display: flex; align-items: flex-start; }
+@media (hover: none) { .task-row { --row-tools: 2rem; } }
 .row-delete { opacity: 0; color: var(--muted-foreground); }
 .task-row:hover .row-delete, .task-row:focus-within .row-delete { opacity: 1; }
 @media (hover: none) { .row-delete { opacity: 1; } }
@@ -203,7 +217,7 @@ button.composer:hover { color: var(--foreground); }
 .quick-add-backdrop { overflow: hidden; color: transparent; pointer-events: none; }
 .composer-form .quick-add-title input { background: transparent; -webkit-appearance: none; appearance: none; }
 /* 1px halo (not more) so two matches one space apart do not merge into one pill. */
-.quick-add-match { position: relative; z-index: 1; /* padding, and the equal negative margin that keeps it aligned with the input's text: composer.tsx */ background: color-mix(in oklch, var(--brand) 16%, transparent); color: var(--brand); font-weight: inherit; pointer-events: auto; cursor: pointer; }
+.quick-add-match { position: relative; z-index: 1; /* padding, and the equal negative margin that keeps it aligned with the input's text: composer.tsx */ background: color-mix(in oklch, var(--brand) 22%, var(--background)); color: var(--foreground); font-weight: inherit; pointer-events: auto; cursor: pointer; }
 .composer-pills { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .button.small { min-height: 2rem; gap: .375rem; padding: 0 .625rem; font-size: .8125rem; }
 .button.small svg { width: 1rem; height: 1rem; }
@@ -409,6 +423,8 @@ button.display-button:hover, button.layout-label:hover { background: var(--accen
 /* Movable events (calendar-views.tsx): the date button on hover (always on touch), lifted while dragged. */
 .event-date { position: relative; z-index: 1; display: inline-flex; flex-shrink: 0; opacity: 0; }
 .event-block .event-date { position: absolute; top: .125rem; right: .125rem; }
+/* The time ends every row, so times line up whether or not the event can be moved; the date button sits before it. */
+.event-row .event-time { order: 1; }
 .event-row:hover .event-date, .event-block:hover .event-date, .event-date:focus-within { opacity: 1; }
 @media (hover: none) { .event-date { opacity: 1; } }
 [data-dragging] { opacity: .85; box-shadow: var(--shadow-popover, 0 4px 12px rgb(0 0 0 / .15)); cursor: grabbing; }
@@ -545,7 +561,7 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 .selection-hint { margin: 0 0 .75rem; font-size: .875rem; color: var(--muted-foreground); }
 .select-box { width: 1.125rem; height: 1.125rem; min-height: 0; margin: 0; padding: 0; flex-shrink: 0; box-shadow: none; accent-color: var(--primary); }
 /* Selected and keyboard-focused rows tint the whole row (legacy bg-primary/10), never an outline. */
-.task-row[data-selected] { background: var(--row-tint); }
+.task-row[data-selected] { background-color: var(--row-tint); }
 .sortable-row { position: relative; display: flex; align-items: center; margin-left: -1.75rem; background: var(--background); }
 .sortable-row > .task-row { flex: 1; min-width: 0; }
 .sortable-row[data-dragging] { z-index: 1; box-shadow: 0 4px 12px #0000001f; }
@@ -634,8 +650,8 @@ kbd { display: inline-block; min-width: 1.25rem; margin-left: .125rem; padding: 
 /* Focus (a11y) shows as a background, never a border or outline: rows tint whole (legacy selected row), items and the Add task row fill. */
 .task-title:focus-visible, .nav-item:focus-visible, .find-result:focus-visible, .popover-item:focus-visible, .panel-list > button:focus-visible, .date-days button:focus-visible, button.composer:focus-visible { outline: none; }
 /* The row's hairline would sit under the rounded ring as a stray line (the phone rule drops it the same way). */
-.task-row:has(:focus-visible) { background: var(--accent); background-clip: padding-box; border-bottom-color: transparent; border-radius: calc(.5rem * var(--design-corners, 1)); box-shadow: inset 0 0 0 1px oklch(0.55 0.17 260); }
-.task-row[data-selected]:has(:focus-visible) { background: color-mix(in oklch, var(--primary) 16%, transparent); }
+.task-row:has(:focus-visible) { background: var(--accent); background-clip: padding-box; border-radius: calc(.5rem * var(--design-corners, 1)); box-shadow: inset 0 0 0 1px oklch(0.55 0.17 260); }
+.task-row[data-selected]:has(:focus-visible) { background-color: color-mix(in oklch, var(--primary) 16%, transparent); }
 .task-row { margin-inline: -.5rem; padding-inline: calc(.5rem + var(--depth) * 1.75rem) .5rem; border-radius: calc(.375rem * var(--design-corners, 1)); }
 button.composer { border-radius: calc(.375rem * var(--design-corners, 1)); padding-inline: .5rem; margin-inline: -.5rem; width: calc(100% + 1rem); }
 button.composer:focus-visible, .nav-item:focus-visible, .popover-item:focus-visible, .panel-list > button:focus-visible, .date-days button:focus-visible { background: var(--row-tint); color: var(--foreground); }
@@ -1176,6 +1192,8 @@ button.property-value:hover { background: var(--accent); }
 
 /* Quick add: `@` label suggestions under the title, and the ⌘-drag center guides (quick-add-drag.tsx). */
 .mention-menu { left: -1rem; right: -1rem; max-height: 15rem; }
+.sheet-title-field .mention-menu { left: 0; right: 0; }
+:root.dark .quick-add-match { background: color-mix(in oklch, var(--brand) 45%, var(--background)); }
 .mention-menu .popover-item[aria-selected="true"] { background: var(--accent); }
 /* ⌘-drag guides (quick-add-drag.tsx): dotted and muted, a touch stronger while the card is snapped onto one.
    No z-index, so the card (after them in the backdrop) stays on top. */
@@ -1443,6 +1461,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
     background-size: calc(100% - 2.5rem - var(--depth) * 1.75rem) 1px; background-position: right bottom; }
   .task-row:has(:focus-visible) { border-radius: calc(.5rem * var(--design-corners, 1)); background-image: none; }
   .row-delete { display: none; }
+  .task-row { --row-tools: 0rem; }
 
   /* Upcoming, after Todoist's: a month line, a calm week strip, bold day headings with a + (no "Add task" rows). */
   .project-header:has(.upcoming-title), .week-nav, .upcoming-nav { display: none; }
