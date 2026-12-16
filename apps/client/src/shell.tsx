@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AudioLines, CalendarClock, CalendarDays, ChevronDown, FlaskConical, Gift, HelpCircle, Inbox, Keyboard,
-  LineChart, ListFilter, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings, UserRound,
+  AudioLines, ChevronDown, FlaskConical, Gift, Keyboard,
+  LogOut, MessageSquare, PanelLeft, Plus, Settings, UserRound,
 } from "lucide-react";
 import type { Account } from "./session";
+import { NavIcon } from "./nav-icons";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
 import { taskKeys, todayDone, todaySections, type NewTask, type TaskDto, type TodayDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
@@ -256,16 +257,16 @@ export function Shell({ account }: { account: Account }) {
           case "goals": return <GoalsSidebar key={entry} userId={user} adding={addingGoal} onAdding={setAddingGoal} />;
           case "favorites": return <FavoritesSidebar key={entry} userId={user} />;
           case "projects": return <ProjectsSidebar key={entry} userId={user} />;
-          case "search": return <li key={entry}><button type="button" className="nav-item" onClick={() => { setFinding("find"); setMobileOpen(false); }}><Search /><span>Search</span></button></li>;
-          case "inbox": return <li key={entry}><NavLink to="/inbox" className="nav-item"><Inbox /><span>Inbox</span></NavLink></li>;
-          case "today": return <li key={entry}><NavLink to="/today" className="nav-item"><CalendarClock /><span>Today</span>{count > 0 && <span className="nav-badge">{count}</span>}</NavLink></li>;
-          case "upcoming": return <li key={entry}><NavLink to="/upcoming" className="nav-item"><CalendarDays /><span>Upcoming</span></NavLink></li>;
-          case "filters": return <li key={entry}><NavLink to="/filters" className={({ isActive }) => isActive || pathname.startsWith("/labels") ? "nav-item active" : "nav-item"}><ListFilter /><span>Filters & Labels</span></NavLink></li>;
-          case "reporting": return <li key={entry}><NavLink to="/reporting" className="nav-item"><LineChart /><span>Reporting</span></NavLink></li>;
+          case "search": return <li key={entry}><button type="button" className="nav-item" onClick={() => { setFinding("find"); setMobileOpen(false); }}><NavIcon name="search" /><span>Search</span></button></li>;
+          case "inbox": return <li key={entry}><NavLink to="/inbox" className="nav-item"><NavIcon name="inbox" /><span>Inbox</span></NavLink></li>;
+          case "today": return <li key={entry}><NavLink to="/today" className="nav-item"><NavIcon name="today" /><span>Today</span>{count > 0 && <span className="nav-badge">{count}</span>}</NavLink></li>;
+          case "upcoming": return <li key={entry}><NavLink to="/upcoming" className="nav-item"><NavIcon name="upcoming" /><span>Upcoming</span></NavLink></li>;
+          case "filters": return <li key={entry}><NavLink to="/filters" className={({ isActive }) => isActive || pathname.startsWith("/labels") ? "nav-item active" : "nav-item"}><NavIcon name="filters" /><span>Filters & Labels</span></NavLink></li>;
+          case "reporting": return <li key={entry}><NavLink to="/reporting" className="nav-item"><NavIcon name="reporting" /><span>Reporting</span></NavLink></li>;
           case "more": return null; // retired (personalization-dto retiredSidebarEntries): sidebarOrder never yields it
         }
       })}</nav>
-      <a className="nav-item help" {...helpCenter} onClick={click => { setMobileOpen(false); helpCenter.onClick(click); }}><HelpCircle /><span>Help & resources</span></a>
+      <a className="nav-item help" {...helpCenter} onClick={click => { setMobileOpen(false); helpCenter.onClick(click); }}><NavIcon name="help" /><span>Help & resources</span></a>
     </aside>
     <SidebarResizer />
     <div className="inset">
@@ -393,7 +394,7 @@ function AccountMenu({ account, onNavigate, onProfile }: { account: Account; onN
         return <>
           <Link role="menuitem" className="popover-item" to="/profile" onClick={() => { close(false); onNavigate(); }}><UserRound /><span>Profile</span><ProfileMenuLevel userId={userId} className={right} /></Link>
           <button type="button" role="menuitem" className="popover-item" onClick={() => { close(false); onNavigate(); openSettings(); }}>
-            <Settings /><span>Settings</span>{settingsKeys.length > 0 && <span className={right}><ShortcutKeys bindings={settingsKeys.slice(0, 1)} /></span>}
+            <NavIcon name="settings" /><span>Settings</span>{settingsKeys.length > 0 && <span className={right}><ShortcutKeys bindings={settingsKeys.slice(0, 1)} /></span>}
           </button>
           {divider}
           <button type="button" role="menuitem" className="popover-item" onClick={show("whats-new")}><Gift /><span>What's new</span></button>

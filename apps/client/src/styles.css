@@ -58,6 +58,44 @@ html[data-titlebar="overlay"] .sidebar-toggle { width: 2rem; height: 2rem; }
 .sidebar-nav > section > [data-slot="sidebar-section-header"] { margin-bottom: .125rem; }
 .nav-item.active { background: var(--color-brand-tint); color: var(--color-brand-tint-foreground); font-weight: 500; }
 .nav .muted .nav-item { opacity: .5; }
+/* Animated sidebar icons (nav-icons.tsx): stacked SVG layers in one perspective box, so a layer can turn in 3D. */
+.nav-icon { position: relative; display: inline-block; width: 1em; height: 1em; flex: none; font-size: 1rem; perspective: 3em; }
+.nav-icon > svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The Inbox arrow's halo matches whatever is behind the icon (--icon-bg), so it cuts the tray's lid open. */
+.nav-item { --icon-bg: var(--sidebar); }
+.nav-item.active { --icon-bg: var(--color-brand-tint); }
+.nav-item:hover:not([aria-disabled]) { --icon-bg: var(--sidebar-accent); }
+.ni-tray { transform-origin: 50% 83%; }
+.ni-arrow { opacity: 0; }
+.ni-halo { stroke: var(--icon-bg, var(--sidebar)); stroke-width: 6; }
+.ni-clock, .ni-hands { transform-origin: 66.67% 66.67%; }
+.ni-line path { stroke-dasharray: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .nav-icon { --ni-ease: cubic-bezier(.65, 0, .25, 1); }
+  .play > .ni-search { animation: ni-search .85s var(--ni-ease); } /* spins on the handle's own axis */
+  .play > .ni-tray { animation: ni-tray 1s var(--ni-ease); }
+  .play > .ni-arrow { animation: ni-arrow 1s var(--ni-ease); }
+  .play > .ni-cal { animation: ni-recede .9s var(--ni-ease); }
+  .play > .ni-clock { animation: ni-coin .9s var(--ni-ease); }
+  .play > .ni-hands { animation: ni-hands .9s var(--ni-ease); }
+  .play .ni-day { animation: ni-day .3s calc(var(--i) * .07s) backwards; }
+  .play > .ni-bar { animation: ni-bar .35s calc(var(--i) * .12s) var(--ni-ease) backwards; }
+  .play > .ni-line path { animation: ni-draw .6s var(--ni-ease); }
+  .play > .ni-help { animation: ni-coin .8s var(--ni-ease); }
+  .play .ni-hop { animation: ni-hop .3s .7s var(--ni-ease); }
+  .play > .ni-gear { animation: ni-gear .7s var(--ni-ease); }
+}
+@keyframes ni-search { to { transform: rotate3d(1, 1, 0, 360deg); } }
+@keyframes ni-tray { 0%, 100% { transform: none; } 28%, 72% { transform: rotateX(38deg); } }
+@keyframes ni-arrow { 0%, 20% { opacity: 0; transform: translateY(-.1em); } 42%, 68% { opacity: 1; transform: none; } 85%, 100% { opacity: 0; transform: translateY(.06em); } }
+@keyframes ni-recede { 50% { transform: translateZ(-.7em); } }
+@keyframes ni-coin { to { transform: rotateY(360deg); } }
+@keyframes ni-hands { to { transform: rotateY(360deg) rotate(360deg); } }
+@keyframes ni-day { 0% { stroke-width: 0; } 60% { stroke-width: 3.4; } }
+@keyframes ni-bar { from { opacity: 0; transform: translateY(-.14em); } }
+@keyframes ni-draw { from { stroke-dashoffset: -1; } } /* negative: draws from the path's end, so the line climbs */
+@keyframes ni-hop { 50% { transform: translateY(-2px); } }
+@keyframes ni-gear { to { transform: rotate(120deg); } }
 .nav-badge { margin-left: auto; font-size: .75rem; font-weight: 500; padding-right: .25rem; }
 .nav-beta { margin-left: auto; border-radius: calc(.25rem * var(--design-corners, 1)); background: var(--accent); padding: 0 .25rem; font-size: 10px; font-weight: 600; }
 .help { margin-top: auto; color: var(--muted-foreground); }
@@ -1535,6 +1573,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   }
   .sidebar-nav :is(.nav-item, section > a, section > button) > svg, .sidebar > .help > svg { width: 1.375rem !important; height: 1.375rem !important; flex: none; }
   .sidebar-nav .nav-item > svg, .sidebar > .help > svg { color: var(--color-brand); }
+  .sidebar-nav .nav-item > .nav-icon, .sidebar > .help > .nav-icon { font-size: 1.375rem; color: var(--color-brand); }
   .sidebar-nav .nav-item.active { background: none; color: var(--foreground); }
   .sidebar > .help { border-radius: 1.5rem !important; }
   /* A heading's own actions (Add goal): a comfortable tap target. */
