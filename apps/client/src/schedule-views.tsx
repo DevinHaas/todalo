@@ -5,7 +5,7 @@
 import { blockedByPlan } from "./paywall";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, Plus, X } from "lucide-react";
 import { isDueToday, isOverdue, type TaskDto } from "./tasks";
 import {
   DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate, smartOrder,
@@ -24,7 +24,7 @@ import { startTaskSelection } from "./bulk-views";
 import { useRowBudget } from "./views";
 import { CoachMark, PendingConflict, PendingDecide } from "./pending-changes";
 import type { DraftConflict } from "../../../packages/server/src/drafts";
-import { usePhone } from "./mobile-nav";
+import { startCapture, usePhone } from "./mobile-nav";
 import { DisplaySheet, type DisplaySheetRow } from "./display-sheet";
 
 type Display = DisplaySettings & { set(change: Partial<DisplaySettings>): void };
@@ -189,6 +189,7 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
   onReschedule?: (ids: string[]) => void;
 }) {
   const { showCompleted } = useDisplay();
+  const phone = usePhone();
   const [overdueOpen, setOverdueOpen] = useState(true);
   const [activeDay, setActiveDay] = useState(() => dayKey(now));
   const [range, setRange] = useState(() => upcomingWindow(now));
@@ -294,11 +295,15 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
         </div>
         {overdueOpen && take(overdue).map(slots.row)}
       </section>}
-      {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key}>
-        <h2 className="section-heading muted">{labels.day(day, now)}</h2>
+      {/* The phone (styles.css): a day with something on it keeps its heading at the top while it scrolls by; + adds a task on that day. */}
+      {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key} data-busy={busy.has(key) || undefined}>
+        {phone ? <div className="day-head">
+          <h2 className="section-heading muted">{labels.day(day, now)}</h2>
+          <button type="button" aria-label={`Add task on ${labels.day(day, now)}`} onClick={() => { const start = new Date(day); start.setHours(0, 0, 0, 0); startCapture(start.toISOString()); }}><Plus /></button>
+        </div> : <h2 className="section-heading muted">{labels.day(day, now)}</h2>}
         {eventDays.get(key)?.map(event => <EventRow key={event.id} event={event} />)}
         {take(dayTasks).map(slots.row)}
-        {composer(day)}
+        {!phone && composer(day)}
       </section>)}
       {!allShown && <div ref={more} className="h-px" aria-hidden="true" />}
       {allShown && later.length > 0 && <section><h2 className="section-heading muted">Later</h2>{later.map(slots.row)}</section>}

@@ -18,14 +18,18 @@ const phone = {
 export const usePhone = () => useSyncExternalStore(phone.subscribe, phone.get, () => false);
 
 const CAPTURE = "todalo:capture";
-/** Opens Add task (the shell listens): the + button lives in the Coach bar while one is connected. */
-export const startCapture = () => { primeKeyboard(); window.dispatchEvent(new Event(CAPTURE)); };
+/**
+ * Opens Add task (the shell listens): the + button lives in the Coach bar while one is connected.
+ * A date (ISO; Upcoming's + on a day) starts the task on that day; anything else (it is also used
+ * as a click handler) leaves the date to the shell.
+ */
+export const startCapture = (dueDate?: unknown) => { primeKeyboard(); window.dispatchEvent(new CustomEvent(CAPTURE, { detail: typeof dueDate === "string" ? dueDate : undefined })); };
 /**
  * iOS raises the keyboard only for a focus made inside the tap itself, and quick add's field
  * mounts after it. A hidden field takes the focus now (keyboard starts sliding up with the
  * sheet) and hands it to the real one, which keeps the keyboard up.
  */
-function primeKeyboard() {
+export function primeKeyboard() {
   if (!matchMedia("(pointer: coarse)").matches) return;
   const primer = document.createElement("input");
   primer.setAttribute("aria-hidden", "true");
@@ -39,11 +43,11 @@ function primeKeyboard() {
   primer.addEventListener("blur", () => primer.remove(), { once: true });
   setTimeout(() => primer.remove(), 5000);
 }
-export function useCaptureRequests(onCapture: () => void) {
+export function useCaptureRequests(onCapture: (dueDate?: string) => void) {
   const latest = useRef(onCapture);
   latest.current = onCapture;
   useEffect(() => {
-    const listener = () => latest.current();
+    const listener = (event: Event) => latest.current((event as CustomEvent<string | undefined>).detail);
     window.addEventListener(CAPTURE, listener);
     return () => window.removeEventListener(CAPTURE, listener);
   }, []);

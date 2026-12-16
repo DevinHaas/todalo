@@ -12,13 +12,15 @@ const ITEMS = "button:not(:disabled), input:not(:disabled)";
  * the composer or dialog around it stays open, and focus returns to the button.
  * The panel flips above, or to the right edge, when it would leave the screen.
  */
-export function Popover({ label, trigger, className, triggerClassName = "chip", role = "dialog", after, data, children }: {
+export function Popover({ label, trigger, className, triggerClassName = "chip", role = "dialog", after, data, startOpen = false, children }: {
   /** The button's accessible name (its text is decoration). */
   label: string; trigger: ReactNode; className?: string; triggerClassName?: string;
   /** `menu` panels are a roving list: arrow keys move between their buttons. */
   role?: "dialog" | "menu";
   /** Sits inside the anchor after the button (a chip's clear ×). */
   after?: ReactNode; data?: DataAttributes;
+  /** Opens once mounted (the composer's Labels chip, added from its + menu). */
+  startOpen?: boolean;
   children: (close: (refocus?: boolean) => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -26,6 +28,8 @@ export function Popover({ label, trigger, className, triggerClassName = "chip", 
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = (refocus = true) => { setOpen(false); if (refocus) button.current?.focus(); };
+  // After mount, not as the initial state: the panel's placement reads the anchor.
+  useEffect(() => { if (startOpen) setOpen(true); }, [startOpen]);
 
   useEffect(() => {
     if (!open) return;

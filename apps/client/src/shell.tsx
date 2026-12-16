@@ -74,10 +74,10 @@ const startOfToday = () => { const day = new Date(); day.setHours(0, 0, 0, 0); r
 /** Desktop widths where the sidebar would squeeze the page: it starts collapsed. */
 const NARROW = "(min-width: 768px) and (max-width: 1023px)";
 
-/** Legacy sidebar quick add: an undated task goes to the Inbox. */
-function QuickAdd({ userId, onClose }: { userId: string; onClose: () => void }) {
+/** Quick add: `dueDate` null is an undated task, which goes to the Inbox. */
+function QuickAdd({ userId, dueDate, onClose }: { userId: string; dueDate: string | null; onClose: () => void }) {
   const { create } = useTaskWrites(userId);
-  return <Composer variant="modal" dueDate={() => null} onCancel={onClose} onCreate={async (task) => { await create.mutateAsync(task); onClose(); }} />;
+  return <Composer variant="modal" dueDate={() => dueDate} onCancel={onClose} onCreate={async (task) => { await create.mutateAsync(task); onClose(); }} />;
 }
 
 const connectionCopy = { online: "", offline: "You're offline. Changes can't be saved until you reconnect.", unreachable: "Can't reach todalo. Changes can't be saved right now." };
@@ -197,7 +197,7 @@ export function Shell({ account }: { account: Account }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   // The phone's Profile, as a sheet over Browse: pulled down, Browse is right there again.
   const [profileOpen, setProfileOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ dueDate: string | null } | null>(null);
   // A narrow window collapses the sidebar, a wide one opens it again (the toggle still overrides in between).
   const [collapsed, setCollapsed] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
   useEffect(() => {
@@ -212,7 +212,7 @@ export function Shell({ account }: { account: Account }) {
   const goalsShown = useGoalsShown(account.user.id);
   const today = useQuery(reads.today(account.user.id));
   useFeedbackBoard(account);
-  useCaptureRequests(() => { setMobileOpen(false); setAdding(true); });
+  useCaptureRequests((dueDate) => { setMobileOpen(false); capture(dueDate); });
   // The Jump to widget's Browse button (links.ts LINK_ACTIONS).
   useEffect(() => {
     const browse = () => setMobileOpen(true);
@@ -229,6 +229,8 @@ export function Shell({ account }: { account: Account }) {
   const layout = useSidebarLayout(account.user.id);
   const { pathname } = useLocation();
   const projectPage = pathname.startsWith("/projects");
+  // Add task: on Today it starts dated today; a day's + in Upcoming brings its own date.
+  const capture = (dueDate?: string) => setAdding({ dueDate: dueDate ?? (pathname === "/today" ? startOfToday() : null) });
   useEffect(() => { if (pathname === "/upcoming") markStep("upcoming"); }, [pathname]);
   const phone = usePhone();
   const openSettings = useOpenSettings();
@@ -243,7 +245,7 @@ export function Shell({ account }: { account: Account }) {
       <h1 className="page-title browse-title">Browse</h1>
       <AccountMenu account={account} onNavigate={() => setMobileOpen(false)} onProfile={() => setProfileOpen(true)} />
       <div className="add-row">
-        <button type="button" className="add-task" onClick={() => { setAdding(true); setMobileOpen(false); }}><Plus /><span>Add task</span></button>
+        <button type="button" className="add-task" onClick={() => { capture(); setMobileOpen(false); }}><Plus /><span>Add task</span></button>
         <Link to="/ramble" className="icon-button brand" aria-label="Open Ramble"><AudioLines /></Link>
         {/* The phone's Browse: Settings sits in this group, top right (styles.css). */}
         <button type="button" className="icon-button browse-settings" aria-label="Settings" onClick={() => openSettings()}><Settings /></button>
@@ -295,11 +297,11 @@ export function Shell({ account }: { account: Account }) {
     <CoachChatHost userId={account.user.id} />
     <PlanningHost userId={account.user.id} />
     {profileOpen && <ProfileSheet account={account} onClose={() => setProfileOpen(false)} onLeave={() => { setProfileOpen(false); setMobileOpen(false); }} />}
-    {adding && <QuickAdd userId={account.user.id} onClose={() => setAdding(false)} />}
+    {adding && <QuickAdd userId={account.user.id} dueDate={adding.dueDate} onClose={() => setAdding(null)} />}
     <LiveUpdates userId={account.user.id} />
     <CriteriaConfirmHost />
     {finding && <QuickFind userId={account.user.id} sectionsOnly={finding === "sections"} onClose={() => setFinding(null)} />}
-    <KeyboardCommands userId={account.user.id} onCapture={() => setAdding(true)}
+    <KeyboardCommands userId={account.user.id} onCapture={() => capture()}
       // Hidden Goals: the key passes on.
       onNewGoal={() => { if (!goalsShown) return false; setCollapsed(false); setMobileOpen(true); setAddingGoal(true); }} onFind={(sectionsOnly) => setFinding(sectionsOnly ? "sections" : "find")}
       onSidebar={() => window.matchMedia("(max-width: 767px)").matches ? setMobileOpen(open => !open) : setCollapsed(closed => !closed)} />
