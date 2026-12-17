@@ -7,8 +7,8 @@ export interface SearchStore {
   verify(headers: Headers): Promise<string | null>;
   /** getTasksForUser: every task of the user, sortOrder. */
   tasks(userId: string): Promise<TaskRecord[]>;
-  /** getTaskTitles: every task's ID and title (Quick Find lists nothing else). */
-  titles(userId: string): Promise<{ id: string; title: string }[]>;
+  /** getTaskTitles: every task's ID, title, place and status (Quick Find lists nothing else). */
+  titles(userId: string): Promise<{ id: string; title: string; projectId: string | null; sectionId?: string | null; status: string }[]>;
   /** The user's projects by name and sections by sortOrder, name (Quick Find). */
   projects(userId: string): Promise<{ id: string; name: string }[]>;
   sections(userId: string): Promise<{ id: string; projectId: string | null; name: string }[]>;

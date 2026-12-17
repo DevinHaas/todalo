@@ -8,7 +8,7 @@ import {
   browserTaskTransport, dueLabel, editedTask, inboxTasks, operationId, taskKeys, taskMutations, todayHeading, todaySections,
   type NewTask, type TaskDetails, type TaskDto, type TaskTransport, type TodayDto,
 } from "./tasks";
-import { Composer, TaskEditor, TaskView, TodayView } from "./views";
+import { Composer, TaskEditor, TodayView } from "./views";
 import { dateInputValue, localInstant, repeatChoice, repeatLabel, timeInputValue, treeDepths, treeOrder } from "./tasks";
 
 const local = (day: number, hours = 0, minutes = 0) => new Date(2026, 9, day, hours, minutes).toISOString();
@@ -141,13 +141,6 @@ describe("Today and task screens", () => {
     expect(full).not.toContain("A clear day ahead");
   });
 
-  it("renders a read-only task and a not-found state for inaccessible IDs", () => {
-    const detail = render(createElement(TaskView, { state: { status: "success", error: null, data: task("t", { title: "Plan", description: "Line 1\nLine 2", priority: 2, dueDate: local(4, 14, 30) }) }, onRetry: noop }));
-    expect(detail).toContain("Plan");
-    expect(detail).toContain("Priority 2 · Due 4 Oct 14:30");
-    expect(detail).not.toContain("<input");
-    expect(render(createElement(TaskView, { state: { status: "success", data: null, error: null }, onRetry: noop }))).toContain("Task not found");
-  });
 });
 
 describe("browser task writes", () => {
@@ -400,12 +393,6 @@ describe("task editor", () => {
     expect(render(createElement(TaskEditor, { task: task("t"), onSave: async () => {}, onClose: noop }))).toContain('aria-label="Add date"');
   });
 
-  it("offers editing on the task page and shows the repeat rule", () => {
-    const html = render(createElement(TaskView, { state: { status: "success", data: task("t", { dueDate: local(5), recurrence: { n: 1, unit: "month", basedOn: "scheduled", until: null } }), error: null }, onRetry: noop, onEdit: noop }));
-    expect(html).toContain("Edit task details");
-    expect(html).toContain("Due 5 Oct · Every month");
-    expect(render(createElement(TaskView, { state: { status: "success", data: task("t"), error: null }, onRetry: noop }))).not.toContain("Edit task details");
-  });
 });
 
 describe("treeOrder matches the previous (quadratic) definition", () => {

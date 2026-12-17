@@ -17,6 +17,7 @@ import { goalKeys, type GoalsDto } from "./goals";
 import { ritualKeys, type RitualsDto } from "./rituals";
 import { openRitual } from "./ritual-screens";
 import { adjacentRow, detectPlatform, dispatchCommands, isEditable, keyboardKeys, loadPaletteMemory, modalOpen, paletteCommands, rememberCommand, savePaletteMemory, togglePin, type ClientCommandId, type PaletteCommand, type PaletteMemory } from "./keyboard";
+import { QuickFind } from "./search-screens";
 import { CommandPalette, ShortcutHelp, ShortcutSettings, TaskMenu, type TaskMenuAction } from "./keyboard-views";
 import { collapsedTasks } from "./views";
 import { MAX_SUBTASK_DEPTH } from "../../../packages/db/src/task-parent-validation";
@@ -221,6 +222,10 @@ export const taskNeighbour = (id: string, step: -1 | 1): string | undefined => {
  * dialog or menu is open, during IME composition, or already handled (dnd-kit)
  * never run commands; macOS app-menu keys are reserved in the shared registry.
  */
+/** Opens the ⌘K bar from outside the keyboard layer (the sidebar's Search). */
+export const FIND_EVENT = "todalo:find";
+export const openFind = () => window.dispatchEvent(new Event(FIND_EVENT));
+
 export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGoal }: { userId: string; onCapture: () => void; onSidebar: () => void; onFind: (sectionsOnly?: boolean) => void; onNewGoal: () => void | boolean }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -230,7 +235,14 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
   const [status, setStatus] = useState<string | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   // ⌘P: the commands that apply where it opened, and the element to give focus back to.
-  const [palette, setPalette] = useState<{ commands: PaletteCommand[]; opener: HTMLElement | null } | null>(null);
+  const [palette, setPalette] = useState<{ find: boolean; commands: PaletteCommand[]; opener: HTMLElement | null } | null>(null);
+  // The sidebar's Search opens the ⌘K bar too (FIND_EVENT).
+  const findOpener = useRef<() => void>(() => {});
+  useEffect(() => {
+    const open = () => findOpener.current();
+    window.addEventListener(FIND_EVENT, open);
+    return () => window.removeEventListener(FIND_EVENT, open);
+  }, []);
   const [memory, setMemory] = useState<PaletteMemory>(() => loadPaletteMemory(userId));
   const remember = (next: PaletteMemory) => { setMemory(next); savePaletteMemory(userId, next); };
   const handlers = useRef<Partial<Record<ClientCommandId, () => void | boolean>>>({});
@@ -326,19 +338,23 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
       toasts.add({ id, title: `${name} is off`, description: "Turn it on in Settings › Rituals to start it from here.",
         actionProps: { children: "Open settings", onClick: () => { toasts.close(id); latest.current.openSettings("rituals"); } } });
     };
+    const openPalette = (find: boolean) => setPalette({
+      find, opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      commands: paletteCommands(handlers.current, {
+        global: true, view: true, task: Boolean(activeRow() ?? document.querySelector(":is(main, [data-plan]) [data-task-id][data-selected]")),
+        editor: Boolean(editorForm()), "quick-add": Boolean(inComposerTitle()), project: Boolean(document.querySelector("main [data-project-action]")),
+        upcoming: Boolean(document.querySelector("main .upcoming")), calendar: Boolean(document.querySelector("main .calendar")),
+      // ⌘K's own entries would only reopen it.
+      }).filter(command => !find || (command.id !== "general.quick-find" && command.id !== "general.search")),
+    });
+    findOpener.current = () => openPalette(true);
     handlers.current = {
       "general.capture": () => latest.current.onCapture(), "goal.create": () => latest.current.onNewGoal(), "general.ramble": go("/ramble"), "navigation.ui": go("/ui"), "general.sidebar": () => latest.current.onSidebar(),
       "general.help": openHelp, "navigation.help": openHelp,
-      "general.search": () => latest.current.onFind(), "general.quick-find": () => latest.current.onFind(),
+      // ⌘K and Search: one bar for tasks, projects, sections and every command (search-views QuickFindDialog).
+      "general.search": () => openPalette(true), "general.quick-find": () => openPalette(true),
       // Task commands need a focused row (or a selection), composer and editor keys their form, page keys their page.
-      "general.command-palette": () => setPalette({
-        opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-        commands: paletteCommands(handlers.current, {
-          global: true, view: true, task: Boolean(activeRow() ?? document.querySelector(":is(main, [data-plan]) [data-task-id][data-selected]")),
-          editor: Boolean(editorForm()), "quick-add": Boolean(inComposerTitle()), project: Boolean(document.querySelector("main [data-project-action]")),
-          upcoming: Boolean(document.querySelector("main .upcoming")), calendar: Boolean(document.querySelector("main .calendar")),
-        }),
-      }),
+      "general.command-palette": () => openPalette(false),
       // ⌘R / Ctrl+R: the toolbar's Sync now (consumed, so the page never reloads).
       "general.sync": () => press(document, "[data-sync-now]"),
       "navigation.inbox": go("/inbox"), "navigation.sections": () => latest.current.onFind(true), "navigation.today": go("/today"), "navigation.upcoming": go("/upcoming"), "navigation.projects": go("/projects"),
@@ -618,7 +634,9 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
     {status && <p role="status" className="keyboard-notice">{status}</p>}
     {syncError && <div role="status" className="shortcut-sync">{syncError} <button type="button" className="text-action" onClick={() => openSettings("keyboard-shortcuts")}>Shortcut settings</button></div>}
     {menu && <TaskMenu title={menu.querySelector(TITLE)?.textContent ?? ""} onChoose={closeMenu} onClose={() => closeMenu()} />}
-    {palette && <CommandPalette commands={palette.commands} bindings={id => effectiveBindings(id, effective, platform)} memory={memory}
+    {palette?.find && <QuickFind userId={userId} commands={palette.commands} recent={memory.recent} bindings={id => effectiveBindings(id, effective, platform)}
+      onCommand={closePalette} onClose={() => closePalette()} />}
+    {palette && !palette.find && <CommandPalette commands={palette.commands} bindings={id => effectiveBindings(id, effective, platform)} memory={memory}
       onRun={closePalette} onPin={id => remember(togglePin(memory, id))} onClose={() => closePalette()} />}
     {help && <ShortcutHelp bindings={id => effectiveBindings(id, effective, platform)} onClose={close}
       onCustomize={() => { setHelp(false); openSettings("keyboard-shortcuts"); }} />}

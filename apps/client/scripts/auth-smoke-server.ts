@@ -121,6 +121,7 @@ const app = createAuthRoutes(auth).use(qaCalendarRoutes({ verify: verifySession,
   // Ticket 18: the same shared search rules over this user's memory rows.
   verify: verifySession,
   tasks: async (userId) => tasks.filter(item => item.userId === userId),
+  titles: async (userId) => tasks.filter(item => item.userId === userId).map(({ id, title, projectId, sectionId, status }) => ({ id, title, projectId, sectionId, status })),
   projects: async (userId) => projects.filter(item => item.userId === userId).sort((a, b) => a.name.localeCompare(b.name)),
   sections: async (userId) => sections.filter(item => item.userId === userId).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
 })).use(qaAttachmentRoutes({ verify: verifySession, allowedOrigins: new Set([clientOrigin]), projects, tasks, attachments })).use(createTaskRoutes({

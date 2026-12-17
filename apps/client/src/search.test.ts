@@ -7,7 +7,7 @@ import { browserSearchTransport, searchKeys } from "./search";
 import { QuickFindDialog, SearchView } from "./search-views";
 import { copyTaskLink, copyText, followNativeLinks, openRoute, taskPath } from "./links";
 import { taskMutations, type TaskDto, type TaskTransport } from "./tasks";
-import { TaskEditor, TaskView } from "./views";
+import { TaskEditor } from "./views";
 import { AccountTransportError } from "./errors";
 
 const task = (id: string, extra: Partial<TaskDto> = {}) => ({
@@ -48,17 +48,26 @@ describe("search transport", () => {
 
 describe("search views", () => {
   const items = [
-    { id: "t1", title: "Plan trip", href: "/tasks/t1", kind: "Task" as const },
+    { id: "t1", title: "Plan trip", href: "/tasks/t1", kind: "Task" as const, where: "Travel / Ideas" },
     { id: "p1", title: "Plans", href: "/projects/p1", kind: "Project" as const },
+    { id: "s1", title: "Ideas", href: "/projects/p1#section-s1", kind: "Section" as const, where: "Travel" },
   ];
-  it("render the legacy Quick Find dialog with every item before typing", () => {
-    const html = render(createElement(QuickFindDialog, { state: success({ items }), onRetry: noop, onOpen: noop, onClose: noop }));
-    expect(html).toContain("Quick Find");
-    expect(html).toContain('aria-label="Search tasks, projects and sections"');
-    expect(html).toContain('href="/tasks/t1"');
-    expect(html).toContain(">Project<");
-    expect(html).toContain('href="/search?q="');
-    expect(render(createElement(QuickFindDialog, { state: success({ items: [] }), onRetry: noop, onOpen: noop, onClose: noop }))).toContain("No results.");
+  const commands = [{ id: "navigation.inbox" as const, name: "Navigation: Go to Inbox", group: "Navigation" }, { id: "general.sync" as const, name: "General: Sync now", group: "General" }];
+  it("render the ⌘K bar with navigation, projects and commands before typing, no title", () => {
+    const html = render(createElement(QuickFindDialog, { state: success({ items }), commands, onRetry: noop, onOpen: noop, onClose: noop }));
+    expect(html).not.toContain("Quick Find");
+    expect(html).toContain('placeholder="Search or type a command…"');
+    expect(html.indexOf("Go to Inbox")).toBeLessThan(html.indexOf("Plans"));
+    expect(html.indexOf("Plans")).toBeLessThan(html.indexOf("Sync now"));
+    expect(html).not.toContain("Plan trip");
+    expect(html).toContain('aria-selected="true"');
+  });
+  it("lists a section's place in Navigate sections", () => {
+    const html = render(createElement(QuickFindDialog, { state: success({ items }), sectionsOnly: true, onRetry: noop, onOpen: noop, onClose: noop }));
+    expect(html).toContain("Ideas");
+    expect(html).toContain(">Travel<");
+    expect(html).not.toContain("Plan trip");
+    expect(render(createElement(QuickFindDialog, { state: success({ items: [] }), sectionsOnly: true, onRetry: noop, onOpen: noop, onClose: noop }))).toContain("No results.");
   });
   it("render the legacy /search page with its count and rows", () => {
     const html = render(createElement(SearchView, { query: "plan", state: success({ query: "plan", tasks: [task("t1", { title: "Plan trip" })] }), onSearch: noop, onRetry: noop }));
@@ -78,10 +87,6 @@ describe("search views", () => {
     const html = render(createElement(TaskEditor, { ...props, navigation: { previous: false, next: true, go: noop } }));
     expect(html).toMatch(/data-navigate="-1" aria-label="Previous task" title="Previous task" disabled=""/);
     expect(html).toMatch(/data-navigate="1" aria-label="Next task" title="Next task">/);
-  });
-  it("link the task page to its collection: the project, else the Inbox", () => {
-    expect(render(createElement(TaskView, { state: success(task("a")), onRetry: noop }))).toMatch(/href="\/inbox"[^>]*>Open task collection/);
-    expect(render(createElement(TaskView, { state: success(task("a", { projectId: "p 1" })), onRetry: noop }))).toMatch(/href="\/projects\/p%201"[^>]*>Open task collection/);
   });
 });
 

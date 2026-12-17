@@ -9,7 +9,7 @@ const task = (id: string, userId: string, extra: Partial<TaskRecord> = {}): Task
 });
 const tasks = [
   task("alice-report", "alice", { title: "Write report" }),
-  task("alice-call", "alice", { title: "Call", description: "About the REPORT" }),
+  task("alice-call", "alice", { title: "Call", description: "About the REPORT", projectId: "work", sectionId: "doing" }),
   task("bob-report", "bob", { title: "Bob's secret report" }),
 ];
 const done = [task("alice-done", "alice", { status: "done", completedAt: new Date("2026-12-01T10:00:00Z") }), task("bob-done", "bob", { status: "done", completedAt: new Date("2026-12-02T10:00:00Z") })];
@@ -18,7 +18,7 @@ const sections = [{ id: "doing", userId: "alice", projectId: "work", name: "Repo
 const app = createSearchRoutes({
   verify: async (headers) => headers.get("authorization")?.replace("Bearer ", "") ?? null,
   tasks: async (userId) => tasks.filter(item => item.userId === userId),
-  titles: async (userId) => tasks.filter(item => item.userId === userId).map(({ id, title }) => ({ id, title })),
+  titles: async (userId) => tasks.filter(item => item.userId === userId).map(({ id, title, projectId, sectionId, status }) => ({ id, title, projectId, sectionId, status })),
   projects: async (userId) => projects.filter(item => item.userId === userId),
   sections: async (userId) => sections.filter(item => item.userId === userId),
   completed: async (userId, before) => done.filter(item => item.userId === userId && (!before || item.completedAt! < before)),
@@ -65,10 +65,10 @@ describe("search routes", () => {
   it("list only the session user's Quick Find items", async () => {
     const { items } = await (await get("/find", "alice")).json() as FindDto;
     expect(items).toEqual([
-      { id: "alice-report", title: "Write report", href: "/tasks/alice-report", kind: "Task" },
-      { id: "alice-call", title: "Call", href: "/tasks/alice-call", kind: "Task" },
+      { id: "alice-report", title: "Write report", href: "/tasks/alice-report", kind: "Task", where: "Inbox" },
+      { id: "alice-call", title: "Call", href: "/tasks/alice-call", kind: "Task", where: "Reports / Report drafts" },
       { id: "work", title: "Reports", href: "/projects/work", kind: "Project" },
-      { id: "doing", title: "Report drafts", href: "/projects/work#section-doing", kind: "Section" },
+      { id: "doing", title: "Report drafts", href: "/projects/work#section-doing", kind: "Section", where: "Reports" },
     ]);
   });
 });

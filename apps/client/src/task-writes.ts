@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { metadataReads, tasks } from "./runtime";
+import { metadataReads, rituals, tasks } from "./runtime";
+import { ritualKeys, ritualMutations, type RitualsDto } from "./rituals";
 import { taskUrl } from "./links";
 import { operationId, taskKeys, taskMutations, type TaskDto, type TodayDto } from "./tasks";
 import { datedDetails, detailsOf } from "./schedule";
@@ -20,6 +21,9 @@ export function useTaskWrites(userId: string) {
   const remove = useMutation(writes.remove);
   const update = useMutation(writes.update);
   // Stable (TanStack's mutate is), so memoised rows keep it between renders.
+  // Ticking a ritual's own item (Check-in, Evening review) counts as doing that ritual today.
+  const ritualWrites = useMemo(() => ritualMutations(rituals, cache, userId), [cache, userId]);
+  const { mutate: recordRitual } = useMutation({ mutationFn: ritualWrites.record, meta: { action: () => "mark the ritual done" } });
   const { mutateAsync: completeTask } = complete, { mutate: removeTask } = remove, { mutate: updateTask } = update;
   const actions = useMemo<RowActions>(() => {
     const current = (id: string) => cache.getQueryData<TodayDto>(taskKeys.today(userId))?.tasks.find(task => task.id === id);
@@ -43,10 +47,14 @@ export function useTaskWrites(userId: string) {
           completion.then(() => reopen(task), () => {});
         } } });
         completion.catch(() => toasts.close(id));
+        // After the completion saves: recording first would move the item on, and completing it then would skip a day.
+        const state = cache.getQueryData<RitualsDto>(ritualKeys.all(userId));
+        const kind = (["checkIn", "eveningReview"] as const).find(kind => state?.[kind].taskId === task.id && !state[kind].status);
+        if (state && kind) completion.then(() => recordRitual({ kind, period: state[kind].period, status: "completed", ratings: [] }), () => {});
       },
       remove: (task) => removeTask(task),
     };
-  }, [cache, userId, completeTask, removeTask, updateTask]);
+  }, [cache, userId, completeTask, removeTask, updateTask, recordRitual]);
   // Failures are toasted (toasts.ts); screens show no inline write banner.
   return { create, complete, remove, update, actions };
 }

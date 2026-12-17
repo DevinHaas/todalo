@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from "react-router";
+import { OPEN_TASK } from "./links";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines, ChevronDown, FlaskConical, Gift, Keyboard,
@@ -10,22 +11,21 @@ import { NavIcon } from "./nav-icons";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
 import { taskKeys, todayDone, todaySections, type NewTask, type TaskDto, type TodayDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
-import { Composer, TaskDialogs, TaskEditor, TaskTree, TaskView, TodayView, type RowActions, type TaskDialog } from "./views";
+import { Composer, TaskDialogs, TaskEditor, TaskTree, TodayView, type TaskDialog } from "./views";
 import { useEditorExtras, useTaskWrites } from "./task-writes";
 import { useTaskSheet } from "./task-sheet-screen";
 import { DisplayMenu, DisplayProvider, LayoutSwitcher, useDisplay, useShownTasks } from "./schedule-views";
 import { planLocked } from "./paywall";
 import { TodayCalendar, TodayPlan } from "./schedule-screens";
 import { BoardScreen } from "./board-screens";
-import { TaskAttachmentsScreen } from "./attachment-screens";
-import { TaskOrganizerScreen, useOrganizationMutations } from "./organization-screens";
+import { useOrganizationMutations } from "./organization-screens";
 import { Popover } from "./popover";
 import { EventMoves, LiveUpdates, SyncRow, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
 import { appVersion, lastSeenKey, showWhatsNew } from "./releases";
 import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
 import { ShortcutKeys } from "./keyboard-views";
 import { QuickFind } from "./search-screens";
-import { KeyboardCommands, taskNeighbour, useCommandBindings } from "./keyboard-screens";
+import { KeyboardCommands, openFind, taskNeighbour, useCommandBindings } from "./keyboard-screens";
 import { TaskContextMenu } from "./task-menu";
 import { PrimaryTimeBanner } from "./nudge-screens";
 import { useOpenSettings } from "./settings-nav";
@@ -144,8 +144,10 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
   const pending = useMemo(() => pendingChanges(coachConnected && coachOpen ? openDrafts ?? [] : [], decidePending), [coachConnected, coachOpen, openDrafts, decidePending]);
   // Opening a ritual's item (Check-in, Evening review; list row, schedule block) starts that ritual instead.
   const ritualItems = useRitualTaskIds(userId);
-  const { pathname } = useLocation();
-  useEffect(() => { setId(null); setInserting(null); setEditing(null); }, [pathname]);
+  const location = useLocation();
+  const { pathname } = location;
+  // A `/tasks/:id` link lands here with `openTask` (TaskScreen): its sheet opens over the page.
+  useEffect(() => { setId((location.state as { openTask?: string } | null)?.openTask ?? null); setInserting(null); setEditing(null); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // The mutations' functions, not their results (a new object each render), so the dialog
   // context below stays the same between renders and memoised rows keep it.
   const create = writes.create.mutateAsync, update = writes.update.mutateAsync, reorganize = organize.mutateAsync;
@@ -157,6 +159,12 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
     if (ritual) { openRitual(ritual); return; }
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setInserting(null); setEditing(null); setId(next);
   }, []);
+  // ⌘K's task results open the sheet here, over whatever page it was called from.
+  useEffect(() => {
+    const listener = (event: Event) => open((event as CustomEvent<string>).detail);
+    window.addEventListener(OPEN_TASK, listener);
+    return () => window.removeEventListener(OPEN_TASK, listener);
+  }, [open]);
   const edit = useCallback((next: string) => { setInserting(null); setEditing(next); }, []);
   const dialog = useMemo<TaskDialog>(() => ({
     open, edit,
@@ -259,7 +267,7 @@ export function Shell({ account }: { account: Account }) {
           case "goals": return <GoalsSidebar key={entry} userId={user} adding={addingGoal} onAdding={setAddingGoal} />;
           case "favorites": return <FavoritesSidebar key={entry} userId={user} />;
           case "projects": return <ProjectsSidebar key={entry} userId={user} />;
-          case "search": return <li key={entry}><button type="button" className="nav-item" onClick={() => { setFinding("find"); setMobileOpen(false); }}><NavIcon name="search" /><span>Search</span></button></li>;
+          case "search": return <li key={entry}><button type="button" className="nav-item" onClick={() => { openFind(); setMobileOpen(false); }}><NavIcon name="search" /><span>Search</span></button></li>;
           case "inbox": return <li key={entry}><NavLink to="/inbox" className="nav-item"><NavIcon name="inbox" /><span>Inbox</span></NavLink></li>;
           case "today": return <li key={entry}><NavLink to="/today" className="nav-item"><NavIcon name="today" /><span>Today</span>{count > 0 && <span className="nav-badge">{count}</span>}</NavLink></li>;
           case "upcoming": return <li key={entry}><NavLink to="/upcoming" className="nav-item"><NavIcon name="upcoming" /><span>Upcoming</span></NavLink></li>;
@@ -340,31 +348,10 @@ export function TodayScreen({ account }: { account: Account }) {
     composer={<Composer dueDate={startOfToday} onCreate={(task) => writes.create.mutateAsync(task)} />} />;
 }
 
-export function TaskScreen({ account }: { account: Account }) {
+/** `/tasks/:id` (shared and notification links): Today with that task's sheet open; closing it leaves Today. */
+export function TaskScreen() {
   const { id = "" } = useParams();
-  const navigate = useNavigate();
-  const query = useQuery(reads.task(account.user.id, id));
-  const writes = useTaskWrites(account.user.id);
-  // Legacy TaskDetailPage opens the edit dialog on arrival; closing it keeps the page.
-  const [closedFor, setClosedFor] = useState<string | null>(null);
-  // Save and add above/below: the editor closes and a composer adds next to this task.
-  const [inserting, setInserting] = useState<{ edge: "above" | "below"; task: TaskDto } | null>(null);
-  const actions: RowActions = {
-    complete: writes.actions.complete,
-    remove: (task) => writes.remove.mutate(task, { onSuccess: () => navigate("/today", { replace: true }) }),
-  };
-  // The editor's label checkboxes (without the list it keeps the task's labels) and task link.
-  const extras = useEditorExtras(account.user.id, id);
-  const sheet = useTaskSheet(account, query.data, () => navigate("/today", { replace: true }));
-  const editor = inserting?.task.id === id ? <InsertComposer edge={inserting.edge} task={inserting.task} onCreate={(task) => writes.create.mutateAsync(task)} onClose={() => setInserting(null)} />
-    : closedFor !== id && query.data && <TaskEditor key={id} task={query.data} labels={extras.labels} shareUrl={extras.shareUrl} onClose={() => setClosedFor(id)} {...sheet}
-    onSave={(details) => writes.update.mutateAsync({ id, details })}
-    onOpen={(other) => navigate(`/tasks/${encodeURIComponent(other)}`)}
-    onInsert={(edge) => { setClosedFor(id); setInserting({ edge, task: query.data! }); }} />;
-  return <TaskView state={query} onRetry={() => void query.refetch()} actions={actions}
-    onEdit={() => setClosedFor(null)} editor={editor}
-    organize={(task) => <TaskOrganizerScreen userId={account.user.id} task={task} />}
-    attachments={<TaskAttachmentsScreen userId={account.user.id} taskId={id} />} />;
+  return <Navigate to="/today" replace state={{ openTask: id }} />;
 }
 
 const right = "ml-auto pl-3 text-xs text-muted-foreground";

@@ -3,6 +3,9 @@ import { nativeAccountError } from "./errors";
 
 // Task links (ticket 18). The legacy URL is `<origin>/tasks/<encodeURIComponent(id)>`.
 export const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`;
+/** Opens a task's sheet over the current page (shell.tsx TaskDialogHost listens). */
+export const OPEN_TASK = "todalo:open-task";
+export const openTask = (id: string) => window.dispatchEvent(new CustomEvent(OPEN_TASK, { detail: id }));
 
 /**
  * The shareable https link. The browser uses its own origin (legacy copyTaskUrl);

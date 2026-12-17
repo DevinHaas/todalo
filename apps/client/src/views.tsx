@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useEffect, useState, useSyncExternalSt
 import { Link } from "react-router";
 import { CalendarDays, ChevronDown, ChevronRight, Ellipsis, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Pencil, Plus, Repeat, Tag, X } from "lucide-react";
 import {
-  dateInputValue, deadlineLabel, dueLabel, isDueToday, isOverdue, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
+  dateInputValue, deadlineLabel, isDueToday, isOverdue, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
   todayHeading, todaySections, treeDepths, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto, type TodayDto,
 } from "./tasks";
 import { AccountTransportError } from "./errors";
@@ -19,7 +19,7 @@ import { ComposerChoices } from "./composer";
 import { MilestoneTasks, TaskGoals, subtasksOf, treeIndex, useTaskTree, type TaskGoal } from "./task-tree";
 import { GoalIcon } from "./goal-views";
 import { CoachMark, PendingAttachments, PendingChip, PendingConflict, PendingDecide, PendingNewTasks, PendingSubtaskRows, changesDate, landsOn, pendingDecideEnd, pendingRowClass, usePendingChanges } from "./pending-changes";
-import { CalendarSkeleton, TaskDetailSkeleton, TaskListSkeleton } from "./skeletons";
+import { CalendarSkeleton, TaskListSkeleton } from "./skeletons";
 import { TodayEmpty } from "./today-empty";
 
 // Pure screen views: no runtime/transport imports, so they render in tests.
@@ -288,40 +288,6 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       {doneOpen && done.map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} />)}
     </section>}
   </div></div>;
-}
-
-export function TaskView({ state, onRetry, actions, attachments, onEdit, editor, organize }: {
-  state: ReadState<TaskDto | null>; onRetry: () => void; actions?: RowActions; attachments?: ReactNode;
-  /** Opens the edit dialog (rendered as `editor`); without it the page stays read-only. */
-  onEdit?: () => void; editor?: ReactNode;
-  /** Ticket 13: Move / Nest / Unnest for the loaded task. */
-  organize?: (task: TaskDto) => ReactNode;
-}) {
-  let body: ReactNode;
-  if (state.status === "pending") body = <TaskDetailSkeleton />;
-  else if (state.status === "error") body = <Failure error={state.error} onRetry={onRetry} />;
-  else if (!state.data) body = <><h1 className="page-title">Task not found</h1><p className="state">This task does not exist or you do not have access to it.</p></>;
-  else {
-    const task = state.data;
-    const meta = [`Priority ${task.priority}`, task.dueDate && `Due ${dueLabel(task.dueDate)}`, task.recurrence && repeatLabel(task.recurrence), task.deadline && `Deadline ${deadlineLabel(task.deadline)}`].filter(Boolean).join(" · ");
-    body = <>
-      <h1 className="page-title">{task.title}</h1>
-      {task.status === "done" && <p>Completed task</p>}
-      {task.description && <p className="description">{task.description}</p>}
-      <p>{meta}</p>
-      {attachments}
-      {(actions || onEdit) && <div className="task-actions">
-        {onEdit && <button type="button" className="button" onClick={onEdit}>Edit task details</button>}
-        {actions && task.status !== "done" && <button type="button" className="button outline" onClick={() => actions.complete(task)}>Complete task</button>}
-        {actions && <button type="button" className="button destructive" onClick={() => actions.remove(task)}>Delete task</button>}
-      </div>}
-      {organize?.(task)}
-      {editor}
-    </>;
-  }
-  // Legacy "Open task collection": the task's project, else the Inbox.
-  const collection = state.data ? state.data.projectId ? `/projects/${encodeURIComponent(state.data.projectId)}` : "/inbox" : null;
-  return <article className="task-detail">{body}{collection && <Link className="text-action" to={collection}>Open task collection</Link>}<Link className="text-action" to="/today">Back to Today</Link></article>;
 }
 
 // The task sheet (detail and edit dialog) lives in task-sheet.tsx.

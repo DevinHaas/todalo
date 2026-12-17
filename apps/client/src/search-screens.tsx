@@ -1,17 +1,24 @@
+import type { ComponentProps } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { Account } from "./session";
 import { searchReads } from "./runtime";
+import { openTask } from "./links";
 import { searchQuery } from "./search";
 import { QuickFindDialog, ReportingView, SearchView, revealHash } from "./search-views";
 import { useCollection } from "./metadata-screens";
 
 /** Mounted only while open, so every opening refetches the user's items (legacy layout data). */
-export function QuickFind({ userId, sectionsOnly, onClose }: { userId: string; sectionsOnly?: boolean; onClose: () => void }) {
+export function QuickFind({ userId, onClose, ...rest }: { userId: string; onClose: () => void } & Pick<ComponentProps<typeof QuickFindDialog>, "sectionsOnly" | "commands" | "recent" | "bindings" | "onCommand">) {
   const navigate = useNavigate();
   const query = useQuery(searchReads.find(userId));
-  return <QuickFindDialog sectionsOnly={sectionsOnly} state={query} onRetry={() => void query.refetch()} onClose={onClose}
-    onOpen={(href) => { navigate(href); revealHash(href); }} />;
+  return <QuickFindDialog {...rest} state={query} onRetry={() => void query.refetch()} onClose={onClose}
+    onOpen={(href) => {
+      // A task opens its sheet over the page ⌘K was called from; the page itself stays.
+      const task = /^\/tasks\/([^/?#]+)$/.exec(href);
+      if (task) return openTask(decodeURIComponent(task[1]!));
+      navigate(href); revealHash(href);
+    }} />;
 }
 
 /** /search?q= — legacy search page; the query lives in the URL so refresh and links keep it. */

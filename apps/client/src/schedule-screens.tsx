@@ -20,7 +20,7 @@ import {
   sameDay, scheduledDetails, startOfDay, startOfWeek, unscheduledDetails,
 } from "./schedule";
 import { PlanSidebar, planRitual, useTaskDrag, type PlanRowData } from "./plan-views";
-import { Button, cn } from "./ui";
+import { Button } from "./ui";
 import { isDueToday, isOverdue, shortDateLabel, taskKeys, type TaskDto, type TodayDto } from "./tasks";
 import { subtasksOf } from "./task-tree";
 import { toasts } from "./toasts";
@@ -171,9 +171,8 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
   const count = planGroupOrder.reduce((sum, group) => sum + groups[group].length, 0);
   const shown = sidebarOpen || Boolean(ritual);
   // The phone: a quiet filled pill beside the Today title (schedule-views portals it there), no outline
-  // or panel icon (the plan opens as a bottom sheet there); the count beside the label, red when some is overdue.
-  const overdue = groups.overdue.length > 0;
-  slots.toolbar = <PlanEntry scope={scope ?? "day"} open={shown} count={count} overdue={overdue ? groups.overdue.length : 0} onClick={() => setSidebarOpen(open => !open)} />;
+  // or panel icon (the plan opens as a bottom sheet there). No count: what "to plan" covers has no clear line.
+  slots.toolbar = <PlanEntry scope={scope ?? "day"} open={shown} onClick={() => setSidebarOpen(open => !open)} />;
   // 2026-12 Plan mode: the Coach bar offers to plan what this sidebar shows (a pill by Sprout, a chip in the bar).
   const freeMinutes = freeMinutesLeft(tasks, events, scope === "week" ? addDays(startOfWeek(now, 1), 7) : addDays(startOfDay(now), 1), now);
   usePlanOffer(enabled && shown && coachDraft.connected ? {
@@ -223,14 +222,12 @@ function usePlanner(userId: string, tasks: TaskDto[], writes: ReturnType<typeof 
  * Its panel icon fills from the right as the sidebar slides in, with the sidebar's own
  * duration and easing (page.tsx `slide`), and empties as it closes. The phone shows a pill.
  */
-export function PlanEntry({ scope, open, count, overdue = 0, onClick }: { scope: "day" | "week"; open: boolean; count?: number; overdue?: number; onClick(): void }) {
+export function PlanEntry({ scope, open, onClick }: { scope: "day" | "week"; open: boolean; onClick(): void }) {
   // One look open or closed: the icon's filled pane says the sidebar is open, no grey "pressed" fill.
   return <Button type="button" variant="outline" size="sm" aria-pressed={open} aria-expanded={open}
-    aria-label={`${scope === "week" ? "Plan the week" : "Plan today"}${count !== undefined ? `, ${count} task${count === 1 ? "" : "s"}` : ""}${overdue ? `, ${overdue} overdue` : ""}`}
     data-schedule-action="plan" onClick={onClick}
     className="rounded-full aria-pressed:bg-[color:var(--color-field)] aria-expanded:bg-[color:var(--color-field)] max-md:aria-pressed:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:aria-expanded:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:h-9 max-md:gap-1.5 max-md:border-transparent max-md:bg-[color-mix(in_srgb,var(--color-foreground)_6%,transparent)] max-md:px-3.5 max-md:text-[0.9375rem] max-md:font-semibold max-md:text-foreground">
     {scope === "week" ? "Plan the week" : "Plan today"}
-    {count !== undefined && count > 0 && <span className={cn("tabular-nums", overdue ? "text-destructive" : "text-muted-foreground")}>{count}</span>}
     <PanelIcon open={open} />
   </Button>;
 }
