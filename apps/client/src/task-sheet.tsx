@@ -16,7 +16,7 @@ import { releaseFocus } from "./software-keyboard";
 import { copyText, taskPath } from "./links";
 import { Calendar, Dropdown, Popover } from "./popover";
 import { DateSheet, dayValue, repeatOptions, type DateFields } from "./date-sheet";
-import { Composer, ComposerChoices, priorityOptions, SmartDates, TitleHighlights, useLabelMention } from "./composer";
+import { Composer, ComposerChoices, DiscardDialog, priorityOptions, SmartDates, TitleHighlights, useLabelMention } from "./composer";
 import { parseTitle, rejectPhrase, savedPhrases, titlePhrases } from "./quick-add";
 import { ancestorsOf, subtaskRows, subtasksOf, TaskTree } from "./task-tree";
 import { CoachMark, PendingAttachments, pendingFrame, usePendingChanges } from "./pending-changes";
@@ -115,6 +115,7 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   const [writing, setWriting] = useState(false);
   const [moving, setMoving] = useState(false);
   const [dating, setDating] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [syncing, setSyncing] = useState(0);
   // Smart quick add in the title, as ⌘E's: the task's own phrases stay text, new ones highlight and apply on Save.
   const smartDates = useContext(SmartDates);
@@ -276,7 +277,9 @@ export function TaskEditor({ task, labels, shareUrl, onSave, onClose, onInsert, 
   return <div className="dialog-backdrop task-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="dialog task-editor task-sheet" tabIndex={-1} ref={sheet} {...handlers} data-writing={editing || undefined}
       // On the dialog, so Escape closes it with focus anywhere in it (popovers and the quick add stop their own).
-      onKeyDown={(event) => { if (event.key === "Escape") close(); }} data-region="task-sheet">
+      // Unsaved edits ask first (the confirm is portaled, so its own Escape is not the sheet's).
+      onKeyDown={(event) => { if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) { if (dirty) setDiscarding(true); else close(); } }} data-region="task-sheet">
+      <DiscardDialog open={discarding} onKeep={() => setDiscarding(false)} onDiscard={() => { setDiscarding(false); load(task); close(); }} />
       <div className="task-sheet-grab" aria-hidden="true" />
       {/* Not a <form>: the sub-task quick add is one, and a nested form's submit never reaches React (WebKit). */}
       <div ref={releaseFocus} className="sheet-form">

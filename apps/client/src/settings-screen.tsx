@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { metadata as metadataWrites, metadataReads, projectReads, settings, settingsReads } from "./runtime";
+import { metadata as metadataWrites, metadataReads, organizationReads, projectReads, projects as projectWrites, settings, settingsReads } from "./runtime";
+import { projectMutations } from "./projects";
 import { metadataMutations } from "./metadata";
 import { settingsMutations } from "./settings";
 import { ComposerChoices, SmartDates } from "./composer";
@@ -17,11 +18,14 @@ export function SmartDatesProvider({ userId, children }: { userId: string; child
 export function ComposerChoicesProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const projects = useQuery(projectReads.list(userId));
   const metadata = useQuery(metadataReads.list(userId));
+  // Every project's sections, for the title's `#project/section` menu (the Move dialog's read).
+  const destinations = useQuery(organizationReads.destinations(userId));
   const cache = useQueryClient();
   const value = useMemo(() => ({
-    projects: projects.data, labels: metadata.data?.labels,
+    projects: projects.data, labels: metadata.data?.labels, sections: destinations.data?.sections,
     createLabel: (id: string, name: string) => metadataMutations(metadataWrites, cache, userId).createLabel(id, { name, color: null, favorite: false }),
-  }), [projects.data, metadata.data, cache, userId]);
+    createProject: (name: string) => projectMutations(projectWrites, cache, userId).create({ name }),
+  }), [projects.data, metadata.data, destinations.data, cache, userId]);
   return <ComposerChoices.Provider value={value}>{children}</ComposerChoices.Provider>;
 }
 

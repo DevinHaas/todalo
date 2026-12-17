@@ -289,7 +289,7 @@ export function PlanSidebar({ groups, projects, projectId, onProject, slots, rit
       <Button type="button" variant="ghost" size="sm" className="-ml-2 self-start font-normal text-muted-foreground hover:text-brand" data-plan-action="add" onClick={slots.onAdd}>
         <Plus className="text-brand" />Add task</Button>
     </div>
-    {ritual && <div className="sticky bottom-0 mt-auto flex justify-end border-t border-border-subtle bg-background py-2">
+    {ritual && <div className="sticky bottom-0 mt-auto flex justify-end border-t border-border-subtle bg-background py-2" data-ritual-footer="">
       <Button type="button" size="sm" disabled={ritual.pending} onClick={ritual.onDone} data-ritual-action="done">Done</Button>
     </div>}
   </RightSidebar>;

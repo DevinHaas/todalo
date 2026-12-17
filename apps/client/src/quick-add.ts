@@ -93,11 +93,13 @@ export interface ComposerOrigin { projectId: string | null; sectionId: string | 
  * composer's createTask did), and the section and position only apply in the
  * project the composer was opened in — the picker moving the task elsewhere drops them.
  */
-export function composerFields(metadata: ComposerMetadata, projectId: string | null, origin: ComposerOrigin): Partial<NewTask> {
-  const home = projectId === origin.projectId;
+export function composerFields(metadata: ComposerMetadata, projectId: string | null, origin: ComposerOrigin,
+  /** A section picked with `#` (default: the origin's, in its project). */
+  sectionId = projectId === origin.projectId ? origin.sectionId : null): Partial<NewTask> {
+  const home = projectId === origin.projectId && sectionId === origin.sectionId;
   return {
     ...(projectId && { projectId }),
-    ...(home && origin.sectionId && { sectionId: origin.sectionId }),
+    ...(sectionId && { sectionId }),
     ...(metadata.priority !== 4 && { priority: metadata.priority }),
     ...(metadata.deadline && { deadline: localInstant(metadata.deadline) }),
     ...(metadata.labelIds.length > 0 && { labelIds: metadata.labelIds }),
@@ -161,9 +163,15 @@ export function repeatPresetsFor(anchor: Date): { label: string; recurrence: Rec
 }
 
 /** The `@label` being typed at the caret: `@` at the start or after a space, then no spaces. */
-export function labelMention(title: string, caret: number): { start: number; query: string } | null {
-  const match = /(?:^|\s)@([^\s@]*)$/.exec(title.slice(0, caret));
+export function labelMention(title: string, caret: number, sigil: "@" | "#" = "@"): { start: number; query: string } | null {
+  const match = new RegExp(`(?:^|\\s)${sigil}([^\\s${sigil}]*)$`).exec(title.slice(0, caret));
   return match ? { start: caret - match[1]!.length - 1, query: match[1]! } : null;
+}
+
+/** The title once the `#query` being typed is taken out (a picked project shows on its chip instead), and the caret there. */
+export function withoutMention(title: string, mention: { start: number }, caret: number) {
+  const before = title.slice(0, mention.start), after = title.slice(caret);
+  return { title: before + (!before || before.endsWith(" ") ? after.replace(/^\s+/, "") : after), caret: before.length };
 }
 
 /** The title once the mention being typed becomes the picked label's `@name `, and the caret after it. */

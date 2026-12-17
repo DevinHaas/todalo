@@ -260,6 +260,8 @@ html[data-glass] .settings-pane-head, html[data-glass] body::before {
 /* The schedule's sticky head (dates, all-day lane) can be most of the view and already sits on the page's
    glass: frost only (hours scrolling under it blur), no second fill that would turn it near-solid. */
 html[data-glass] .schedule-head { background: transparent; -webkit-backdrop-filter: var(--design-frost); backdrop-filter: var(--design-frost); }
+/* The Check-in's sticky Done bar: the same, or its opaque fill shows as a dark strip on the sidebar's glass. */
+html[data-glass] [data-ritual-footer] { background: transparent; -webkit-backdrop-filter: var(--design-frost); backdrop-filter: var(--design-frost); }
 html[data-glass] .schedule-head:has(> .all-day.single) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Fills that only matched the opaque page: clear, or they show as solid strips on the glass or grain. */
 html[data-glass] :is(.sortable-row, .sidebar-setting):not([data-dragging]), html[data-glass] .settings-nav,

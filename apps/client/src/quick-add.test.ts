@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialSyncState, syncQuickAddFields } from "@todalo/ramble/quick-add-sync";
-import { composerFields, dueDateLabel, fromDateValue, labelMention, labelTokens, parseTitle, quickAddTask, quickDateOptions, retoken, stripLabels, syncLabels, withMention, quickDates, fitOnScreen, rejectPhrase, repeatPresetsFor, savedPhrases, snapToGuides, titlePhrases,
+import { composerFields, dueDateLabel, fromDateValue, labelMention, labelTokens, parseTitle, quickAddTask, quickDateOptions, retoken, stripLabels, syncLabels, withMention, withoutMention, quickDates, fitOnScreen, rejectPhrase, repeatPresetsFor, savedPhrases, snapToGuides, titlePhrases,
   type RejectedPhrases } from "./quick-add";
 
 const now = new Date(2026, 9, 15, 10); // Thursday 15 Oct 2026
@@ -60,6 +60,10 @@ describe("composer metadata and destination", () => {
     expect(composerFields(blank, "errands", { projectId: "work", sectionId: "doing", placement: { edge: "top" } })).toEqual({ projectId: "errands" });
     expect(composerFields(blank, null, { projectId: "work", sectionId: "doing", placement: { edge: "bottom" } })).toEqual({});
   });
+  it("sends a section picked with #, and keeps the position only in the composer's own section", () => {
+    expect(composerFields(blank, "errands", { projectId: "work", sectionId: "doing", placement: { edge: "top" } }, "shops")).toEqual({ projectId: "errands", sectionId: "shops" });
+    expect(composerFields(blank, "work", { projectId: "work", sectionId: "doing", placement: { edge: "top" } }, "later")).toEqual({ projectId: "work", sectionId: "later" });
+  });
 });
 
 describe("date popover quick dates", () => {
@@ -87,6 +91,16 @@ describe("date popover quick dates", () => {
     expect(end("x for 1 hour")).toBe("18:15");
     expect(parseTitle("x for 1h 3 people", true, none, now).matches.map(match => match.text)).toEqual([]);
     expect(parseTitle("x 17:00 for 1h 30min", true, none, now)).toMatchObject({ startTime: "17:00", endTime: "18:30" });
+  });
+});
+
+describe("#project mentions", () => {
+  it("finds the #word at the caret and takes it out of the title", () => {
+    expect(labelMention("Buy milk #Er", 12, "#")).toEqual({ start: 9, query: "Er" });
+    expect(labelMention("Buy milk @Er", 12, "#")).toBeNull();
+    expect(withoutMention("Buy milk #Er", { start: 9 }, 12)).toEqual({ title: "Buy milk ", caret: 9 });
+    expect(withoutMention("Buy #Er milk", { start: 4 }, 7)).toEqual({ title: "Buy milk", caret: 4 });
+    expect(withoutMention("#Er milk", { start: 0 }, 3)).toEqual({ title: "milk", caret: 0 });
   });
 });
 

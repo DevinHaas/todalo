@@ -1,7 +1,7 @@
 import { primeKeyboard, usePhone } from "./mobile-nav";
 import { createPortal } from "react-dom";
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type Ref, type SetStateAction } from "react";
-import { AlarmClock, AlignLeft, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, Goal, Hash, Inbox, Plus, Tag, X } from "lucide-react";
+import { AlarmClock, AlignLeft, ArrowUp, AudioLines, Calendar1, CalendarIcon, Check, Flag, GalleryVertical, Goal, Hash, Inbox, Plus, Tag, X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router";
 import type { QuickAddMatch } from "@todalo/ramble/quick-add";
 import {
@@ -12,13 +12,14 @@ import type { Recurrence } from "@todalo/ramble/recurrence";
 import { dateInputValue, localInstant, operationId, timeInputValue, type NewTask, type Placement, type TaskDetails, type TaskDto } from "./tasks";
 import {
   composerFields, dateValue, dueDateLabel, fromDateValue, fromRecurrenceDto, labelMention, labelTokens, parseTitle, quickAddTask, quickDates, rejectPhrase, retoken, savedPhrases, scheduleOf, seedState,
-  stripLabels, syncLabels, toRecurrenceDto, withMention, type LabelToken, type RejectedPhrases,
+  stripLabels, syncLabels, toRecurrenceDto, withMention, withoutMention, type LabelToken, type RejectedPhrases,
 } from "./quick-add";
 import { CHARCOAL } from "./metadata";
 import { Calendar, Dropdown, Popover, type Option } from "./popover";
 import { releaseFocus } from "./software-keyboard";
 import { inlineError, toasts } from "./toasts";
-import { cn } from "./ui";
+import { openPaywall, projectLimitReached } from "./paywall";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, cn } from "./ui";
 import { LinesSkeleton } from "./skeletons";
 import { DatePicker, DateSheet, type DateFields } from "./date-sheet";
 import { DraggableDialog } from "./quick-add-drag";
@@ -38,8 +39,12 @@ export const SmartDates = createContext(false);
  * Additional actions (ComposerChoicesProvider). Until they load the picker
  * offers Inbox and the composer's own project, and labels show as loading.
  */
-export interface Choice { id: string; name: string; color?: string | null }
-export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[]; /** Creates the label a title's `@name` asks for, under this id. */ createLabel?(id: string, name: string): Promise<unknown> }>({});
+export interface Choice { id: string; name: string; color?: string | null; archived?: boolean }
+export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[];
+  /** Every project's sections (projectId null: the Inbox's), for the title's `#` menu. */
+  sections?: { id: string; projectId: string | null; name: string }[];
+  /** Creates the project a title's `#name` asks for; the server gives its id. */
+  createProject?(name: string): Promise<{ id: string }>; /** Creates the label a title's `@name` asks for, under this id. */ createLabel?(id: string, name: string): Promise<unknown> }>({});
 const NO_LABELS: Choice[] = [];
 
 /**
@@ -109,6 +114,89 @@ export function useLabelMention({ title, labelIds, onType, onSync }: {
       {options.map((option, index) => <div key={typeof option === "string" ? "" : option.id} id={`${id}-${index}`} role="option" aria-selected={index === highlighted} className="popover-item"
         onPointerDown={(event) => { event.preventDefault(); pick(option); }} onPointerEnter={() => setActive(index)}>
         {typeof option === "string" ? <span>Label not found. <strong>Create {option}</strong></span> : <><Tag style={{ color: option.color ?? CHARCOAL }} />{option.name}</>}
+      </div>)}
+    </div>,
+  };
+}
+
+/**
+ * Escape with unsaved changes (a composer, the task sheet) asks first. Discard has the focus, so Enter
+ * discards; Escape or Keep editing goes back to the draft.
+ */
+export function DiscardDialog({ open, onDiscard, onKeep }: { open: boolean; onDiscard(): void; onKeep(): void }) {
+  const discard = useRef<HTMLButtonElement>(null);
+  return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onKeep(); }}>
+    <AlertDialogContent size="sm" initialFocus={discard}>
+      <AlertDialogHeader><AlertDialogTitle>Discard changes?</AlertDialogTitle>
+        <AlertDialogDescription>Your unsaved changes will be lost.</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Keep editing</AlertDialogCancel>
+        <AlertDialogAction ref={discard} variant="destructive" onClick={onDiscard} data-discard="">Discard</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
+/** A place the title's `#` menu picks: Inbox (projectId null), a project, or one of their sections. */
+interface Place { projectId: string | null; sectionId: string | null; name: string; color?: string | null; /** "Create <name>": no project has that name. */ create?: true }
+
+/**
+ * `#` in the add composer's title, as Todoist: opens Inbox and the projects, each with its sections,
+ * that match what follows; picking one takes the `#query` out of the title and sets the project chip.
+ */
+function useProjectMention({ title, enabled, onTitle, onPick, onCreate }: {
+  title: string; enabled: boolean; onTitle(title: string, caret: number): void; onPick(projectId: string | null, sectionId: string | null): void;
+  /** "Create <name>" was picked. */
+  onCreate(name: string): void;
+}) {
+  const { projects, sections, createProject } = useContext(ComposerChoices);
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const id = useId();
+  const found = enabled ? labelMention(title, caret, "#") : null;
+  const mention = found && found.start !== dismissed ? found : null;
+  const query = mention?.query.toLowerCase() ?? "";
+  const hit = (name: string) => name.toLowerCase().includes(query);
+  const homes = [{ id: null as string | null, name: "Inbox", color: null as string | null | undefined }, ...(projects ?? []).filter(project => !project.archived)];
+  // A project shows when it or one of its sections matches; its sections when they or it match.
+  const options: Place[] = mention ? homes.flatMap(home => {
+    const inner = (sections ?? []).filter(section => section.projectId === home.id);
+    if (!hit(home.name) && !inner.some(section => hit(section.name))) return [];
+    return [{ projectId: home.id, sectionId: null, name: home.name, color: home.color },
+      ...inner.filter(section => hit(home.name) || hit(section.name)).map(section => ({ projectId: home.id, sectionId: section.id, name: section.name }))];
+  }) : [];
+  // As the `@` menu: "Create <name>" when no project (or Inbox) has that name.
+  if (mention && query && createProject && projects && !homes.some(home => home.name.toLowerCase() === query)) options.push({ projectId: null, sectionId: null, name: mention.query, create: true });
+  const highlighted = Math.min(active, options.length - 1);
+  function pick(place: Place) {
+    if (!mention) return;
+    const next = withoutMention(title, mention, caret);
+    onTitle(next.title, next.caret); setCaret(next.caret); setActive(0);
+    if (place.create) onCreate(place.name); else onPick(place.projectId, place.sectionId);
+  }
+  return {
+    open: options.length > 0,
+    /** Call from the field's onChange and onSelect. */
+    track: (element: HTMLInputElement | HTMLTextAreaElement) => setCaret(element.selectionStart ?? element.value.length),
+    /** Spread on the field after the label mention's props, while open. */
+    aria: { "aria-expanded": true, "aria-controls": id, "aria-activedescendant": `${id}-${highlighted}` } as const,
+    /** True when the key was the menu's. */
+    keyDown(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+      if (!options.length || !mention) return false;
+      const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+      if (step) { event.preventDefault(); setActive((highlighted + step + options.length) % options.length); }
+      else if ((event.key === "Enter" && !event.nativeEvent.isComposing) || event.key === "Tab") { event.preventDefault(); pick(options[highlighted]!); }
+      else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDismissed(mention.start); }
+      else return false;
+      return true;
+    },
+    menu: options.length > 0 && <div id={id} role="listbox" aria-label="Projects" className="popover mention-menu">
+      {options.map((place, index) => <div key={place.create ? "create" : `${place.projectId}:${place.sectionId}`} id={`${id}-${index}`} role="option" aria-selected={index === highlighted} className="popover-item"
+        style={place.sectionId ? { paddingLeft: "1.75rem" } : undefined}
+        onPointerDown={(event) => { event.preventDefault(); pick(place); }} onPointerEnter={() => setActive(index)}>
+        {place.create ? <span>Project not found. <strong>Create {place.name}</strong></span>
+          : <>{place.sectionId ? <GalleryVertical /> : place.projectId ? <Hash style={{ color: place.color ?? undefined }} /> : <Inbox />}{place.name}</>}
       </div>)}
     </div>,
   };
@@ -194,7 +282,10 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     const [customRepeat, setCustomRepeat] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [project, setProject] = useState(projectId);
+  // A section picked with `#` (or the one the composer was opened in).
+  const [section, setSection] = useState(sectionId);
   const [position, setPosition] = useState(placement);
   const [metadata, setMetadata] = useState(() => editing
     ? { priority: editing.priority, deadline: editing.deadline ? dateInputValue(editing.deadline) : "", labelIds: [...editing.labelIds] }
@@ -210,6 +301,17 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const backdrop = useRef<HTMLDivElement>(null);
   const mention = useLabelMention({ title, labelIds: metadata.labelIds, onSync: setTitle,
     onType: (next, labelIds) => { setTitle(next); if (labelIds !== metadata.labelIds) setMetadata(current => ({ ...current, labelIds })); } });
+  const place = useProjectMention({ title, enabled: !editing && !parentId,
+    onTitle: (next, at) => { setTitle(next); requestAnimationFrame(() => input.current?.setSelectionRange(at, at)); },
+    onPick: (next, nextSection) => { setProject(next); setSection(nextSection); },
+    onCreate: (name) => {
+      if (projectLimitReached(choices.projects?.filter(item => !item.archived).length ?? 0)) return openPaywall("projects");
+      // The server gives the id: the task waits for it (Add is disabled meanwhile), then goes into the new project.
+      setPending(true);
+      choices.createProject!(name).then(created => { setProject(created.id); setSection(null); },
+        (error: unknown) => toasts.add({ type: "error", title: `Project “${name}” was not created`, description: error instanceof Error ? error.message : "Try again." }))
+        .finally(() => setPending(false));
+    } });
   // The title that is saved: without the label tokens.
   const plain = mention.strip(title).trim();
 
@@ -239,12 +341,12 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   // Pressing anywhere outside an open add composer (another task, a checkbox…) closes it.
   // ponytail: a modal and an edit keep their own dismissal; the repeat dialog sits outside the form.
   useEffect(() => {
-    if (!open || variant !== "inline" || customRepeat) return;
+    if (!open || variant !== "inline" || customRepeat || discarding) return;
     // A chip's menu may render on the body (popover.tsx, phone row): picking from it is not "elsewhere".
     const outside = (event: PointerEvent) => { if (!(form.current?.closest(".inline-quick-add") ?? form.current)?.contains(event.target as Node) && !(event.target as Element).closest?.(".popover, .phone-sheet-backdrop")) closeNow.current(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [open, variant, customRepeat]);
+  }, [open, variant, customRepeat, discarding]);
   // A modal or edit focuses without scrolling: on the phone the modal's sheet is still below the screen
   // at this point (rising with the keyboard), and iOS would pan the page to reveal the field.
   useEffect(() => { if (open && variant !== "inline") input.current?.focus({ preventScroll: true }); }, [open, variant]);
@@ -313,7 +415,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
     const task = {
       title: fields.title, ...(description.trim() && { description: description.trim() }), dueDate: fields.dueDate,
       ...(fields.dueDateEnd && { dueDateEnd: fields.dueDateEnd }), ...(fields.recurrence && { recurrence: fields.recurrence }),
-      ...composerFields(metadata, project, { projectId, sectionId, placement: position }), ...(parentId && { parentId }),
+      ...composerFields(metadata, project, { projectId, sectionId, placement: position }, section), ...(parentId && { parentId }),
     };
     const key = JSON.stringify(task);
     if (operation.current?.key !== key) operation.current = { key, id: operationId() };
@@ -339,15 +441,18 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   const time = schedule.start && schedule.end ? `${schedule.start}-${schedule.end}` : schedule.start;
   const label = (sameAsSeed && destination) || dueDateLabel(schedule.date);
   const deadline = fromDateValue(metadata.deadline);
-  const projects: Option<string>[] = [{ value: "", label: "Inbox", icon: <Inbox /> },
-    ...projectOptions(choices.projects, projectId).map(choice => ({ value: choice.id, label: choice.name, icon: <Hash /> }))];
+  // The chip names the section too: "Work / Errands".
+  const sectionName = section && choices.sections?.find(item => item.id === section)?.name;
+  const named = (id: string | null, name: string) => sectionName && id === project ? `${name} / ${sectionName}` : name;
+  const projects: Option<string>[] = [{ value: "", label: named(null, "Inbox"), icon: <Inbox /> },
+    ...projectOptions(choices.projects, projectId).map(choice => ({ value: choice.id, label: named(choice.id, choice.name), icon: <Hash /> }))];
   const priorityName = metadata.priority === 4 ? "Priority" : `Priority ${metadata.priority}`;
   const chips = <ComposerChips key={draft} describing={describing} onDescribe={setDescribing} labels={choices.labels} metadata={metadata} setMetadata={setMetadata}
     schedule={schedule} label={label} time={time} today={today} priorityName={priorityName} position={position} setPosition={setPosition}
     onCustomRepeat={setCustomRepeat} actions={scheduleActions} />;
   // A sub-task's project is its parent's: shown, not picked.
   const projectPicker = parentId ? <span className="chip">{projectId ? <Hash /> : <Inbox />}{projectId ? choices.projects?.find(item => item.id === projectId)?.name ?? "Project" : "Inbox"}</span>
-    : <Dropdown label="Project" value={project ?? ""} options={projects} onChange={(value) => setProject(value || null)} className="chip" chevron={false} />;
+    : <Dropdown label="Project" value={project ?? ""} options={projects} onChange={(value) => { setProject(value || null); setSection(value === (projectId ?? "") ? sectionId : null); }} className="chip" chevron={false} />;
   // Legacy composer waveform: Ramble with this draft's date as the default (ticket 21).
   const ramble = (className: string) => routed && <Link to={schedule.date ? `/ramble?date=${dateValue(schedule.date)}` : "/ramble"} className={className} aria-label="Open Ramble" onClick={() => close()}><AudioLines /></Link>;
   // Quick add's one action: save an edit, send a title, or (empty) open Ramble.
@@ -358,15 +463,24 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
   // compact Todoist row: title line, then one line of chips with close and send.
   const body = <>
     <form ref={formRef} className="composer-form quick" onSubmit={(event) => { event.stopPropagation(); void submit(event); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }} data-region="composer">
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
+        event.stopPropagation();
+        // A typed draft (or an edit that changed something) asks before it is thrown away.
+        const dirty = editing
+          ? plain !== editing.title.trim() || description !== (editing.description ?? "") || metadata.priority !== editing.priority
+            || metadata.labelIds.join() !== editing.labelIds.join() || project !== projectId
+          : Boolean(plain || description.trim());
+        if (dirty) setDiscarding(true); else close();
+      }} data-region="composer">
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="quick-add-title">
         <TitleHighlights ref={backdrop} className="quick-add-backdrop" title={title} matches={live.matches} labels={mention.tokens} onReject={reject} />
         <input ref={input} autoFocus={variant === "inline"} aria-label="Task name" placeholder="Task name" enterKeyHint="done" autoComplete="off" value={title}
-          {...mention.props}
-          onChange={(event) => { mention.type(event.target.value); mention.track(event.target); }}
-          onScroll={syncScroll} onSelect={(event) => { syncScroll(); mention.track(event.currentTarget); }} />
-        {mention.menu}
+          {...mention.props} {...place.open && place.aria} onKeyDown={(event) => { if (!place.keyDown(event)) mention.props.onKeyDown(event); }}
+          onChange={(event) => { mention.type(event.target.value); mention.track(event.target); place.track(event.target); }}
+          onScroll={syncScroll} onSelect={(event) => { syncScroll(); mention.track(event.currentTarget); place.track(event.currentTarget); }} />
+        {mention.menu}{place.menu}
       </div>
       {describing && <input autoFocus aria-label="Description" placeholder="Description" value={description} onChange={(event) => setDescription(event.target.value)} />}
       {phone ? <div className="composer-bar">
@@ -382,6 +496,7 @@ export function Composer({ dueDate, dueDateEnd, destination, onCreate, onCancel,
         </div>
       </div>}
     </form>
+    <DiscardDialog open={discarding} onKeep={() => setDiscarding(false)} onDiscard={() => { setDiscarding(false); close(); }} />
     {customRepeat && <CustomRepeatDialog recurrence={schedule.recurrence} onClose={() => setCustomRepeat(false)} onConfirm={(recurrence) => { changeRepeat(recurrence); setCustomRepeat(false); }} />}
   </>;
   // 40% from the top by default; ⌘-drag moves it (quick-add-drag.tsx).
