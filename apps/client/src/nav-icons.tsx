@@ -45,12 +45,17 @@ export function NavIcon({ name }: { name: keyof typeof icons }) {
   useEffect(() => {
     const icon = ref.current, row = icon?.closest("a, button");
     if (!icon || !row) return;
+    // Only a pointer that rests on the row plays it: sweeping past the sidebar stays still.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const play = (event: Event) => {
       if ((event as PointerEvent).pointerType !== "mouse") return;
-      icon.classList.remove("play"); void icon.offsetWidth; icon.classList.add("play"); // reflow restarts the animations
+      clearTimeout(timer);
+      timer = setTimeout(() => { icon.classList.remove("play"); void icon.offsetWidth; icon.classList.add("play"); }, 150); // reflow restarts the animations
     };
+    const leave = () => clearTimeout(timer);
     row.addEventListener("pointerenter", play);
-    return () => row.removeEventListener("pointerenter", play);
+    row.addEventListener("pointerleave", leave);
+    return () => { clearTimeout(timer); row.removeEventListener("pointerenter", play); row.removeEventListener("pointerleave", leave); };
   }, []);
   return <span ref={ref} className="nav-icon" aria-hidden="true">{icons[name]}</span>;
 }

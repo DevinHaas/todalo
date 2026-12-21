@@ -93,19 +93,19 @@ html[data-titlebar="overlay"] .sidebar-toggle { width: 2rem; height: 2rem; }
 .ni-clock, .ni-hands { transform-origin: 66.67% 66.67%; }
 .ni-line path { stroke-dasharray: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .nav-icon { --ni-ease: cubic-bezier(.65, 0, .25, 1); }
-  .play > .ni-search { animation: ni-search .85s var(--ni-ease); } /* spins on the handle's own axis */
-  .play > .ni-tray { animation: ni-tray 1s var(--ni-ease); }
-  .play > .ni-arrow { animation: ni-arrow 1s var(--ni-ease); }
-  .play > .ni-cal { animation: ni-recede .9s var(--ni-ease); }
-  .play > .ni-clock { animation: ni-coin .9s var(--ni-ease); }
-  .play > .ni-hands { animation: ni-hands .9s var(--ni-ease); }
-  .play .ni-day { animation: ni-day .3s calc(var(--i) * .07s) backwards; }
-  .play > .ni-bar { animation: ni-bar .35s calc(var(--i) * .12s) var(--ni-ease) backwards; }
-  .play > .ni-line path { animation: ni-draw .6s var(--ni-ease); }
-  .play > .ni-help { animation: ni-coin .8s var(--ni-ease); }
-  .play .ni-hop { animation: ni-hop .3s .7s var(--ni-ease); }
-  .play > .ni-gear { animation: ni-gear .7s var(--ni-ease); }
+  .nav-icon { --ni-ease: cubic-bezier(.65, 0, .25, 1); --ni-slow: 1.4; } /* one knob for the pace of every icon */
+  .play > .ni-search { animation: ni-search calc(.85s * var(--ni-slow)) var(--ni-ease); } /* spins on the handle's own axis */
+  .play > .ni-tray { animation: ni-tray calc(1s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-arrow { animation: ni-arrow calc(1s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-cal { animation: ni-recede calc(.9s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-clock { animation: ni-coin calc(.9s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-hands { animation: ni-hands calc(.9s * var(--ni-slow)) var(--ni-ease); }
+  .play .ni-day { animation: ni-day calc(.3s * var(--ni-slow)) calc(var(--i) * calc(.07s * var(--ni-slow))) backwards; }
+  .play > .ni-bar { animation: ni-bar calc(.35s * var(--ni-slow)) calc(var(--i) * calc(.12s * var(--ni-slow))) var(--ni-ease) backwards; }
+  .play > .ni-line path { animation: ni-draw calc(.6s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-help { animation: ni-coin calc(.8s * var(--ni-slow)) var(--ni-ease); }
+  .play .ni-hop { animation: ni-hop calc(.3s * var(--ni-slow)) calc(.7s * var(--ni-slow)) var(--ni-ease); }
+  .play > .ni-gear { animation: ni-gear calc(.7s * var(--ni-slow)) var(--ni-ease); }
 }
 @keyframes ni-search { to { transform: rotate3d(1, 1, 0, 360deg); } }
 @keyframes ni-tray { 0%, 100% { transform: none; } 28%, 72% { transform: rotateX(38deg); } }
