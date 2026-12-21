@@ -28,8 +28,9 @@ export const CHARCOAL = "#808080";
 export interface MetadataTransport {
   metadata(): Promise<MetadataDto>;
   /** null when the label is missing (deleted) or not the signed-in user's. */
-  label(id: string): Promise<LabelDetailDto | null>;
-  filter(id: string): Promise<FilterDetailDto | null>;
+  label(id: string, completedBefore?: string): Promise<LabelDetailDto | null>;
+  /** With `completedBefore` (ISO), both answer only the older history: tasks completed before it (GLOSSARY.md). */
+  filter(id: string, completedBefore?: string): Promise<FilterDetailDto | null>;
   /** `id` is the client-generated operation ID: a retry returns the original. */
   createLabel(id: string, label: LabelFields): Promise<LabelDto>;
   updateLabel(id: string, label: LabelFields): Promise<LabelDto | null>;
@@ -61,14 +62,15 @@ export function browserMetadataTransport(fetcher: typeof fetch = fetch): Metadat
   const created = <T,>(value: T | null) => { if (!value) throw new AccountTransportError("SAVE_FAILED"); return value; };
   const labelPath = (id: string) => `/api/v1/labels/${encodeURIComponent(id)}`;
   const filterPath = (id: string) => `/api/v1/filters/${encodeURIComponent(id)}`;
+  const older = (before?: string) => before ? `?completedBefore=${encodeURIComponent(before)}` : "";
   return {
     metadata: async () => {
       const metadata = await request<MetadataDto>("GET", "/api/v1/metadata");
       if (!metadata) throw new AccountTransportError("TASKS_UNAVAILABLE");
       return metadata;
     },
-    label: (id) => request<LabelDetailDto>("GET", labelPath(id)),
-    filter: (id) => request<FilterDetailDto>("GET", filterPath(id)),
+    label: (id, before) => request<LabelDetailDto>("GET", labelPath(id) + older(before)),
+    filter: (id, before) => request<FilterDetailDto>("GET", filterPath(id) + older(before)),
     createLabel: async (id, label) => created(await request<{ label: LabelDto }>("POST", "/api/v1/labels", { id, ...label })).label,
     updateLabel: async (id, label) => (await request<{ label: LabelDto }>("PATCH", labelPath(id), label))?.label ?? null,
     removeLabel: async (id) => (await request<{ id: string }>("DELETE", labelPath(id))) !== null,
@@ -88,8 +90,8 @@ export function metadataTransport(): MetadataTransport {
   // One fixed native command per operation; Rust attaches the Keychain bearer.
   return {
     metadata: () => command<MetadataDto>("metadata"),
-    label: (id) => command<LabelDetailDto | null>("label", { id }),
-    filter: (id) => command<FilterDetailDto | null>("saved_filter", { id }),
+    label: (id, completedBefore) => command<LabelDetailDto | null>("label", { id, completedBefore }),
+    filter: (id, completedBefore) => command<FilterDetailDto | null>("saved_filter", { id, completedBefore }),
     createLabel: async (id, label) => (await command<{ label: LabelDto }>("create_label", { id, label })).label,
     updateLabel: async (id, label) => (await command<{ label: LabelDto } | null>("update_label", { id, label }))?.label ?? null,
     removeLabel: async (id) => (await command<{ id: string } | null>("delete_label", { id })) !== null,
@@ -127,7 +129,7 @@ export function metadataMutations(transport: MetadataTransport, cache: QueryClie
   const byName = <T extends { name: string }>(items: T[]) => [...items].sort((a, b) => a.name.localeCompare(b.name));
   // A saved query replaces a legacy definition.
   const asFilter = (filter: FilterFields) => ({ ...filter, query: filter.query ?? null, definition: filter.query ? null : filter.definition ?? null });
-  const directory = (edit: (data: MetadataDto) => MetadataDto) => change<MetadataDto | undefined>(metadataKeys.list(userId), data => data && edit(data));
+  const directory = (edit: (data: MetadataDto) => MetadataDto) => ({ ...change<MetadataDto | undefined>(metadataKeys.list(userId), data => data && edit(data)), rows: { table: "labels" as const, edit: (labels: LabelDto[]) => edit({ labels, filters: [] }).labels } });
   const found = <T,>(value: T | null) => { if (!value) throw new AccountTransportError("SAVE_FAILED"); return value; };
   return {
     createLabel(id: string, label: LabelFields) {

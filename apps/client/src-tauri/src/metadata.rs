@@ -131,6 +131,22 @@ fn filter_body(id: Option<&str>, filter: &FilterFields) -> Result<Value, &'stati
     Ok(body)
 }
 
+/// The older history of a label or filter: the date only as a query value.
+fn older_path(path: &str, completed_before: Option<&str>) -> String {
+    let mut url = reqwest::Url::parse("http://api.invalid").expect("static URL");
+    url.set_path(path);
+    if let Some(before) = completed_before {
+        url.query_pairs_mut().append_pair(
+            "completedBefore",
+            &before.chars().take(40).collect::<String>(),
+        );
+    }
+    match url.query() {
+        Some(query) => format!("{}?{}", url.path(), query),
+        None => url.path().to_owned(),
+    }
+}
+
 #[tauri::command]
 pub async fn metadata(state: tauri::State<'_, NativeAuth>) -> Result<Value, String> {
     state
@@ -143,11 +159,17 @@ pub async fn metadata(state: tauri::State<'_, NativeAuth>) -> Result<Value, Stri
 pub async fn label(
     state: tauri::State<'_, NativeAuth>,
     id: String,
+    completed_before: Option<String>,
 ) -> Result<Option<Value>, String> {
     if !valid_id(&id) {
         return Ok(None);
     }
-    Ok(state.read(&format!("/api/v1/labels/{id}")).await?)
+    Ok(state
+        .read(&older_path(
+            &format!("/api/v1/labels/{id}"),
+            completed_before.as_deref(),
+        ))
+        .await?)
 }
 
 /// `id` is the client-generated create operation ID (a retry returns the original).
@@ -196,11 +218,17 @@ pub async fn delete_label(
 pub async fn saved_filter(
     state: tauri::State<'_, NativeAuth>,
     id: String,
+    completed_before: Option<String>,
 ) -> Result<Option<Value>, String> {
     if !valid_id(&id) {
         return Ok(None);
     }
-    Ok(state.read(&format!("/api/v1/filters/{id}")).await?)
+    Ok(state
+        .read(&older_path(
+            &format!("/api/v1/filters/{id}"),
+            completed_before.as_deref(),
+        ))
+        .await?)
 }
 
 #[tauri::command]
@@ -266,8 +294,17 @@ pub async fn assist_filter(
 
 #[cfg(test)]
 mod tests {
-    use super::{FilterFields, LabelFields, filter_body, label_body};
+    use super::{FilterFields, LabelFields, filter_body, label_body, older_path};
     use serde_json::json;
+
+    #[test]
+    fn completed_before_is_only_a_query_value() {
+        assert_eq!(older_path("/api/v1/labels/a", None), "/api/v1/labels/a");
+        assert_eq!(
+            older_path("/api/v1/filters/a", Some("2026-12-01T10:00:00.000Z&x=1")),
+            "/api/v1/filters/a?completedBefore=2026-12-01T10%3A00%3A00.000Z%26x%3D1"
+        );
+    }
 
     const ID: &str = "6f1c1b7e-3a52-4c55-9b2a-3f4f3e8f0a11";
 

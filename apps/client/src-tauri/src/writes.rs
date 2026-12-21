@@ -1,7 +1,7 @@
 // Narrow task commands: one fixed method and path per operation. IDs are
 // validated before a URL is built and bodies are rebuilt from typed fields, so
 // the webview cannot add server fields (such as a user ID) or choose a path.
-use crate::{auth::NativeAuth, reads::valid_id};
+use crate::{auth::NativeAuth, coach::zoned, reads::valid_id};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -131,6 +131,7 @@ pub async fn complete_task(
     occurrence: Option<String>,
     operation_id: Option<String>,
     confirm_criteria: Option<bool>,
+    time_zone: String,
 ) -> Result<Option<Value>, String> {
     if !valid_id(&id) {
         return Ok(None);
@@ -139,7 +140,7 @@ pub async fn complete_task(
     Ok(state
         .write(
             Method::POST,
-            &format!("/api/v1/tasks/{id}/complete"),
+            &zoned(&format!("/api/v1/tasks/{id}/complete"), time_zone)?,
             Some(body),
         )
         .await?)

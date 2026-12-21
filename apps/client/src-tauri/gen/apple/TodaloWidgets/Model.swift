@@ -129,7 +129,10 @@ struct CompleteTaskIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard var snapshot = Store.load(), let origin = snapshot.origin else { log.error("complete: no snapshot"); return .result() }
         guard let token = Store.token(origin: origin) else { log.error("complete: no session for widget"); return .result() }
-        guard let url = URL(string: "\(origin)/api/v1/tasks/\(taskId)/complete") else { return .result() }
+        guard var parts = URLComponents(string: "\(origin)/api/v1/tasks/\(taskId)/complete") else { return .result() }
+        // A recurring task moves to its next date on this device's calendar.
+        parts.queryItems = [URLQueryItem(name: "timeZone", value: TimeZone.current.identifier)]
+        guard let url = parts.url else { return .result() }
         let before = snapshot
         // Gone from the widget at once; put back if the server says no.
         snapshot.today.removeAll { $0.id == taskId }

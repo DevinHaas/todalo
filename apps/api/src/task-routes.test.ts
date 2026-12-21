@@ -12,7 +12,7 @@ const row = (id: string, userId: string, extra: Partial<TaskRecord> = {}): Row =
 } as Row);
 let rows: Row[] = [];
 const seen: string[] = [];
-const completions: { occurrence?: Date | null; operationId?: string }[] = [];
+const completions: { occurrence?: Date | null; operationId?: string; timeZone?: string }[] = [];
 const creates: Parameters<TaskWrites["create"]>[1][] = [];
 const edits: unknown[] = [];
 const VERSION = "2026-10-04T08:00:00.000Z";
@@ -85,7 +85,7 @@ describe("task read API", () => {
     expect(await response.json()).toEqual({ openCount: 1, tasks: [{
       id: "alice-task", title: "alice task", description: null, status: "todo", priority: 4, projectId: null, sectionId: null, parentId: null,
       dueDate: "2026-10-04T12:30:00.000Z", dueDateEnd: null, deadline: null, completedAt: null, labelIds: ["label"],
-      recurrence: null, updatedAt: VERSION, commentCount: 0, createdAt: null, reviewedAt: null,
+      recurrence: null, updatedAt: VERSION, commentCount: 0, createdAt: null, reviewedAt: null, sortOrder: 3,
     }] });
   });
 
@@ -165,6 +165,9 @@ describe("task write API", () => {
     expect(done.status).toBe(200);
     expect(((await done.json()) as { task: { status: string } }).task.status).toBe("done");
     expect(completions).toEqual([{ occurrence: new Date("2026-10-04T12:30:00.000Z"), operationId: undefined }]);
+    // The device's zone goes to the recurrence; an unknown one is left out (the server's zone).
+    for (const zone of ["Europe/Zurich", "Mars/Base"]) await send("POST", `/api/v1/tasks/alice-task/complete?timeZone=${encodeURIComponent(zone)}`, { user: "alice", body: {} });
+    expect(completions.slice(1).map(request => request.timeZone)).toEqual(["Europe/Zurich", undefined]);
     for (const [method, path] of [["POST", "/api/v1/tasks/bob-task/complete"], ["DELETE", "/api/v1/tasks/bob-task"], ["DELETE", "/api/v1/tasks/nope"]]) {
       const response = await send(method, path, { user: "alice" });
       expect(response.status).toBe(404);

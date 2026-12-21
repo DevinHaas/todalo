@@ -6,6 +6,7 @@ import type { TaskDetailsInput } from "../../../packages/server/src/task-input";
 import { AccountTransportError, nativeAccountError } from "./errors";
 import type { Feedback } from "./feedback";
 import { confirmingCriteria } from "./goals";
+import { localZone } from "./seasons";
 import { subtreeIds, taskTree } from "../../../packages/db/src/task-parent-validation";
 
 export type { RecurrenceDto, TaskDto, TodayDto };
@@ -87,7 +88,7 @@ export function browserTaskTransport(fetcher: typeof fetch = fetch): TaskTranspo
       if (!created) throw new AccountTransportError("SAVE_FAILED");
       return created.task;
     },
-    complete: async (id, occurrence, operationId, confirmCriteria) => (await request<{ task: TaskDto }>("POST", `${path(id)}/complete`, { occurrence, operationId, ...(confirmCriteria && { confirmCriteria }) }))?.task ?? null,
+    complete: async (id, occurrence, operationId, confirmCriteria) => (await request<{ task: TaskDto }>("POST", `${path(id)}/complete?timeZone=${encodeURIComponent(localZone())}`, { occurrence, operationId, ...(confirmCriteria && { confirmCriteria }) }))?.task ?? null,
     update: async (id, details) => (await request<{ task: TaskDto }>("PATCH", path(id), details))?.task ?? null,
     remove: async (id) => (await request<{ id: string }>("DELETE", path(id))) !== null,
   };
@@ -104,7 +105,7 @@ export function taskTransport(): TaskTransport {
     today: () => command<TodayDto>("today"),
     task: async (id) => (await command<{ task: TaskDto } | null>("task", { id }))?.task ?? null,
     create: async (task) => (await command<{ task: TaskDto }>("create_task", { task })).task,
-    complete: async (id, occurrence, operationId, confirmCriteria) => (await command<{ task: TaskDto } | null>("complete_task", { id, occurrence, operationId, ...(confirmCriteria && { confirmCriteria }) }))?.task ?? null,
+    complete: async (id, occurrence, operationId, confirmCriteria) => (await command<{ task: TaskDto } | null>("complete_task", { id, occurrence, operationId, timeZone: localZone(), ...(confirmCriteria && { confirmCriteria }) }))?.task ?? null,
     update: async (id, details) => (await command<{ task: TaskDto } | null>("update_task", { id, details }))?.task ?? null,
     remove: async (id) => (await command<{ id: string } | null>("delete_task", { id })) !== null,
   };
@@ -146,16 +147,20 @@ const startOfTomorrow = (now = new Date()) => { const tomorrow = startOfDay(now)
 // `tomorrow` once per list, not per task (a Date per task added up at 1,500 tasks).
 const counted = (task: TaskDto, tomorrow = startOfTomorrow()) => task.status !== "done" && task.dueDate !== null && Date.parse(task.dueDate) < tomorrow;
 
+/** Today's sidebar count. */
+export const openTodayCount = (tasks: TaskDto[]) => { const tomorrow = startOfTomorrow(); return tasks.filter(task => counted(task, tomorrow)).length; };
+
 /**
  * Every cached read that lists tasks gets `change`: Today (the full task
  * collection) with its sidebar count, project pages, label and filter pages,
  * goal pages, and each cached task. A task the change adds or moves appears in
  * a project or label page only when it belongs there; filter and goal pages
  * keep only tasks they already listed (their membership is the server's).
+ * `stored`: the same change on the sync engine's rows, where their order is a number (store.ts).
  */
-export function taskChanges(userId: string, change: (tasks: TaskDto[]) => TaskDto[]): Change[] {
+export function taskChanges(userId: string, change: (tasks: TaskDto[]) => TaskDto[], stored = change): Change[] {
   const user = taskKeys.user(userId);
-  const open = (tasks: TaskDto[]) => { const tomorrow = startOfTomorrow(); return tasks.filter(task => counted(task, tomorrow)).length; };
+  const open = openTodayCount;
   const lists = (member: (task: TaskDto, key: QueryKey) => boolean | undefined) => (data: { tasks?: TaskDto[] } | null | undefined, key: QueryKey) => {
     if (!data || !Array.isArray(data.tasks)) return data;
     const had = new Set(data.tasks.map(task => task.id));
@@ -166,9 +171,9 @@ export function taskChanges(userId: string, change: (tasks: TaskDto[]) => TaskDt
       if (!data) return data;
       const tasks = change(data.tasks);
       return { tasks, openCount: data.openCount + open(tasks) - open(data.tasks) };
-    } },
-    { filters: { queryKey: [...user, "project"] }, patch: lists((task, key) => task.projectId === key[3]) },
-    { filters: { queryKey: [...user, "metadata"] }, patch: lists((task, key) => key[3] === "label" ? task.labelIds.includes(String(key[4])) : undefined) },
+    }, derived: true, rows: { table: "tasks", edit: stored } },
+    { derived: true, filters: { queryKey: [...user, "project"] }, patch: lists((task, key) => task.projectId === key[3]) },
+    { derived: true, filters: { queryKey: [...user, "metadata"] }, patch: lists((task, key) => key[3] === "label" ? task.labelIds.includes(String(key[4])) : undefined) },
     { filters: { queryKey: [...user, "goals", "detail"] }, patch: lists(() => undefined) },
     { filters: { queryKey: [...user, "task"], predicate: query => query.queryKey.length === 4 }, patch: (data: TaskDto | null | undefined) => data && (change([data]).find(task => task.id === data.id) ?? data) },
   ];
@@ -191,6 +196,18 @@ export function placeTask(tasks: TaskDto[], task: TaskDto, placement?: Placement
   if (at < 0) return [...tasks, task];
   const index = placement!.edge === "above" ? at : at + 1;
   return [...tasks.slice(0, index), task, ...tasks.slice(index)];
+}
+
+/** `placeTask` for the sync engine's rows, numbered as the server does it (packages/server/src/tasks.ts). */
+export function numberTask(tasks: TaskDto[], task: TaskDto, placement?: Placement): TaskDto[] {
+  const added = (sortOrder: number): TaskDto => ({ ...task, createdAt: new Date().toISOString(), sortOrder });
+  const place = (item: TaskDto) => item.sortOrder ?? 0, mine = (item: TaskDto) => item.projectId === task.projectId;
+  if (placement?.edge === "top") return [added(tasks.reduce((least, item) => mine(item) ? Math.min(least, place(item)) : least, tasks.some(mine) ? Infinity : 0) - 1), ...tasks];
+  if (placement?.edge === "bottom") return [...tasks, added(tasks.reduce((most, item) => mine(item) ? Math.max(most, place(item)) : most, tasks.some(mine) ? -Infinity : -1) + 1)];
+  const anchor = placement && tasks.find(item => item.id === placement.anchorId);
+  if (!anchor) return [...tasks, added(0)];
+  const at = place(anchor) + (placement.edge === "below" ? 1 : 0);
+  return [...tasks.map(item => mine(item) && place(item) >= at ? { ...item, sortOrder: place(item) + 1 } : item), added(at)];
 }
 
 /** An edit's fields on the task (the version stays until the server answers). */
@@ -283,7 +300,10 @@ export function taskMutations(transport: TaskTransport, cache: QueryClient, user
       },
       retry, retryDelay,
       ...keep(optimistic<NewTask, TaskDto>(cache, {
-        apply: (input) => taskChanges(userId, tasks => tasks.some(item => item.id === input.id) ? tasks : placeTask(tasks, draftTask(input, input.parentId ? cached(input.parentId) : undefined), input.placement)),
+        apply: (input) => {
+          const added = (place: typeof placeTask) => (tasks: TaskDto[]) => tasks.some(item => item.id === input.id) ? tasks : place(tasks, draftTask(input, input.parentId ? cached(input.parentId) : undefined), input.placement);
+          return taskChanges(userId, added(placeTask), added(numberTask));
+        },
         reconcile: saved,
         refresh: (input, failed) => refresh(input.id, failed || Boolean(input.placement)),
       })),

@@ -125,7 +125,7 @@ export async function extendDraft(userId: string, draft: DraftRecord, add: Pick<
  * tasks go to their place; an edit sets title, status and priority; labels
  * are added (created when missing, by name, case aside) and removed.
  */
-export async function resolveDraft(userId: string, draft: DraftRecord, { accepted, declined }: { accepted: AcceptedWrite[]; declined: string[] }) {
+export async function resolveDraft(userId: string, draft: DraftRecord, { accepted, declined }: { accepted: AcceptedWrite[]; declined: string[] }, timeZone?: string) {
   const writes: BatchItem<"pg">[] = [];
   const touched: string[] = [];
   // Ticket 29: what sub-tasks and attachments need: their existing parents' place and the documents' bytes.
@@ -220,7 +220,7 @@ export async function resolveDraft(userId: string, draft: DraftRecord, { accepte
   for (const write of accepted) if (write.op === "move" && write.place) await moveTasks(userId, [write.taskId!], placeOf(write.place));
   for (const taskId of touched) await syncToCalendar(userId, taskId);
   // The accept is the user's confirmation, also of a milestone's open done criteria.
-  if (completed.length) await completeTasks(userId, completed.map(id => ({ id })), undefined, true);
+  if (completed.length) await completeTasks(userId, completed.map(id => ({ id })), undefined, true, timeZone);
   if (deleted.length) await deleteTasks(userId, deleted);
   // The new projects by their item, so the Coach bar can open the one it showed while pending.
   return Object.fromEntries(madeProjects);

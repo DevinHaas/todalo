@@ -27,6 +27,35 @@ export interface TaskDto {
   createdAt?: string | null;
   /** Goals ticket 32: the last Keep in a Coach tidy-up (see staleTasks). */
   reviewedAt?: string | null;
+  /**
+   * Manual order, lowest first (ties: createdAt, then id). A client that keeps its own copy and only
+   * merges changed rows (ADR 0009) can't take the order from a list's; absent from older cached copies.
+   */
+  sortOrder?: number;
+}
+
+/** How long a completed task stays in the API's Today collection (`recentCollection`). */
+export const RECENTLY_COMPLETED_DAYS = 30;
+
+/**
+ * The collection the app keeps in memory (and on disk): every open task, tasks completed in the
+ * last `days`, and older completed tasks an open tree still shows: ancestors of what is kept (the
+ * sheet's breadcrumb) and completed children of open tasks (sub-task progress). Without the
+ * window it grows with every task ever completed. Other screens read their own endpoints.
+ */
+export function recentCollection<T extends { id: string; parentId: string | null; status: string; completedAt: Date | string | null }>(all: readonly T[], now = new Date(), days = RECENTLY_COMPLETED_DAYS): T[] {
+  const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
+  const byId = new Map(all.map(task => [task.id, task]));
+  const kept = new Set(all.filter(task => task.status !== "done" || task.completedAt === null || new Date(task.completedAt).getTime() >= cutoff).map(task => task.id));
+  for (const task of all) {
+    // A completed child of an open parent counts toward its progress.
+    if (!kept.has(task.id) && task.parentId && byId.get(task.parentId)?.status !== "done") kept.add(task.id);
+  }
+  for (const id of [...kept]) {
+    // Every ancestor of a kept task, for its breadcrumb and tree.
+    for (let parent = byId.get(id)?.parentId, guard = 0; parent && guard < 50; parent = byId.get(parent)?.parentId, guard++) kept.add(parent);
+  }
+  return all.filter(task => kept.has(task.id));
 }
 
 /** Goals ticket 32: what the Coach bar's "Tidy up" chip and the Weekly review send (coach-chat.ts tidyIntent). */
@@ -71,9 +100,10 @@ export interface TaskRecord {
   commentCount?: number;
   createdAt?: DateLike;
   reviewedAt?: DateLike;
+  sortOrder?: number | null;
 }
 
-/** Allow-lists fields: user IDs, calendar event IDs and sort internals never leave the server. */
+/** Allow-lists fields: user IDs and calendar event IDs never leave the server. */
 export function toTaskDto(task: TaskRecord): TaskDto {
   return {
     id: task.id, title: task.title, description: task.description, status: task.status, priority: task.priority,
@@ -81,7 +111,7 @@ export function toTaskDto(task: TaskRecord): TaskDto {
     deadline: iso(task.deadline), completedAt: iso(task.completedAt), labelIds: [...task.labelIds],
     recurrence: task.recurrence ? { n: task.recurrence.n, unit: task.recurrence.unit, basedOn: task.recurrence.basedOn, until: iso(task.recurrence.until) } : null,
     updatedAt: iso(task.updatedAt), commentCount: task.commentCount ?? 0,
-    createdAt: iso(task.createdAt), reviewedAt: iso(task.reviewedAt),
+    createdAt: iso(task.createdAt), reviewedAt: iso(task.reviewedAt), sortOrder: task.sortOrder ?? 0,
   };
 }
 

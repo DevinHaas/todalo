@@ -200,14 +200,14 @@ const app = createApi(dependencies)
 })).use(createBulkRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,
-  complete: async (userId, items, operationId, confirmCriteria) => { const result = await bulk.completeTasks(userId, items, operationId, confirmCriteria); return result === "missing" ? null : result; },
+  complete: async (userId, items, operationId, confirmCriteria, timeZone) => { const result = await bulk.completeTasks(userId, items, operationId, confirmCriteria, timeZone); return result === "missing" ? null : result; },
   remove: bulk.deleteTasks,
   clearDates: bulk.clearTaskDates,
   metadata: bulk.updateTasksMetadata,
   // A missing or foreign task or destination is the route's 404.
   move: (userId, ids, destination) => organization.moveTasks(userId, ids, destination)
     .then(() => true, (error: unknown) => { if (error instanceof TaskOrganizationError) return false; throw error; }),
-  reorder: async (userId, id, move) => { const result = await bulk.reorderTask(userId, id, move); return result === "invalid" || result === "criteria" ? result : result === "reordered"; },
+  reorder: async (userId, id, move, timeZone) => { const result = await bulk.reorderTask(userId, id, move, timeZone); return result === "invalid" || result === "criteria" ? result : result === "reordered"; },
 })).use(createProjectRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,

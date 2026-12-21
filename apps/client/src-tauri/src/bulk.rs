@@ -3,6 +3,7 @@
 // here, so the webview cannot choose a path or add server fields.
 use crate::{
     auth::NativeAuth,
+    coach::zoned,
     reads::valid_id,
     writes::{confirmed, valid_operation_id},
 };
@@ -55,10 +56,15 @@ pub async fn bulk_complete(
     tasks: Vec<Completion>,
     operation_id: String,
     confirm_criteria: Option<bool>,
+    time_zone: String,
 ) -> Result<Option<Value>, String> {
     let body = confirmed(complete_body(&tasks, &operation_id)?, confirm_criteria);
     Ok(state
-        .write(Method::POST, "/api/v1/bulk/complete", Some(body))
+        .write(
+            Method::POST,
+            &zoned("/api/v1/bulk/complete", time_zone)?,
+            Some(body),
+        )
         .await?)
 }
 
@@ -217,6 +223,7 @@ pub async fn reorder_task(
     position: Option<String>,
     status: Option<String>,
     confirm_criteria: Option<bool>,
+    time_zone: String,
 ) -> Result<Option<Value>, String> {
     if !valid_id(&id) {
         return Ok(None);
@@ -228,7 +235,7 @@ pub async fn reorder_task(
     Ok(state
         .write(
             Method::POST,
-            &format!("/api/v1/tasks/{id}/reorder"),
+            &zoned(&format!("/api/v1/tasks/{id}/reorder"), time_zone)?,
             Some(body),
         )
         .await?)

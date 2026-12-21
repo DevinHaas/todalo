@@ -33,13 +33,13 @@ export async function ownedTasks(userId: string, ids: string[]) {
  * "criteria": some task is a milestone with open done criteria and the user did
  * not confirm (goals ticket 06); nothing is written, so a selection never half-applies.
  */
-export async function completeTasks(userId: string, items: { id: string; occurrence?: Date | null }[], operationId?: string, confirmCriteria = false): Promise<BulkCompletionDto | "missing" | "criteria"> {
+export async function completeTasks(userId: string, items: { id: string; occurrence?: Date | null }[], operationId?: string, confirmCriteria = false, timeZone?: string): Promise<BulkCompletionDto | "missing" | "criteria"> {
   const unique = [...new Map(items.map(item => [item.id, item])).values()];
   if (!await ownedTasks(userId, unique.map(item => item.id))) return "missing";
   if (!confirmCriteria && (await tasksWithOpenCriteria(userId, unique.map(item => item.id))).length) return "criteria";
   const result: BulkCompletionDto = { completed: [], changed: [] };
   for (const item of unique) {
-    const outcome = await completeTask(userId, item.id, { occurrence: item.occurrence, operationId, confirmCriteria });
+    const outcome = await completeTask(userId, item.id, { occurrence: item.occurrence, operationId, confirmCriteria, timeZone });
     (outcome === "completed" ? result.completed : result.changed).push(item.id);
   }
   return result;
@@ -99,7 +99,7 @@ export const inCollection = (projectId: string | null) => projectId ? eq(tasks.p
  * drop is a no-op. "criteria": a drop into Done of a milestone with open done
  * criteria without `confirmCriteria`; nothing was written.
  */
-export async function reorderTask(userId: string, id: string, move: ReorderInput): Promise<"reordered" | "missing" | "invalid" | "criteria"> {
+export async function reorderTask(userId: string, id: string, move: ReorderInput, timeZone?: string): Promise<"reordered" | "missing" | "invalid" | "criteria"> {
   const anchorId = move.anchorId ?? null;
   const pair = await db.select({ id: tasks.id, projectId: tasks.projectId, status: tasks.status }).from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, anchorId ? [id, anchorId] : [id])));
   const task = pair.find(row => row.id === id);
@@ -114,7 +114,7 @@ export async function reorderTask(userId: string, id: string, move: ReorderInput
   // ponytail: no longer one batch with the renumbering; a failed renumber leaves the status change in place.
   if (move.status && move.status !== task.status) {
     const result = move.status === "done"
-      ? await completeTask(userId, id, { confirmCriteria: move.confirmCriteria })
+      ? await completeTask(userId, id, { confirmCriteria: move.confirmCriteria, timeZone })
       : await updateTask(userId, { id, status: move.status });
     if (result === "criteria" || result === "missing") return result;
   }

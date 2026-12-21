@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { z } from "zod";
 import { toTaskDto, type TaskRecord } from "@todalo/server/task-dto";
 import {
   filterAssistInput, filterCreateRequest, filterInput, labelCreateRequest, labelInput, matchesSavedFilter, MissingReferenceError, toLabelDto,
@@ -36,6 +37,18 @@ export interface MetadataStore {
   coach?: { provider(userId: string): Promise<CoachConfig | null>; model(config: CoachConfig): CoachModel };
 }
 
+/**
+ * `?completedBefore=` (an ISO instant): only the matching tasks completed before it, the older
+ * history a client that keeps the recent window (GLOSSARY.md) loads behind it. undefined: no
+ * parameter (every match, as released builds ask); null: not a date.
+ */
+const olderThan = (request: Request) => {
+  const value = new URL(request.url).searchParams.get("completedBefore");
+  if (value === null) return undefined;
+  const before = z.iso.datetime({ offset: true }).safeParse(value).success ? new Date(value) : null;
+  return before && ((task: TaskRecord) => task.status === "done" && task.completedAt != null && new Date(task.completedAt) < before);
+};
+
 const UNAUTHENTICATED = { code: "UNAUTHENTICATED", message: "Please sign in again." } as const;
 const LABEL_NOT_FOUND = { code: "NOT_FOUND", message: "This label does not exist or you do not have access to it." } as const;
 const FILTER_NOT_FOUND = { code: "NOT_FOUND", message: "This filter does not exist or you do not have access to it." } as const;
@@ -61,10 +74,12 @@ export function createMetadataRoutes(store: MetadataStore) {
     .get("/labels/:id", async ({ request, params, status }) => {
       const userId = await reader(request);
       if (!userId) return status(401, UNAUTHENTICATED);
+      const older = olderThan(request);
+      if (older === null) return status(400, INVALID);
       // One round trip: the user's tasks are read beside the label.
       const [label, all] = await Promise.all([store.label(userId, params.id), store.tasks(userId)]);
       if (!label) return status(404, LABEL_NOT_FOUND);
-      const tasks = all.filter(task => task.labelIds.includes(label.id));
+      const tasks = all.filter(task => task.labelIds.includes(label.id) && (!older || older(task)));
       return { label: toLabelDto(label), tasks: tasks.map(toTaskDto) } satisfies LabelDetailDto;
     })
     .post("/labels", async ({ request, body, status }) => {
@@ -95,16 +110,18 @@ export function createMetadataRoutes(store: MetadataStore) {
     .get("/filters/:id", async ({ request, params, status }) => {
       const userId = await reader(request);
       if (!userId) return status(401, UNAUTHENTICATED);
+      const older = olderThan(request);
+      if (older === null) return status(400, INVALID);
       // One round trip: everything a filter can need is read beside it (the user's own rows).
       const [filter, all, { labels }, projects, sections] = await Promise.all([store.filter(userId, params.id), store.tasks(userId), store.metadata(userId), store.projects(userId), store.sections(userId)]);
       if (!filter) return status(404, FILTER_NOT_FOUND);
       // Evaluated here, in the server's zone, exactly as the legacy filter page.
       const now = new Date();
       if (!filter.query) {
-        const tasks = filter.definition ? all.filter(task => matchesSavedFilter(task, filter.definition!, now)) : [];
+        const tasks = filter.definition ? all.filter(task => matchesSavedFilter(task, filter.definition!, now) && (!older || older(task))) : [];
         return { filter, tasks: tasks.map(toTaskDto) } satisfies FilterDetailDto;
       }
-      const groups = runFilterQuery(filter.query, all, { now, labels, projects, sections }).map(group => ({ title: group.title, tasks: group.tasks.map(toTaskDto) }));
+      const groups = runFilterQuery(filter.query, all, { now, labels, projects, sections }).map(group => ({ title: group.title, tasks: (older ? group.tasks.filter(older) : group.tasks).map(toTaskDto) }));
       const union = new Set(groups.flatMap(group => group.tasks.map(task => task.id)));
       return { filter, tasks: all.filter(task => union.has(task.id)).map(toTaskDto), groups } satisfies FilterDetailDto;
     })

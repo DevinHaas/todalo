@@ -50,6 +50,21 @@ const analytics = key ? new Promise(resolve => setTimeout(resolve, 1500)).then((
   return posthog;
 }) : null;
 
+/**
+ * The flag's answer for the signed-in user, each time PostHog settles on one. Not told: a failed load,
+ * and an answer for anyone else (before `identify` it is the anonymous visitor's; one still on its way
+ * then is outrun by the user's own, hence the wait).
+ */
+export function followFlag(flag: string, listener: (userId: string, on: boolean) => void, wait = 3000) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  void analytics?.then(posthog => posthog.onFeatureFlags((_flags, variants, context) => {
+    clearTimeout(timer);
+    const userId = current;
+    if (context?.errorsLoading || !userId || posthog.get_distinct_id() !== userId) return;
+    timer = setTimeout(() => { if (current === userId) listener(userId, Boolean(variants[flag])); }, wait);
+  }));
+}
+
 let current: string | null = null;
 /** Ties analytics and errors to the signed-in account (by id; the email only goes to PostHog). */
 export function identify(user: { id: string; email: string; name: string } | null) {

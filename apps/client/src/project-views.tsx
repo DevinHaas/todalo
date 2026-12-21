@@ -16,7 +16,7 @@ import {
   Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "./ui";
 import { dateInputValue, shortDateLabel, treeOrder, type NewTask, type TaskDto } from "./tasks";
-import { Composer, Failure, listTree, RowTools as BaseRowTools, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots } from "./views";
+import { Composer, Failure, listTree, RowTools as BaseRowTools, TaskDialogs, TaskRow, type ReadState, type RowActions, type SelectionSlots, useRowBudget } from "./views";
 import { PendingProjectTasks } from "./pending-changes";
 import { SortableRow, SortableTasks, dragAnnouncements, startTaskSelection, useDragSensors } from "./bulk-views";
 import { reorderAnchor, type ReorderPosition } from "./bulk";
@@ -330,6 +330,8 @@ function header(body: Body, group: Group) {
 
 function ProjectList(body: Body) {
   const { groups, all, now, project, actions, selection, reorder, manual, sectioned } = body;
+  // The first screenful of rows at once, the rest a frame later (views.tsx useRowBudget).
+  let left = useRowBudget();
   const tree = listTree(all);
   const row = (task: TaskDto) => <TaskRow key={task.id} task={task} now={now} projectName={project.name} actions={actions} selection={selection?.row(task)} tools={<RowTools task={task} dates={body.dates} />} {...tree(task)} />;
   return <div className="sections" data-region="task-list">
@@ -339,15 +341,17 @@ function ProjectList(body: Body) {
       const headed = !(sectioned && group.section === null);
       if (sectioned && group.section === null && group.tasks.length === 0 && !body.onCreate) return null;
       const open = !headed || !body.collapsed.has(group.key);
+      const shown = open ? group.tasks.slice(0, Math.max(0, left)) : [];
+      left -= shown.length;
       return <section key={group.key} id={group.section ? `section-${group.section.id}` : undefined} tabIndex={group.section ? -1 : undefined}>
         {headed && header(body, group)}
         {open && <>
-          {reorder && manual && sectioned && group.tasks.length > 0
-            ? <SortableTasks ids={group.tasks.map(task => task.id)} label={(id) => group.tasks.find(task => task.id === id)?.title ?? "task"} onReorder={(id, overId, position) => {
+          {reorder && manual && sectioned && shown.length > 0
+            ? <SortableTasks ids={shown.map(task => task.id)} label={(id) => group.tasks.find(task => task.id === id)?.title ?? "task"} onReorder={(id, overId, position) => {
               const task = group.tasks.find(item => item.id === id); const anchorId = reorderAnchor(all, id, overId);
               if (task && anchorId) reorder(task, anchorId, position);
-            }}>{group.tasks.map(task => <SortableRow key={task.id} id={task.id} title={task.title}>{row(task)}</SortableRow>)}</SortableTasks>
-            : group.tasks.map(row)}
+            }}>{shown.map(task => <SortableRow key={task.id} id={task.id} title={task.title}>{row(task)}</SortableRow>)}</SortableTasks>
+            : shown.map(row)}
           {composer(body, group)}
         </>}
         {sectioned && newSection(body, group.section?.id ?? null)}
@@ -382,6 +386,7 @@ export function InboxList({ tasks, sections, sectionActions, adding, setAdding, 
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
+  let left = useRowBudget();
   const tree = listTree(tasks);
   const toggle = (key: string) => setCollapsed(current => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next; });
   const divider = (after: string | null) => adding === after
@@ -390,13 +395,15 @@ export function InboxList({ tasks, sections, sectionActions, adding, setAdding, 
   return <div className="sections" data-region="task-list">
     {sectionGroups(sections, tasks).map(({ section, tasks: grouped }) => {
       const key = section?.id ?? "none", open = !section || !collapsed.has(key);
+      const shown = open ? grouped.slice(0, Math.max(0, left)) : [];
+      left -= shown.length;
       return <section key={key} id={section ? `section-${section.id}` : undefined} tabIndex={section ? -1 : undefined}>
         {section && (renaming === section.id
           ? <SectionForm initial={section.name} submit="Save" onClose={() => setRenaming(null)} onSubmit={(name) => sectionActions.rename(section, name)} />
           : <GroupHeader title={section.name} count={grouped.length} collapsed={!open} onToggle={() => toggle(key)} section={section} sections={sectionActions}
             onRename={() => setRenaming(section.id)} onAddAfter={() => setAdding(section.id)} />)}
         {open && <>
-          {grouped.map(task => <TaskRow key={task.id} task={task} now={now} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
+          {shown.map(task => <TaskRow key={task.id} task={task} now={now} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
           {onCreate && <Composer dueDate={() => null} projectId={null} sectionId={section?.id ?? null} placement={{ edge: "bottom" }} onCreate={onCreate} />}
         </>}
         {divider(section?.id ?? null)}

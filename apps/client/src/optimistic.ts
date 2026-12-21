@@ -15,15 +15,29 @@ export interface Change {
   filters: QueryFilters;
   /** Gets the cached value (possibly null); returns the patched value. Must not mutate it. */
   patch: (data: any, key: QueryKey) => unknown;
+  /** The same change on the sync engine's rows (store.ts), when it runs. */
+  rows?: RowEdit;
+  /** The read is derived from those rows while the engine runs: this patch is for the query caches alone. */
+  derived?: boolean;
+}
+export interface RowEdit { table: "tasks" | "projects" | "labels"; edit: (rows: any[]) => any[] }
+/**
+ * The sync engine's side of a write (store.ts): shows the edits at once; then keeps them with the
+ * server's rows on top (`commit`), or takes back exactly them (`rollback`).
+ */
+export interface StoreWrites {
+  begin(edits: RowEdit[]): { commit(edits: RowEdit[]): void; rollback(): void };
+  /** No write is open any more: the server may have changed more than its answers said. */
+  settled(): void;
 }
 /** A change to one exact query key. */
 export const change = <T,>(queryKey: QueryKey, patch: (data: T) => T): Change => ({ filters: { queryKey, exact: true }, patch });
 
 interface Layer { patches: Map<string, (data: unknown) => unknown>; done: boolean }
 interface Entry { key: QueryKey; base: unknown; layers: Layer[]; last: unknown }
-interface Book { entries: Map<string, Entry>; inflight: number; begun: number; stale: QueryFilters[]; idle: (() => void)[] }
+interface Book { entries: Map<string, Entry>; inflight: number; begun: number; stale: QueryFilters[]; idle: (() => void)[]; store?: StoreWrites }
 /** An open write, returned by `begin` (TanStack: the onMutate context). */
-export interface Write { cache: QueryClient; layer: Layer; settled?: boolean }
+export interface Write { cache: QueryClient; layer: Layer; stored?: ReturnType<StoreWrites["begin"]>; settled?: boolean }
 
 const books = new WeakMap<QueryClient, Book>();
 const book = (cache: QueryClient) => {
@@ -31,6 +45,11 @@ const book = (cache: QueryClient) => {
   if (!found) books.set(cache, found = { entries: new Map(), inflight: 0, begun: 0, stale: [], idle: [] });
   return found;
 };
+/** The sync engine takes over the reads derived from its rows (undefined: it lets go). Only while no write is open (`idle`). */
+export const attachStore = (cache: QueryClient, store: StoreWrites | undefined) => { book(cache).store = store; };
+/** The changes the query caches still take themselves. */
+export const cacheChanges = (cache: QueryClient, changes: Change[]) => book(cache).store ? changes.filter(change => !change.derived) : changes;
+const rowEdits = (changes: Change[]) => changes.flatMap(change => change.rows ?? []);
 const dataOf = (cache: QueryClient, hash: string) => cache.getQueryCache().get(hash)?.state.data;
 
 function rebuild(cache: QueryClient, hash: string, entry: Entry) {
@@ -67,13 +86,16 @@ export async function begin(cache: QueryClient, changes: Change[] = []): Promise
   const state = book(cache);
   state.inflight++; state.begun++;
   const layer: Layer = { patches: new Map(), done: false };
-  await Promise.all(changes.map(({ filters }) => cache.cancelQueries(filters)));
-  track(cache, layer, changes);
-  return { cache, layer };
+  const edits = rowEdits(changes);
+  const stored = edits.length ? state.store?.begin(edits) : undefined;
+  const cached = cacheChanges(cache, changes);
+  await Promise.all(cached.map(({ filters }) => cache.cancelQueries(filters)));
+  track(cache, layer, cached);
+  return { cache, layer, stored };
 }
 
 /** The write failed: take back exactly its patch, keeping every other open write's. */
-export function rollback({ cache, layer }: Write) {
+export function rollback({ cache, layer, stored }: Write) {
   layer.done = true;
   const { entries } = book(cache);
   for (const hash of layer.patches.keys()) {
@@ -88,12 +110,15 @@ export function rollback({ cache, layer }: Write) {
     entry.layers.splice(index, 1);
     rebuild(cache, hash, entry);
   }
+  // Last: it replaces the reads derived from its rows, which then no longer match what was tracked here.
+  stored?.rollback();
 }
 
 /** The write succeeded: keep its patch, then apply the server's result (`changes`) on top of it. */
-export function commit({ cache, layer }: Write, changes: Change[] = []) {
+export function commit({ cache, layer, stored }: Write, changes: Change[] = []) {
+  stored?.commit(rowEdits(changes));
   layer.done = true;
-  track(cache, layer, changes);
+  track(cache, layer, cacheChanges(cache, changes));
   const { entries } = book(cache);
   for (const hash of layer.patches.keys()) { const entry = entries.get(hash); if (entry) forget(cache, hash, entry); }
 }
@@ -105,6 +130,7 @@ export function settle(write: Write, refresh: QueryFilters[] = []): Promise<unkn
   state.stale.push(...refresh);
   if (state.inflight > 0) return Promise.resolve();
   for (const resolve of state.idle.splice(0)) resolve();
+  state.store?.settled();
   const stale = state.stale.splice(0);
   const unique = [...new Map(stale.map(filters => [JSON.stringify(filters.queryKey ?? null) + String(filters.exact ?? false), filters])).values()];
   return Promise.all(unique.map(filters => write.cache.invalidateQueries(filters)));

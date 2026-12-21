@@ -1,4 +1,4 @@
-import { identify } from "./monitoring"; // first: catches errors from everything below
+import { followFlag, identify } from "./monitoring"; // first: catches errors from everything below
 import { theme } from "./theme";
 import { applySavedDesign } from "./personalization";
 import { createRoot } from "react-dom/client";
@@ -18,6 +18,8 @@ import "./ui/styles.css"; // includes ./styles.css (legacy layer)
 import { trackSoftwareKeyboard } from "./software-keyboard";
 import { isTauri } from "@tauri-apps/api/core";
 import { followNativeLinks } from "./links";
+import { writing } from "./optimistic";
+import { editing, rememberSyncEngine, switchSyncEngine, SYNC_ENGINE_FLAG } from "./sync-engine";
 import { toasts } from "./toasts";
 import { Toaster } from "./ui";
 
@@ -34,6 +36,13 @@ session.subscribe(() => {
   const { status, account } = session.getSnapshot();
   if (status === "signed-in" && account) identify(account.user);
   else if (status === "signed-out") identify(null);
+});
+// The sync engine's flag (sync-engine.ts): a changed answer is kept, then the app reloads into the other store.
+followFlag(SYNC_ENGINE_FLAG, (userId, on) => {
+  if (rememberSyncEngine(userId, on)) void switchSyncEngine({
+    busy: () => writing(queries) || editing(), reload: () => location.reload(),
+    announce: () => { toasts.add({ title: "Switching data engine…" }); },
+  });
 });
 // Web: the app shell is served by public/sw.js (also the push worker). After a deploy, a page from
 // the cached shell can ask for a chunk the server no longer has: reload once, by when the worker

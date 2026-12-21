@@ -95,7 +95,7 @@ let drafts = 0;
  */
 export function projectMutations(transport: ProjectTransport, cache: QueryClient, userId: string) {
   const list = projectKeys.list(userId);
-  const sidebar = (edit: (projects: ProjectSummaryDto[]) => ProjectSummaryDto[]) => change<ProjectsDto | undefined>(list, data => data && { ...data, projects: edit(data.projects) });
+  const sidebar = (edit: (projects: ProjectSummaryDto[]) => ProjectSummaryDto[]) => ({ ...change<ProjectSummaryDto[] | undefined>(list, data => data && edit(data)), derived: true, rows: { table: "projects" as const, edit } });
   // The change as the page and sidebar show it (an empty description is none).
   const shown = ({ archived, description, ...fields }: ProjectChange): Partial<ProjectDto> => ({
     ...fields, ...archived === undefined ? {} : { archived }, ...description === undefined ? {} : { description: description?.trim() ? description : null },

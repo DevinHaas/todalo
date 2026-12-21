@@ -45,6 +45,12 @@ export const zoneOrUtc = (zone: string | null) => {
   try { new Intl.DateTimeFormat("en", { timeZone: zone }); return zone; } catch { return "UTC"; }
 };
 
+/** ?timeZone= of a completion; undefined (older builds, not a zone) leaves the server's own zone. */
+export const zoneOfRequest = (request: Request) => {
+  const zone = new URL(request.url).searchParams.get("timeZone");
+  return zone && zoneOrUtc(zone) === zone ? zone : undefined;
+};
+
 // Same envelope and ownership rules as goal-routes.ts; the day count is in the
 // timezone the client sends (?timeZone=), like the import preview.
 export function createSeasonRoutes(store: SeasonStore) {

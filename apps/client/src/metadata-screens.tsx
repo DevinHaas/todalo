@@ -83,7 +83,7 @@ export function LabelScreen({ account }: { account: Account }) {
   const query = useQuery(metadataReads.label(account.user.id, id));
   const tasks = useShownTasks(query.data?.tasks);
   const { slots } = useCollection(account, tasks ?? []);
-  const data = query.data && tasks && { name: query.data.label.name, tasks };
+  const data = query.data && tasks && { name: query.data.label.name, tasks, older: query.data.older };
   return <TaskCollectionView kind="label" state={{ ...query, data }} onRetry={() => void query.refetch()} {...slots} />;
 }
 
@@ -92,7 +92,7 @@ export function FilterScreen({ account }: { account: Account }) {
   const query = useQuery(metadataReads.filter(account.user.id, id));
   const tasks = useShownTasks(query.data?.tasks);
   const { slots } = useCollection(account, tasks ?? []);
-  const data = query.data && tasks && { name: query.data.filter.name, description: query.data.filter.description, tasks,
+  const data = query.data && tasks && { name: query.data.filter.name, description: query.data.filter.description, tasks, older: query.data.older,
     // A multi-query filter's groups, in the shown (sorted, filtered) order.
     groups: query.data.groups?.map(group => { const ids = new Set(group.tasks.map(task => task.id)); return { ...group, tasks: tasks.filter(task => ids.has(task.id)) }; }) };
   return <TaskCollectionView kind="filter" state={{ ...query, data }} onRetry={() => void query.refetch()} {...slots} />;

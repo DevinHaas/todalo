@@ -6,6 +6,7 @@ import { AccountTransportError, nativeAccountError } from "./errors";
 import { completeInList, operationId as newOperationId, taskChanges, taskKeys, treeOrder, type TaskDto } from "./tasks";
 import type { Feedback } from "./feedback";
 import { confirmingCriteria } from "./goals";
+import { localZone } from "./seasons";
 
 export type { BulkCompletionDto, BulkMetadataChange, ReorderInput, ReorderPosition, TaskStatus };
 export type Destination = { projectId: string | null; sectionId: string | null };
@@ -37,13 +38,15 @@ export function browserBulkTransport(fetcher: typeof fetch = fetch): BulkTranspo
     catch { throw new AccountTransportError("INVALID_RESPONSE"); }
   }
   const done = async (result: Promise<unknown>) => (await result) !== null;
+  // A recurring task moves to its next date on this device's calendar.
+  const zone = () => `?timeZone=${encodeURIComponent(localZone())}`;
   return {
-    complete: (tasks, operationId, confirmCriteria) => post<BulkCompletionDto>("/api/v1/bulk/complete", { operationId, tasks, ...(confirmCriteria && { confirmCriteria }) }),
+    complete: (tasks, operationId, confirmCriteria) => post<BulkCompletionDto>(`/api/v1/bulk/complete${zone()}`, { operationId, tasks, ...(confirmCriteria && { confirmCriteria }) }),
     remove: (ids) => done(post("/api/v1/bulk/delete", { ids })),
     clearDates: (ids) => done(post("/api/v1/bulk/clear-date", { ids })),
     metadata: (ids, change) => done(post("/api/v1/bulk/metadata", { ids, ...change })),
     move: (ids, destination) => done(post("/api/v1/bulk/move", { ids, ...destination })),
-    reorder: (id, move) => done(post(`/api/v1/tasks/${encodeURIComponent(id)}/reorder`, move)),
+    reorder: (id, move) => done(post(`/api/v1/tasks/${encodeURIComponent(id)}/reorder${zone()}`, move)),
   };
 }
 
@@ -56,12 +59,12 @@ export function bulkTransport(): BulkTransport {
   const done = async (result: Promise<unknown>) => (await result) !== null;
   // One fixed native command per operation; Rust attaches the Keychain bearer.
   return {
-    complete: (tasks, operationId, confirmCriteria) => command<BulkCompletionDto | null>("bulk_complete", { tasks, operationId, ...(confirmCriteria && { confirmCriteria }) }),
+    complete: (tasks, operationId, confirmCriteria) => command<BulkCompletionDto | null>("bulk_complete", { tasks, operationId, timeZone: localZone(), ...(confirmCriteria && { confirmCriteria }) }),
     remove: (ids) => done(command("bulk_delete", { ids })),
     clearDates: (ids) => done(command("bulk_clear_date", { ids })),
     metadata: (ids, change) => done(command("bulk_metadata", { ids, change })),
     move: (ids, { projectId, sectionId }) => done(command("bulk_move", { ids, projectId, sectionId })),
-    reorder: (id, move) => done(command("reorder_task", { id, ...move })),
+    reorder: (id, move) => done(command("reorder_task", { id, ...move, timeZone: localZone() })),
   };
 }
 

@@ -5,6 +5,7 @@ import { taskOrganizationInput, type TaskOrganizationInput } from "@todalo/serve
 import { MissingReferenceError } from "@todalo/server/metadata-input";
 import { TaskOrganizationError } from "@todalo/db/task-organization-validation";
 import { writeUser } from "./project-routes";
+import { zoneOfRequest } from "./season-routes";
 
 export interface TaskReads {
   /** Resolves the session user from cookies (browser) or bearer token (native). */
@@ -23,7 +24,7 @@ export interface TaskWrites {
    * "changed": `occurrence` is no longer the task's due date; "criteria": a
    * milestone with open done criteria without `confirmCriteria`. Neither wrote anything.
    */
-  complete(userId: string, id: string, request: { occurrence?: Date | null; operationId?: string; confirmCriteria?: boolean }): Promise<TaskRecord | null | "changed" | "criteria">;
+  complete(userId: string, id: string, request: { occurrence?: Date | null; operationId?: string; confirmCriteria?: boolean; timeZone?: string }): Promise<TaskRecord | null | "changed" | "criteria">;
   /** "changed": the task was edited elsewhere since `details.updatedAt`, nothing was written. */
   update(userId: string, id: string, details: TaskDetailsInput): Promise<TaskRecord | null | "changed">;
   /**
@@ -87,7 +88,7 @@ export function createTaskRoutes(deps: TaskReads & TaskWrites) {
       const input = completionInput.safeParse(body ?? undefined);
       if (!input.success) return status(400, INVALID);
       const { occurrence, operationId, confirmCriteria } = input.data ?? {};
-      const task = await deps.complete(userId, params.id, { occurrence: occurrence == null ? occurrence : new Date(occurrence), operationId, confirmCriteria });
+      const task = await deps.complete(userId, params.id, { occurrence: occurrence == null ? occurrence : new Date(occurrence), operationId, confirmCriteria, timeZone: zoneOfRequest(request) });
       if (task === "changed") return status(412, TASK_CHANGED);
       if (task === "criteria") return status(428, CRITERIA_OPEN);
       return task ? { task: toTaskDto(task) satisfies TaskDto } : status(404, NOT_FOUND);

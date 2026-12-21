@@ -40,6 +40,8 @@ describe("browser metadata transport", () => {
     await browserMetadataTransport(respond(201, { filter: queryFilter })).createFilter(OPERATION, queryFields);
     await browserMetadataTransport(respond(200, { filter })).updateFilter("f/1", legacyFields);
     await browserMetadataTransport(respond(200, { filter, tasks: [] })).filter("f/1");
+    await browserMetadataTransport(respond(200, { filter, tasks: [] })).filter("f/1", "2026-11-10T12:00:00.000Z");
+    await browserMetadataTransport(respond(200, { label: urgent, tasks: [] })).label("a/b", "2026-11-10T12:00:00.000Z");
     expect(await browserMetadataTransport(respond(200, { query: null, message: "Connect the Coach" })).assistFilter("work due today")).toEqual({ query: null, message: "Connect the Coach" });
     expect(calls.map(call => [call.init?.method, call.path, call.init?.body])).toEqual([
       ["POST", "/api/v1/labels", JSON.stringify({ id: OPERATION, name: "Urgent", color: "#ff0000", favorite: false })],
@@ -48,6 +50,8 @@ describe("browser metadata transport", () => {
       ["POST", "/api/v1/filters", JSON.stringify({ id: OPERATION, ...queryFields })],
       ["PATCH", "/api/v1/filters/f%2F1", JSON.stringify(legacyFields)],
       ["GET", "/api/v1/filters/f%2F1", undefined],
+      ["GET", "/api/v1/filters/f%2F1?completedBefore=2026-11-10T12%3A00%3A00.000Z", undefined],
+      ["GET", "/api/v1/labels/a%2Fb?completedBefore=2026-11-10T12%3A00%3A00.000Z", undefined],
       ["POST", "/api/v1/filters/assist", JSON.stringify({ description: "work due today" })],
     ]);
   });

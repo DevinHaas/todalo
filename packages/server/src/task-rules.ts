@@ -16,6 +16,8 @@ export interface CompletionRequest {
   operationId?: string;
   /** Goals ticket 06: completes a milestone with open done criteria, ticking them all. */
   confirmCriteria?: boolean;
+  /** The completing device's IANA zone: a recurring task's next date is counted on its calendar. */
+  timeZone?: string;
 }
 export type CompletionPatch = { status?: "done"; completedAt: Date | null; dueDate?: Date; lastCompletionId: string | null };
 export type CompletionPlan =
@@ -29,7 +31,8 @@ const time = (value: Date | null | undefined) => value?.getTime() ?? null;
 
 /**
  * Legacy completion (ADR 0001 recurrence shape): a recurring task advances via
- * `nextOccurrenceOnCompletion` in the server's local zone, keeping
+ * `nextOccurrenceOnCompletion` in the completing device's zone (the server's
+ * for app builds that don't send one), keeping
  * `dueDateEnd`; a passed `until` completes it instead. A request without an
  * occurrence (the legacy Server Actions) always applies.
  *
@@ -45,7 +48,7 @@ export function planCompletion(task: CompletionTarget, request: CompletionReques
     return request.operationId ? { kind: "changed" } : { kind: "unchanged" };
   }
   const lastCompletionId = request.operationId ?? null;
-  const next = task.recurrence ? nextOccurrenceOnCompletion(task.dueDate, now, task.recurrence) : null;
+  const next = task.recurrence ? nextOccurrenceOnCompletion(task.dueDate, now, task.recurrence, request.timeZone) : null;
   return next
     ? { kind: "write", patch: { dueDate: next, completedAt: null, lastCompletionId } }
     : { kind: "write", patch: { status: "done", completedAt: now, lastCompletionId } };

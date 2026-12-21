@@ -2,7 +2,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { QueryClient, QueryFilters, QueryKey } from "@tanstack/react-query";
 import type { SyncDelta } from "../../../packages/server/src/sync-delta";
 import { AccountTransportError, nativeAccountError } from "./errors";
-import { idle, readMark, writing, type Change } from "./optimistic";
+import { cacheChanges, idle, readMark, writing, type Change } from "./optimistic";
+import type { Store } from "./store";
 import { taskChanges, taskKeys, type TaskDto, type TodayDto } from "./tasks";
 import type { CommentDto } from "../../../packages/server/src/comment-dto";
 
@@ -75,7 +76,7 @@ export function deltaChanges(userId: string, delta: SyncDelta): { changes: Chang
   }
   const projects = [...delta.projects.map(project => project.id), ...delta.deleted.project];
   if (projects.length) {
-    each({ queryKey: [...user, "projects"], exact: true }, (list: SyncDelta["projects"] | undefined) => list && mergeById(list, delta.projects, delta.deleted.project, { order: byName }));
+    changes.push({ derived: true, filters: { queryKey: [...user, "projects"], exact: true }, patch: (list: SyncDelta["projects"] | undefined) => list && mergeById(list, delta.projects, delta.deleted.project, { order: byName }) });
     for (const id of projects) refresh.push({ queryKey: [...user, "project", id] });
     refresh.push({ queryKey: [...user, "destinations"] });
   }
@@ -104,7 +105,7 @@ export function deltaChanges(userId: string, delta: SyncDelta): { changes: Chang
 
 /** Patches every loaded read a change matches (never-loaded reads stay unloaded). */
 function apply(cache: QueryClient, changes: Change[]) {
-  for (const { filters, patch } of changes) for (const query of cache.getQueryCache().findAll(filters)) {
+  for (const { filters, patch } of cacheChanges(cache, changes)) for (const query of cache.getQueryCache().findAll(filters)) {
     if (query.state.data === undefined) continue;
     // ponytail: a read whose shape a patch doesn't expect is left as it is; the next refetch fixes it.
     try { cache.setQueryData(query.queryKey, patch(query.state.data, query.queryKey)); } catch { /* left as it is */ }
@@ -117,8 +118,12 @@ export type SyncState = "synced" | "syncing";
  * One user's sync: `pull` fetches and merges the delta (calls during a pull
  * coalesce into one more), `reload` (⌘R) refetches everything and restarts
  * from a fresh cursor. `state` drives the toolbar's Synced / Syncing… label.
+ * With the sync engine on, `opening` is its store (store.ts): it gets every delta the caches get,
+ * and its kept cursor is where the first pull starts.
  */
-export function createSync({ transport, cache, userId }: { transport: SyncTransport; cache: QueryClient; userId: string }) {
+export function createSync({ transport, cache, userId, opening }: { transport: SyncTransport; cache: QueryClient; userId: string; opening?: Promise<Pick<Store, "cursor" | "snapshot" | "apply" | "live" | "has" | "attach"> | undefined> }) {
+  let store: Awaited<typeof opening>;
+  let restart = false;
   let cursor: string | null = null;
   let pulling: Promise<void> | null = null;
   let again = false;
@@ -135,17 +140,30 @@ export function createSync({ transport, cache, userId }: { transport: SyncTransp
   const onlyKnownTasks = (delta: SyncDelta) => {
     const known = new Set(cache.getQueryData<TodayDto>(taskKeys.today(userId))?.tasks.map(task => task.id));
     return !delta.projects.length && !delta.labels.length && !delta.filters.length && !delta.comments.length && !delta.changed.length
-      && delta.tasks.every(task => known.has(task.id));
+      && delta.tasks.every(task => known.has(task.id) && (!store || store.has(task.id)));
   };
 
   async function once() {
+    if (opening && !store) {
+      store = await opening;
+      cursor ??= store?.cursor ?? null;
+      // What was kept shows before the server answers.
+      if (store && cursor !== null) await store.attach(pull);
+    }
+    const reload = restart;
+    if (reload) { restart = false; cursor = null; }
     const mark = readMark(cache);
-    const delta = await transport.changes(cursor);
-    const first = cursor === null;
+    const since = cursor;
+    const delta = await transport.changes(since);
+    const first = since === null && !reload;
     if (delta.full) {
+      // Before the cursor moves: a read that fails is tried again by the next pull.
+      await store?.snapshot(delta.cursor);
+      await store?.attach(pull);
       cursor = delta.cursor;
       // The first answer only starts the cursor: the screen's reads are loading anyway.
-      if (!first) await everything();
+      // The store's Today asks for this very pull, so with it nothing here may wait for the reads.
+      if (!first) { const reads = everything(); if (!store) await reads; }
       return;
     }
     const { changes, refresh } = deltaChanges(userId, delta);
@@ -156,6 +174,9 @@ export function createSync({ transport, cache, userId }: { transport: SyncTransp
     // case, this device's own write followed by its live frame's pull, needs no second read.
     if (mark.overlapped() && !onlyKnownTasks(delta)) { again = true; return; }
     apply(cache, changes); // synchronously after idle: no write can start in between
+    if (since !== null) void store?.apply(delta, since, !mark.overlapped());
+    // Older history isn't in the store: a deleted task leaves it with the server's next answer.
+    if (store && delta.deleted.task.length) refresh.push({ queryKey: [...taskKeys.user(userId), "project"] }, { queryKey: [...taskKeys.user(userId), "metadata", "label"] });
     cursor = delta.cursor;
     await Promise.all(refresh.map(filters => cache.invalidateQueries(filters)));
   }
@@ -173,6 +194,7 @@ export function createSync({ transport, cache, userId }: { transport: SyncTransp
       deleted: { task: written.deleted ?? [], project: [], label: [], filter: [], comment: [] },
     };
     apply(cache, deltaChanges(userId, delta).changes);
+    store?.live(written);
   }
 
   function pull(): Promise<void> {
@@ -187,7 +209,8 @@ export function createSync({ transport, cache, userId }: { transport: SyncTransp
   return {
     pull,
     apply: applyWritten,
-    reload: () => working(async () => {
+    // The store's copy is replaced in turn with the pulls, so none slips between its read and its cursor.
+    reload: () => opening ? (restart = true, pull()) : working(async () => {
       cursor = (await transport.changes(null)).cursor;
       await everything();
     }),

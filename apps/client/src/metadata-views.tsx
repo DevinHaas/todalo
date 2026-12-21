@@ -307,6 +307,18 @@ export function CollectionBody({ tasks, projectNames = {}, actions, now = new Da
   </div></>;
 }
 
+/** Older history, loaded behind the page and closed until asked for. */
+function OlderTasks({ tasks, projectNames, actions, now = new Date(), selection }: CollectionSlots & { tasks: TaskDto[] }) {
+  const [open, setOpen] = useState(false);
+  const budget = useRowBudget();
+  return <div className="sections"><section>
+    <button type="button" className="section-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <ChevronDown className={open ? "" : "closed"} />{open ? "Hide older" : "Show older"}<span className="muted-count">{tasks.length}</span>
+    </button>
+    {open && tasks.slice(0, budget).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames?.[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} />)}
+  </section></div>;
+}
+
 /** Legacy label, saved-filter or Inbox page: its name, the manage link and the matching tasks. */
 export function TaskCollectionView({ kind, state, onRetry, menu, list, ...slots }: CollectionSlots & {
   kind: "label" | "filter" | "inbox"; onRetry: () => void;
@@ -315,7 +327,9 @@ export function TaskCollectionView({ kind, state, onRetry, menu, list, ...slots 
   /** The list layout's body in place of the date buckets (the Inbox's sections). */
   list?: (tasks: TaskDto[]) => ReactNode;
   /** A query filter: its description, and one list per comma-separated part (more than one replaces the date buckets). */
-  state: ReadState<{ name: string; tasks: TaskDto[]; description?: string | null; groups?: { title: string; tasks: TaskDto[] }[] } | null>;
+  state: ReadState<{ name: string; tasks: TaskDto[]; description?: string | null; groups?: { title: string; tasks: TaskDto[] }[];
+    /** Completed before the recent window (store-views.ts), behind "Show older". */
+    older?: TaskDto[] } | null>;
 }) {
   const manage = kind === "label" ? <Link className="text-action" to="/labels">Manage labels</Link> : kind === "filter" ? <Link className="text-action" to="/filters">Manage filters</Link> : null;
   if (state.status === "pending") return <div className="collection"><PageHeaderSkeleton /><TaskListSkeleton heading={false} /></div>;
@@ -334,6 +348,7 @@ export function TaskCollectionView({ kind, state, onRetry, menu, list, ...slots 
           : <p className="state">No tasks.</p>}
       </section>; })}
     </div></> : list && !slots.layout ? <>{slots.selection?.toolbar}{list(state.data.tasks)}</> : <CollectionBody tasks={state.data.tasks} {...slots} />}
+    {Boolean(state.data.older?.length) && !slots.layout && <OlderTasks tasks={state.data.older!} {...slots} />}
     {/* Ticket 29: a Coach draft's new tasks land in the Inbox once accepted. */}
     {kind === "inbox" && !slots.layout && <PendingNewTasks />}
   </div>;

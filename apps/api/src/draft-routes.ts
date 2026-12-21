@@ -10,7 +10,7 @@ import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns"
 import { energyProfile, withEnergy, type EnergyFact } from "@todalo/server/energy";
 import type { DraftRevision } from "@todalo/server/coach-chat";
 import { writeUser } from "./project-routes";
-import { zoneOrUtc } from "./season-routes";
+import { zoneOfRequest, zoneOrUtc } from "./season-routes";
 
 export interface DraftStore {
   verify(headers: Headers): Promise<string | null>;
@@ -29,7 +29,7 @@ export interface DraftStore {
 
   tasks(userId: string, ids: string[]): Promise<DraftTask[]>;
   /** Applies accepted items and records decisions atomically, then pushes the calendar. */
-  resolve(userId: string, draft: DraftRecord, decision: { accepted: AcceptedWrite[]; declined: string[] }): Promise<Record<string, string> | void>;
+  resolve(userId: string, draft: DraftRecord, decision: { accepted: AcceptedWrite[]; declined: string[] }, timeZone?: string): Promise<Record<string, string> | void>;
   /** Ticket 28: the overflow answered; closes the draft when nothing else is pending. */
   settleOverflow(userId: string, draft: DraftRecord): Promise<void>;
   /** Ticket 21: the goal's Coach recommendation unless dismissed, or null. */
@@ -106,7 +106,8 @@ export function createDraftRoutes(store: DraftStore) {
       if (declined === "missing") return status(404, NOT_FOUND);
       decision = { accepted: [], declined };
     }
-    const created = await store.resolve(userId, draft, decision);
+    // An accepted completion moves a recurring task on in the device's zone, as ticking it does.
+    const created = await store.resolve(userId, draft, decision, zoneOfRequest(request));
     if (accept) await declineStale(userId, draft.id, decision.accepted);
     const [after] = await store.drafts(userId, id);
     return { draft: after ? toDraftDto(after, await conflictsOf(userId, await store.drafts(userId), zoneOf(request))) : null, ...(message && { message }), ...(created && Object.keys(created).length > 0 && { projects: created }) } satisfies DraftDayDto;

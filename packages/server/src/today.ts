@@ -3,6 +3,10 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { taskComments, tasks, taskLabels } from "@todalo/db/schema";
+import { RECENTLY_COMPLETED_DAYS, recentCollection } from "./task-dto";
+
+// Client-safe there: the app's own store prunes by the same rule.
+export { RECENTLY_COMPLETED_DAYS, recentCollection };
 
 // List indicators: comments counted in the task select itself, so each list stays one task query.
 const withCommentCount = {
@@ -77,36 +81,12 @@ export async function taskExtras(userId: string, id: string) {
   return { labelIds: labels.map(link => link.labelId), commentCount: comments?.n ?? 0 };
 }
 
-/** How long a completed task stays in the API's Today collection (`recentCollection`). */
-export const RECENTLY_COMPLETED_DAYS = 30;
-
-/**
- * The collection the app keeps in memory (and on disk): every open task, tasks completed in the
- * last `days`, and older completed tasks an open tree still shows: ancestors of what is kept (the
- * sheet's breadcrumb) and completed children of open tasks (sub-task progress). Without the
- * window it grows with every task ever completed. Other screens read their own endpoints.
- */
-export function recentCollection<T extends { id: string; parentId: string | null; status: string; completedAt: Date | string | null }>(all: readonly T[], now = new Date(), days = RECENTLY_COMPLETED_DAYS): T[] {
-  const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
-  const byId = new Map(all.map(task => [task.id, task]));
-  const kept = new Set(all.filter(task => task.status !== "done" || task.completedAt === null || new Date(task.completedAt).getTime() >= cutoff).map(task => task.id));
-  for (const task of all) {
-    // A completed child of an open parent counts toward its progress.
-    if (!kept.has(task.id) && task.parentId && byId.get(task.parentId)?.status !== "done") kept.add(task.id);
-  }
-  for (const id of [...kept]) {
-    // Every ancestor of a kept task, for its breadcrumb and tree.
-    for (let parent = byId.get(id)?.parentId, guard = 0; parent && guard < 50; parent = byId.get(parent)?.parentId, guard++) kept.add(parent);
-  }
-  return all.filter(task => kept.has(task.id));
-}
-
 /** Only what the task DTO shows (task-dto.ts toTaskDto): a list read sends ~40% fewer bytes. */
 const listColumns = {
   id: tasks.id, title: tasks.title, description: tasks.description, status: tasks.status, priority: tasks.priority,
   projectId: tasks.projectId, sectionId: tasks.sectionId, parentId: tasks.parentId, dueDate: tasks.dueDate, dueDateEnd: tasks.dueDateEnd,
   deadline: tasks.deadline, completedAt: tasks.completedAt, recurrence: tasks.recurrence, updatedAt: tasks.updatedAt,
-  createdAt: tasks.createdAt, reviewedAt: tasks.reviewedAt, commentCount: withCommentCount.commentCount,
+  createdAt: tasks.createdAt, reviewedAt: tasks.reviewedAt, sortOrder: tasks.sortOrder, commentCount: withCommentCount.commentCount,
 };
 
 /**
@@ -150,7 +130,7 @@ export const byManualOrder = (a: { sortOrder: number | null; createdText: string
 
 /** The user's tasks matching `where`, in manual order, with their label IDs: DTO columns only. */
 async function taskList(userId: string, parts: number, where?: SQL) {
-  const read = (part?: number) => db.select({ ...listColumns, sortOrder: tasks.sortOrder, createdText: sql<string>`${tasks.createdAt}::text` }).from(tasks)
+  const read = (part?: number) => db.select({ ...listColumns, createdText: sql<string>`${tasks.createdAt}::text` }).from(tasks)
     .where(and(eq(tasks.userId, userId), where, part === undefined ? undefined : sql`(hashtext(${tasks.id}) & ${parts - 1}) = ${part}`));
   const [chunks, associations] = await Promise.all([
     parts > 1 ? Promise.all(Array.from({ length: parts }, (_, part) => read(part))) : read().orderBy(...manualOrder).then(rows => [rows]),
@@ -158,7 +138,7 @@ async function taskList(userId: string, parts: number, where?: SQL) {
   ]);
   const rows = parts > 1 ? chunks.flat().sort(byManualOrder) : chunks[0];
   const labels = labelsByTask(associations);
-  return rows.map(({ sortOrder: _order, createdText: _created, ...task }) => ({ ...task, labelIds: labels.get(task.id) ?? [] }));
+  return rows.map(({ createdText: _created, ...task }) => ({ ...task, labelIds: labels.get(task.id) ?? [] }));
 }
 
 /** Reporting's page size: completed tasks arrive this many at a time, latest first. */

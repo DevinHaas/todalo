@@ -114,3 +114,36 @@ describe("edit conflicts", () => {
     expect(editConflicts({ ...stored, updatedAt: later }, { recurrence: { n: 1, unit: "week", basedOn: "scheduled" } }, seen)).toBe(true);
   });
 });
+
+describe("recurring completion on the device's calendar", () => {
+  // The server runs in UTC; the person is in Zurich, where all-day means local midnight.
+  const inZone = (due: string, recurrence: Recurrence, timeZone: string, now = "2026-01-01T12:00:00.000Z") => {
+    zone("UTC");
+    const task = open(new Date(due), recurrence);
+    const plan = planCompletion(task, { occurrence: task.dueDate, operationId: OP, timeZone }, new Date(now));
+    return plan.kind === "write" ? plan.patch.dueDate?.toISOString() : plan.kind;
+  };
+
+  it("keeps local midnight across daylight saving, both ways", () => {
+    expect(inZone("2026-10-19T22:00:00.000Z", every(1, "week"), "Europe/Zurich")).toBe("2026-10-26T23:00:00.000Z");
+    expect(inZone("2026-03-23T23:00:00.000Z", every(1, "week"), "Europe/Zurich")).toBe("2026-03-30T22:00:00.000Z");
+  });
+
+  it("clamps month ends by the device's day, not UTC's", () => {
+    // 1 March in Zurich is still 28 February in UTC.
+    expect(inZone("2026-02-28T23:00:00.000Z", every(1, "month"), "Europe/Zurich")).toBe("2026-03-31T22:00:00.000Z");
+    expect(inZone("2026-01-30T23:00:00.000Z", every(1, "month"), "Europe/Zurich")).toBe("2026-02-27T23:00:00.000Z");
+    expect(inZone("2028-02-28T23:00:00.000Z", every(1, "year"), "Europe/Zurich")).toBe("2029-02-27T23:00:00.000Z");
+  });
+
+  it("agrees with date-fns run in that zone, hour by hour through a year", () => {
+    for (const name of ["Europe/Zurich", "America/New_York", "Australia/Lord_Howe", "UTC"]) for (const unit of ["day", "week", "month", "year"] as const) {
+      for (let hour = 0; hour < 365 * 24; hour += 149) {
+        const due = new Date(Date.UTC(2026, 0, 1, hour, 15));
+        zone(name);
+        const expected = nextDue(open(due, every(1, unit)), due);
+        expect(inZone(due.toISOString(), every(1, unit), name), `${name} ${unit} ${due.toISOString()}`).toBe(expected.toISOString());
+      }
+    }
+  });
+});

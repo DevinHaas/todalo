@@ -9,6 +9,7 @@ import { browserBulkTransport, bulkMutations, bulkTransport, completion, reorder
 import { SelectionToolbar, selectionRange, type BulkActions, type Selection } from "./bulk-views";
 import { ProjectView } from "./project-views";
 import { projectKeys } from "./projects";
+import { localZone } from "./seasons";
 import { taskKeys, type TaskDto, type TodayDto } from "./tasks";
 import { TodayView } from "./views";
 import { TaskCollectionView } from "./metadata-views";
@@ -42,7 +43,7 @@ describe("bulk transports", () => {
     expect(await browserBulkTransport(respond(200, { id: "a/b" })).reorder("a/b", { anchorId: "c", position: "after" })).toBe(true);
     await expect(browserBulkTransport(respond(400)).metadata(["a"], { labelIds: ["gone"] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(browserBulkTransport(respond(500)).remove(["a"])).rejects.toMatchObject({ code: "SAVE_FAILED" });
-    expect(calls.map(([path]) => path)).toEqual(["/api/v1/bulk/complete", "/api/v1/bulk/delete", "/api/v1/bulk/clear-date", "/api/v1/bulk/metadata", "/api/v1/bulk/move", "/api/v1/tasks/a%2Fb/reorder", "/api/v1/bulk/metadata", "/api/v1/bulk/delete"]);
+    expect(calls.map(([path]) => path)).toEqual([`/api/v1/bulk/complete?timeZone=${encodeURIComponent(localZone())}`, "/api/v1/bulk/delete", "/api/v1/bulk/clear-date", "/api/v1/bulk/metadata", "/api/v1/bulk/move", `/api/v1/tasks/a%2Fb/reorder?timeZone=${encodeURIComponent(localZone())}`, "/api/v1/bulk/metadata", "/api/v1/bulk/delete"]);
     expect(calls.map(([, body]) => body).slice(0, 6)).toEqual([
       JSON.stringify({ operationId: TAP, tasks: [{ id: "a", occurrence: null }] }), JSON.stringify({ ids: ["a"] }), JSON.stringify({ ids: ["a"] }),
       JSON.stringify({ ids: ["a"], priority: 1 }), JSON.stringify({ ids: ["a"], projectId: null, sectionId: null }), JSON.stringify({ anchorId: "c", position: "after" }),
@@ -59,9 +60,9 @@ describe("bulk transports", () => {
     expect(await transport.complete([{ id: "a", occurrence: null }], TAP)).toBeNull();
     expect(native.calls).toEqual([
       ["bulk_delete", { ids: ["a"] }], ["bulk_clear_date", { ids: ["a"] }], ["bulk_metadata", { ids: ["a"], change: { deadline: null } }],
-      ["bulk_move", { ids: ["a"], projectId: "work", sectionId: null }], ["reorder_task", { id: "a", anchorId: "b", position: "before" }],
-      ["reorder_task", { id: "a", status: "done" }],
-      ["bulk_complete", { tasks: [{ id: "a", occurrence: null }], operationId: TAP }],
+      ["bulk_move", { ids: ["a"], projectId: "work", sectionId: null }], ["reorder_task", { id: "a", anchorId: "b", position: "before", timeZone: localZone() }],
+      ["reorder_task", { id: "a", status: "done", timeZone: localZone() }],
+      ["bulk_complete", { tasks: [{ id: "a", occurrence: null }], operationId: TAP, timeZone: localZone() }],
     ]);
     native.tauri = false;
   });

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { AccountTransportError } from "./errors";
+import { localZone } from "./seasons";
 import {
   browserTaskTransport, dueLabel, editedTask, inboxTasks, operationId, taskKeys, taskMutations, todayHeading, todaySections,
   type NewTask, type TaskDetails, type TaskDto, type TaskTransport, type TodayDto,
@@ -158,7 +159,7 @@ describe("browser task writes", () => {
     expect(await transport.remove("t")).toBe(true);
     expect(sent).toEqual([
       { method: "POST", path: "/api/v1/tasks", body: input },
-      { method: "POST", path: "/api/v1/tasks/a%2Fb/complete", body: { occurrence: local(4), operationId: TAP } },
+      { method: "POST", path: `/api/v1/tasks/a%2Fb/complete?timeZone=${encodeURIComponent(localZone())}`, body: { occurrence: local(4), operationId: TAP } },
       { method: "PATCH", path: "/api/v1/tasks/a%2Fb", body: details },
       { method: "DELETE", path: "/api/v1/tasks/t", body: undefined },
     ]);

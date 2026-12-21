@@ -77,6 +77,18 @@ describe("label and saved filter API", () => {
     }
   });
 
+  it("answers only the older history with completedBefore, for labels, legacy filters and queries", async () => {
+    const at = (day: string) => new Date(`2026-11-${day}T12:00:00.000Z`);
+    tasks.push(task("old", "alice", { labelIds: ["urgent"], status: "done", completedAt: at("01") }), task("new", "alice", { labelIds: ["urgent"], status: "done", completedAt: at("20") }));
+    const before = `?completedBefore=${at("10").toISOString()}`;
+    await call("POST", "/filters", { user: "alice", body: { id: OPERATION, name: "Q", query: "@urgent", description: null, color: null, favorite: false } });
+    expect(await ids(await call("GET", `/labels/urgent${before}`, { user: "alice" }))).toEqual(["old"]);
+    expect(await ids(await call("GET", `/filters/done${before}`, { user: "alice" }))).toEqual(["old"]);
+    // A query lists open tasks only: it has no older history.
+    expect(await ids(await call("GET", `/filters/${OPERATION}${before}`, { user: "alice" }))).toEqual([]);
+    for (const path of ["/labels/urgent", "/filters/done"]) expect((await call("GET", `${path}?completedBefore=soon`, { user: "alice" })).status, path).toBe(400);
+  });
+
   it("creates labels retry-safely and edits only the owner's", async () => {
     const body = { id: OPERATION, name: "  Home ", color: "#00ff00" };
     const created = await call("POST", "/labels", { user: "alice", body });
