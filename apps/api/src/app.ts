@@ -98,7 +98,7 @@ export function createApi(dependencies: ApiDependencies) {
         authenticated.delete(ws.data.request);
         connections.set(ws.id, context.preferences.then(({ speechKey, speechHosted, ...preferences }) => new RambleConnection({
           send: (message) => { ws.send(JSON.stringify(message)); },
-          speech: (callbacks) => dependencies.speech(callbacks, speechKey, speechHosted),
+          speech: (callbacks) => dependencies.speech(callbacks, speechKey, speechHosted, context.userId),
           semantic: dependencies.semantic,
           commit: (todos, zone, operationId) => dependencies.commit(context.userId, todos, zone, operationId),
           ...preferences,

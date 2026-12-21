@@ -120,7 +120,7 @@ export interface CoachExplanationsDto { explanations: Record<string, string>; er
 export interface CoachConfig {
   provider: CoachModelKind; model: string; baseUrl: string | null; apiKey: string | null;
   /** Hosted only: whose daily allowance each request counts against (hostedAllowance). */
-  hosted?: { userId: string; dailyCap: number };
+  hosted?: { userId: string; dailyCap: number; /** Each successful reply's `usage` (coach-store meters it; kept out of here so this file stays pure). */ onUsage?: (usage: unknown) => void };
 }
 export interface CoachMessage {
   role: "system" | "user" | "assistant"; content: string;
@@ -393,6 +393,8 @@ export function createCoachModel(config: CoachConfig, fetcher: typeof fetch = fe
       console.warn(`Coach ${config.provider} ${config.model}: HTTP ${response.status} ${body.slice(0, 500)}`);
       throw httpFailure(response.status, config.provider, body.slice(0, 2_000), retryAfter(response.headers, now()));
     }
+    const onUsage = config.hosted?.onUsage;
+    if (onUsage) void response.clone().json().then((body) => onUsage((body as { usage?: unknown } | null)?.usage), () => {});
     return adapter.parse(response);
   }
   return {

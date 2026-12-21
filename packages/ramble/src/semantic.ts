@@ -43,7 +43,8 @@ export interface SemanticProcessor {
   assertConfigured(): void;
   /** Open the provider connection ahead of the first phrase; never throws. */
   warm?(): void;
-  process(input: SemanticInput, signal: AbortSignal): Promise<SemanticOperation[]>;
+  /** `onUsage`: the model and tokens of a successful provider call, for metering todalo-paid calls. */
+  process(input: SemanticInput, signal: AbortSignal, onUsage?: (model: string, tokens: { inputTokens: number; outputTokens: number } | null) => void): Promise<SemanticOperation[]>;
 }
 
 // Strip local validation refinements for the provider, and remove schema size

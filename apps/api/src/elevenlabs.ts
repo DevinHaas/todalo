@@ -15,8 +15,14 @@ export interface SpeechConnection {
 /** todalo's own key, only for plans that include hosted voice (Pro, Lifetime). */
 const serverKey = (hosted: boolean) => (hosted && process.env.ELEVENLABS_API_KEY) || null;
 
-export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | null, hosted = false): SpeechConnection {
+/** `meter`: told once, at the end, how many seconds of audio were sent on todalo's key (never on the user's). */
+export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | null, hosted = false, meter?: (seconds: number) => void): SpeechConnection {
   const key = apiKey || serverKey(hosted);
+  let sentBytes = 0;
+  const metered = () => {
+    if (!apiKey && sentBytes > 0) meter?.(sentBytes / 32_000); // pcm_16000, 16-bit mono
+    sentBytes = 0;
+  };
   if (!key) throw new Error("Voice capture is not configured on this server.");
   const url = new URL("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
   url.search = new URLSearchParams({
@@ -45,6 +51,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
     clearTimeout(connectionTimer);
     finishResolve?.();
     socket.close();
+    metered();
   }
 
   function audio(bytes: Uint8Array) {
@@ -54,6 +61,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
       close();
       return;
     }
+    sentBytes += bytes.byteLength;
     socket.send(JSON.stringify({
       message_type: "input_audio_chunk",
       audio_base_64: Buffer.from(bytes).toString("base64"),
@@ -94,6 +102,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
     ready = false;
     clearTimeout(connectionTimer);
     finishResolve?.();
+    metered();
   });
 
   return {
@@ -126,6 +135,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
  * streamed as MP3. The user's own key (their subscription's credits) when they
  * set one, else this server's.
  */
+export const ttsModel = () => process.env.ELEVENLABS_TTS_MODEL || "eleven_v4_turbo";
 export async function elevenSpeech(text: string, own: { apiKey: string | null; voiceId: string | null; hosted: boolean }, signal?: AbortSignal): Promise<Response> {
   const key = own.apiKey || serverKey(own.hosted);
   if (!key) throw new Error("Voice is not configured on this server.");
@@ -134,7 +144,7 @@ export async function elevenSpeech(text: string, own: { apiKey: string | null; v
     method: "POST",
     headers: { "xi-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      model_id: process.env.ELEVENLABS_TTS_MODEL || "eleven_v4_turbo",
+      model_id: ttsModel(),
       // Tuning knob: any voice from the library ("Rachel" by default); the user's pick first.
       inputs: [{ text, voice_id: own.voiceId || process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM" }],
     }),

@@ -29,7 +29,8 @@ import { createCoachChatRoutes } from "./coach-chat-routes";
 import * as coachChat from "@todalo/server/coach-chat-store";
 import { createCoachPlanningRoutes } from "./coach-planning-routes";
 import { createVoiceRoutes } from "./voice-routes";
-import { elevenSpeech, elevenVoicePreview, elevenVoices } from "./elevenlabs";
+import { elevenSpeech, elevenVoicePreview, elevenVoices, ttsModel } from "./elevenlabs";
+import { recordHostedUsage } from "@todalo/server/ai-usage";
 import * as voice from "@todalo/server/voice-store";
 import { createCoachPatternRoutes } from "./coach-pattern-routes";
 import * as coachPatterns from "@todalo/server/coach-patterns-store";
@@ -382,6 +383,7 @@ const app = createApi(dependencies)
   saveSettings: voice.saveVoiceSettings,
   serverKey: Boolean(process.env.ELEVENLABS_API_KEY),
   speak: elevenSpeech,
+  meterSpeech: (userId, characters) => recordHostedUsage(userId, "voice", ttsModel(), { characters }),
   voices: elevenVoices,
   preview: elevenVoicePreview,
 })).use(createAttachmentRoutes({

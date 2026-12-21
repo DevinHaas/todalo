@@ -22,6 +22,8 @@ export interface VoiceStore {
   serverKey: boolean;
   /** The speech provider's response (audio/mpeg body on success); the user's key when set. */
   speak(text: string, own: VoiceSettings, signal: AbortSignal): Promise<Response>;
+  /** Counts speech spoken on this server's key toward the user's hosted usage (ai-usage). */
+  meterSpeech?(userId: string, characters: number): void;
   /** The paying account's voices: the user's own key, else this server's (Pro, Lifetime). */
   voices(own: VoiceSettings, signal: AbortSignal): Promise<VoiceList>;
   /** A voice's free preview clip (MP3), or null. */
@@ -114,6 +116,7 @@ export function createVoiceRoutes(store: VoiceStore) {
         console.warn("voice: speech provider failed", upstream.status, own.apiKey ? "(user key)" : "(server key)");
         return status(502, own.apiKey && upstream.status >= 400 && upstream.status < 500 ? KEY_REFUSED : NO_VOICE);
       }
+      if (!own.apiKey) store.meterSpeech?.(userId, input.data.text.length);
       return new Response(upstream.body, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
     })
     .post("/coach/review-turn", async ({ request, body, status }) => {

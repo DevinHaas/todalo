@@ -6,6 +6,7 @@ import { and, eq, gte } from "drizzle-orm";
 import { db } from "@todalo/db";
 import { coachChatgpt, coachChatgptClients, coachExplanations, coachProviderConfigs, coachProviders, coachRecommendations, coachSettings, taskMoves, tasks, userSettings } from "@todalo/db/schema";
 import { effectivePlan, isPaid } from "./plans";
+import { chatUsageTokens, recordHostedUsage } from "./ai-usage";
 import type { TaskMove } from "./coach-recommendations";
 import { openSecret, sealSecret } from "./coach-secret";
 import { ChatgptRefusedError, chatgptSharingScope, createChatgptAuth, type ChatgptClient, type ChatgptTokens } from "./coach-chatgpt";
@@ -39,10 +40,14 @@ export function hostedCoach(userId: string, env: Environment = process.env, conf
   const apiKey = env.COACH_HOSTED_API_KEY || env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const cap = Number(env.COACH_HOSTED_DAILY_CAP);
+  const model = env.COACH_HOSTED_MODEL || hostedCoachDefaults.model;
   return {
-    provider: "hosted", model: env.COACH_HOSTED_MODEL || hostedCoachDefaults.model, baseUrl: (env.COACH_HOSTED_BASE_URL || hostedCoachDefaults.baseUrl).replace(/\/+$/, ""),
+    provider: "hosted", model, baseUrl: (env.COACH_HOSTED_BASE_URL || hostedCoachDefaults.baseUrl).replace(/\/+$/, ""),
     apiKey, keyLast4: null, configuredAt, usable: true,
-    hosted: { userId, dailyCap: Number.isInteger(cap) && cap > 0 ? cap : hostedCoachDefaults.dailyCap },
+    hosted: {
+      userId, dailyCap: Number.isInteger(cap) && cap > 0 ? cap : hostedCoachDefaults.dailyCap,
+      onUsage: (usage) => recordHostedUsage(userId, "coach", model, chatUsageTokens(usage), env),
+    },
   };
 }
 
