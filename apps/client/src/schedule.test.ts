@@ -5,9 +5,8 @@ import { MemoryRouter } from "react-router";
 // Legacy oracle: the Next views compute these with date-fns in the viewer's zone.
 import {
   addDays as fnsAddDays, addMonths as fnsAddMonths, addYears, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay,
-  startOfMonth, startOfWeek as fnsStartOfWeek,
+  startOfDay, startOfMonth, startOfWeek as fnsStartOfWeek,
 } from "date-fns";
-import { navigateViewDate as legacyNavigate } from "../../web/lib/view-navigation";
 import type { TaskDto } from "./tasks";
 import {
   addDays, addMonths, blockFor, datedDetails, dayKey, planGroups, rescheduledDetails, dragRange, dropRange, dueDetails, durationOf, nextFreeSlot, goalOf, nextSlot, overlapColumns, scheduledDetails, unscheduledDetails, rangeAt, spanFor, taskItem, eachDay, extendWindow, labels, monthGrid, navigateViewDate, nextLayout, slotAt, tasksByDay,
@@ -15,6 +14,10 @@ import {
 } from "./schedule";
 import { CalendarView, TodaySchedule, UpcomingList, type ScheduleSlots } from "./schedule-views";
 import { TodayView } from "./views";
+
+// The retired web app's view navigation, kept as the oracle.
+const legacyNavigate = (anchor: Date, action: "today" | "next-week" | "previous-week", today: Date) =>
+  action === "today" ? startOfDay(today) : fnsAddDays(anchor, action === "next-week" ? 7 : -7);
 
 const originalZone = process.env.TZ;
 afterEach(() => { process.env.TZ = originalZone; });

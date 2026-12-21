@@ -24,7 +24,8 @@ const UiGallery = lazy(() => import("./ui-gallery").then(module => ({ default: m
 
 export default function App() {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const [mode, setMode] = useState<"signIn" | "signUp" | "forgot">("signIn");
+  // todalo.app's "Get started" links here with ?mode=signup.
+  const [mode, setMode] = useState<"signIn" | "signUp" | "forgot">(() => new URLSearchParams(window.location.search).get("mode") === "signup" ? "signUp" : "signIn");
   const [resetSent, setResetSent] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [name, setName] = useState("");

@@ -14,6 +14,18 @@ const nextConfig: NextConfig = {
       { source: "/ingest/:path*", destination: "https://eu.i.posthog.com/:path*" },
     ];
   },
+  // todalo.app is the marketing site only. The app itself is the shared client (apps/client),
+  // the same build as the Mac and iOS apps, served at app.todalo.app: never build app screens here.
+  async redirects() {
+    const app = process.env.APP_URL ?? "https://app.todalo.app";
+    return [
+      { source: "/login", destination: `${app}/`, permanent: false },
+      { source: "/home", destination: `${app}/today`, permanent: false },
+      ...["today", "inbox", "upcoming", "search", "projects", "labels", "filters", "tasks", "settings"].map(path => (
+        { source: `/${path}/:rest*`, destination: `${app}/${path}/:rest*`, permanent: false }
+      )),
+    ];
+  },
   // PostHog paths end in a slash; without this Next answers them with a redirect first
   skipTrailingSlashRedirect: true,
 };
