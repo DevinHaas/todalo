@@ -181,6 +181,7 @@ fn main() {
             "ramble_commit",
             "open_help",
             "open_legal",
+            "open_elevenlabs_keys",
             "feedback",
             "settings",
             "update_settings",

@@ -30,6 +30,15 @@ pub fn open_legal(app: tauri::AppHandle, page: String) -> Result<(), String> {
         .map_err(|_| "The page could not be opened.".to_owned())
 }
 
+/// Settings › Coach › Voice: ElevenLabs' API keys page, where the voice key is made. One fixed page.
+#[tauri::command]
+pub fn open_elevenlabs_keys(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url("https://elevenlabs.io/app/developers/api-keys", None::<&str>)
+        .map_err(|_| "The page could not be opened.".to_owned())
+}
+
 fn help_url(article: Option<&str>) -> Option<String> {
     let links: serde_json::Value = serde_json::from_str(LINKS).ok()?;
     let base = links["base"].as_str()?;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-elevenlabs-keys"
+description = "Enables the open_elevenlabs_keys command without any pre-configured scope."
+commands.allow = ["open_elevenlabs_keys"]
+
+[[permission]]
+identifier = "deny-open-elevenlabs-keys"
+description = "Denies the open_elevenlabs_keys command without any pre-configured scope."
+commands.deny = ["open_elevenlabs_keys"]

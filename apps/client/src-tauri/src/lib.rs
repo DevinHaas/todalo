@@ -315,6 +315,7 @@ pub fn run() {
             ramble::ramble_commit,
             help::open_help,
             help::open_legal,
+            help::open_elevenlabs_keys,
             feedback::feedback,
             settings::settings,
             settings::update_settings,

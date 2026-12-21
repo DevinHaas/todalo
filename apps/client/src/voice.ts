@@ -145,3 +145,9 @@ export function useDictation(onText: (text: string) => void) {
     },
   };
 }
+
+const ELEVENLABS_KEYS = "https://elevenlabs.io/app/developers/api-keys";
+/** ElevenLabs' API keys page: the system browser on Mac and iOS (a WebView would leave todalo), a new tab on the web. */
+export const openElevenLabsKeys = () => isTauri()
+  ? void invoke("open_elevenlabs_keys").catch(() => {})
+  : void window.open(ELEVENLABS_KEYS, "_blank", "noopener");

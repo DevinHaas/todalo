@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Check, ChevronDown, Cloud, Library, Mic, Play, Square } from "lucide-react";
+import { ArrowUpRight, AudioLines, Check, ChevronDown, Cloud, Library, Mic, Play, Square } from "lucide-react";
 import { AnthropicMark, ElevenLabsMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
@@ -19,7 +19,7 @@ import {
 } from "./ui";
 import { CardsSkeleton } from "./skeletons";
 import { ProAiNudge } from "./paywall";
-import { preview, saveVoiceSettings, speak, stopSpeaking, voiceSettings, voices, type VoiceSettingsChange } from "./voice";
+import { openElevenLabsKeys, preview, saveVoiceSettings, speak, stopSpeaking, voiceSettings, voices, type VoiceSettingsChange } from "./voice";
 
 /**
  * Goals tickets 17, 17b, 18 and 17c: Settings › Coach. A card per provider
@@ -204,7 +204,7 @@ export function SproutVoice({ userId }: { userId: string }) {
         <FieldLabel htmlFor="voice-api-key">API key{saved.serverVoice && !saved.keyHint && <span className="font-normal text-muted-foreground"> · optional</span>}</FieldLabel>
         <Input id="voice-api-key" type="password" autoComplete="off" className="max-w-sm" value={apiKey} disabled={save.isPending} maxLength={200}
           placeholder={saved.keyHint ? `…${saved.keyHint} saved` : "sk_…"} onChange={event => setApiKey(event.target.value)} />
-        <FieldDescription>Create one at elevenlabs.io › Developers › API keys. Stored encrypted.</FieldDescription>
+        <FieldDescription><button type="button" className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2 [&_svg]:size-3.5" onClick={openElevenLabsKeys}>Create a key in ElevenLabs<ArrowUpRight aria-hidden="true" /></button> · Stored encrypted.</FieldDescription>
       </Field>
       {choosingKey && <div className="flex max-w-md flex-col gap-1.5" data-voice-permissions="">
         <p className="text-xs-plus font-medium">Turn these on for the key</p>
