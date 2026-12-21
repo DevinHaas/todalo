@@ -80,3 +80,17 @@ describe("ElevenLabs server bridge", () => {
     expect(FakeSocket.latest.options.headers["xi-api-key"]).toBe("sk_own");
   });
 });
+
+describe("ElevenLabs key check", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (status: number, detail?: string) => new Response(JSON.stringify(detail ? { detail: { status: detail } } : {}), { status });
+  it("reads missing permissions, an unknown key and an unreachable ElevenLabs", async () => {
+    const { elevenKeyCheck } = await import("./elevenlabs");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("speech-to-text") ? reply(404) : url.includes("text-to-speech") ? reply(400) : reply(401, "missing_permissions")));
+    expect(await elevenKeyCheck("sk_x")).toEqual({ valid: true, speechToText: true, textToSpeech: true, voicesRead: false });
+    vi.stubGlobal("fetch", vi.fn(async () => reply(401, "invalid_api_key")));
+    expect(await elevenKeyCheck("sk_x")).toEqual({ valid: false });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    expect(await elevenKeyCheck("sk_x")).toBeNull();
+  });
+});

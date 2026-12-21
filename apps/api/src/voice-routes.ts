@@ -5,7 +5,7 @@ import { parseReviewTurn, reviewTurnInput, reviewTurnMessages, reviewTurnSchema,
 import { withPatterns, type PatternRecord } from "@todalo/server/coach-patterns";
 import { CoachSecretError } from "@todalo/server/coach-secret";
 import type { VoiceSettings } from "@todalo/server/voice-store";
-import type { VoiceList, VoiceOption } from "./elevenlabs";
+import type { KeyCheck, VoiceList, VoiceOption } from "./elevenlabs";
 import { writeUser } from "./project-routes";
 
 export interface VoiceStore {
@@ -28,13 +28,15 @@ export interface VoiceStore {
   voices(own: VoiceSettings, signal: AbortSignal): Promise<VoiceList>;
   /** A voice's free preview clip (MP3), or null. */
   preview(own: VoiceSettings, voiceId: string, signal: AbortSignal): Promise<Response | null>;
+  /** What the user's own key may do (elevenKeyCheck), null when unknown. */
+  checkKey?(apiKey: string, signal: AbortSignal): Promise<KeyCheck | null>;
 }
 
 /** GET /voice/voices: the voices to pick from, or why there are none. */
 export interface VoicesDto { voices: VoiceOption[]; message?: string }
 
-/** GET/PUT /voice/settings. The key never comes back, only its last four characters. */
-export interface VoiceSettingsDto { keyHint: string | null; voiceId: string | null; serverVoice: boolean }
+/** GET/PUT /voice/settings. The key never comes back, only its last four characters and what it may do. */
+export interface VoiceSettingsDto { keyHint: string | null; voiceId: string | null; serverVoice: boolean; keyCheck: KeyCheck | null }
 
 const UNAUTHENTICATED = { code: "UNAUTHENTICATED", message: "Please sign in again." } as const;
 const FORBIDDEN = { code: "FORBIDDEN_ORIGIN", message: "This request was not sent by todalo." } as const;
@@ -60,9 +62,10 @@ const settingsInput = z.strictObject({
  */
 export function createVoiceRoutes(store: VoiceStore) {
   const user = async (request: Request) => writeUser(store, request);
-  const dto = async (userId: string): Promise<VoiceSettingsDto> => {
+  const dto = async (userId: string, signal: AbortSignal): Promise<VoiceSettingsDto> => {
     const own = await store.settings(userId);
-    return { keyHint: own.keyLast4, voiceId: own.voiceId, serverVoice: store.serverKey && own.hosted };
+    const keyCheck = own.apiKey && store.checkKey ? await store.checkKey(own.apiKey, signal) : null;
+    return { keyHint: own.keyLast4, voiceId: own.voiceId, serverVoice: store.serverKey && own.hosted, keyCheck };
   };
   return new Elysia({ prefix: "/api/v1" })
     .onAfterHandle(({ set }) => { set.headers["cache-control"] = "no-store"; })
@@ -70,7 +73,7 @@ export function createVoiceRoutes(store: VoiceStore) {
     .get("/voice/settings", async ({ request, status }) => {
       const userId = await store.verify(request.headers);
       if (!userId) return status(401, UNAUTHENTICATED);
-      return dto(userId);
+      return dto(userId, request.signal);
     })
     .put("/voice/settings", async ({ request, body, status }) => {
       const userId = await user(request);
@@ -80,7 +83,7 @@ export function createVoiceRoutes(store: VoiceStore) {
       if (!input.success) return status(400, INVALID);
       try { await store.saveSettings(userId, input.data); }
       catch (error) { if (error instanceof CoachSecretError) return status(503, NO_SECRET); throw error; }
-      return dto(userId);
+      return dto(userId, request.signal);
     })
     .get("/voice/voices", async ({ request, status }) => {
       const userId = await store.verify(request.headers);

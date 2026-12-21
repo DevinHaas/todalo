@@ -245,7 +245,7 @@ function Review({ userId, status, goals, data, pending, onFinish, onSkip, onClos
   const toggleTalk = () => { talkPreference.set(!talk); setTalk(!talk); setVoiceOff(null); setSetup(false); };
   const openSetup = () => { if (voice.listening) voice.toggle(); stopSpeaking(); setSetup(true); };
   const voiceSetup = talk && (needsKey || setup) && <div className="er-setup">
-    <p className="er-sub">{needsKey ? "To talk with Sprout, add your ElevenLabs key. Sprout speaks with it and hears you through it." : "Check your ElevenLabs key or pick another voice."}</p>
+    <p className="er-sub">{needsKey ? "To talk with Sprout, add your ElevenLabs key. Sprout speaks with it and hears you through it." : "Check your ElevenLabs key. Sprout's voice is picked in Settings › Coach."}</p>
     {needsKey && trialAvailable() && <p className="er-sub">No key? <button type="button" className="er-link" onClick={() => openPaywall("voice")}>Try Pro free for {TRIAL_DAYS} days</button>, Sprout's voice included.</p>}
     <SproutVoice userId={userId} />
     <div className="er-setup-end">

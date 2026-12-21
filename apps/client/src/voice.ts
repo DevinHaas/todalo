@@ -46,7 +46,9 @@ async function audioOf(text: string): Promise<Blob | string> {
 }
 
 /** Settings › Coach › Sprout's voice. `keyHint` is the own key's last four characters. */
-export interface VoiceSettingsDto { keyHint: string | null; voiceId: string | null; serverVoice: boolean }
+export interface VoiceSettingsDto { keyHint: string | null; voiceId: string | null; serverVoice: boolean; keyCheck?: KeyCheck | null }
+/** What the own key may do (the server probes ElevenLabs); null when it couldn't tell. */
+export type KeyCheck = { valid: false } | { valid: true; speechToText: boolean; textToSpeech: boolean; voicesRead: boolean };
 /** `apiKey`: a new key, null removes it, undefined keeps it. */
 export interface VoiceSettingsChange { apiKey?: string | null; voiceId: string | null }
 

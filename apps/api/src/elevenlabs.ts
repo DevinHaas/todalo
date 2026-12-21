@@ -197,3 +197,31 @@ export async function elevenVoicePreview(own: Own, voiceId: string, signal?: Abo
   const clip = await fetch(host, { signal: signal ?? AbortSignal.timeout(15_000) }).catch(() => null);
   return clip?.ok && clip.body ? clip : null;
 }
+
+/** What the user's own key may do; `valid: false` when ElevenLabs doesn't know the key. */
+export type KeyCheck = { valid: false } | { valid: true; speechToText: boolean; textToSpeech: boolean; voicesRead: boolean };
+
+/**
+ * ElevenLabs has no "what may this key do" endpoint, but it checks the key
+ * before the request: an empty text and an unknown transcript are free and
+ * answer 401 missing_permissions only when the permission is off. Null when
+ * ElevenLabs couldn't be reached.
+ */
+export async function elevenKeyCheck(apiKey: string, signal?: AbortSignal): Promise<KeyCheck | null> {
+  const headers = { "xi-api-key": apiKey, "content-type": "application/json" };
+  const probe = async (url: string, init: RequestInit = {}) => {
+    const response = await fetch(url, { ...init, headers, signal: signal ?? AbortSignal.timeout(8_000) });
+    if (response.status !== 401) return "ok";
+    const status = ((await response.json().catch(() => null)) as { detail?: { status?: string } } | null)?.detail?.status;
+    return status === "invalid_api_key" ? "invalid" : status === "missing_permissions" ? "missing" : "ok";
+  };
+  try {
+    const [speechToText, textToSpeech, voicesRead] = await Promise.all([
+      probe("https://api.elevenlabs.io/v1/speech-to-text/transcripts/todalo-key-check"),
+      probe("https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb", { method: "POST", body: JSON.stringify({ text: "" }) }),
+      probe("https://api.elevenlabs.io/v2/voices?page_size=1"),
+    ]);
+    if ([speechToText, textToSpeech, voicesRead].includes("invalid")) return { valid: false };
+    return { valid: true, speechToText: speechToText === "ok", textToSpeech: textToSpeech === "ok", voicesRead: voicesRead === "ok" };
+  } catch { return null; }
+}

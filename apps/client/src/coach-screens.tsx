@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, AudioLines, Check, ChevronDown, Cloud, Library, Mic, Play, Square } from "lucide-react";
+import { ArrowUpRight, AudioLines, Check, ChevronDown, Cloud, KeyRound, Library, Mic, Play, Square, X } from "lucide-react";
 import { AnthropicMark, ElevenLabsMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
@@ -145,7 +145,7 @@ function CoachSettings({ userId, coach: state, open, setOpen, providersOnly }: {
     {!providersOnly && <>
     <CoachPatterns userId={userId} connected={state.provider !== null} />
     <EventTitlesSetting userId={userId} />
-    <SproutVoice userId={userId} />
+    <SproutVoice userId={userId} withVoice />
     </>}
     {providersOnly
       ? <Hint>Ramble and the Coach share this provider. What you say in Ramble, with your project and label names, is sent to it to find your tasks.</Hint>
@@ -156,12 +156,13 @@ function CoachSettings({ userId, coach: state, open, setOpen, providersOnly }: {
 }
 
 /**
- * Voice review: Sprout speaks with Eleven v4 Turbo. Bring your own ElevenLabs
- * key and it speaks on your plan's credits (ElevenLabs has no sign-in for
- * other apps' API use: a key is how a subscription is used); otherwise on
- * todalo's key when this server has one. A sample checks the key and voice.
+ * The ElevenLabs card. Bring your own key and Ramble hears you and Sprout
+ * speaks on your plan's credits (ElevenLabs has no sign-in for other apps:
+ * a key is how a subscription is used); otherwise todalo's key when this
+ * server has one. The server checks what a saved key may do. `withVoice`:
+ * Settings only, where Sprout's voice is picked (Ramble never speaks).
  */
-export function SproutVoice({ userId }: { userId: string }) {
+export function SproutVoice({ userId, withVoice = false }: { userId: string; withVoice?: boolean }) {
   const cache = useQueryClient();
   const queryKey = useMemo(() => ["user", userId, "voice"] as const, [userId]);
   const query = useQuery({ queryKey, queryFn: voiceSettings });
@@ -185,63 +186,81 @@ export function SproutVoice({ userId }: { userId: string }) {
     catch { setSample({ playing: false, error: null }); return; }
     setSample({ playing: false, error: await speak("[warmly] Hi, I'm Sprout. [curious] How did today feel?") });
   };
-  const status = saved.keyHint ? `Connected · key …${saved.keyHint}${saved.voiceId ? " · your voice" : ""}`
+  const check = saved.keyHint ? saved.keyCheck ?? null : null;
+  const missing = check?.valid ? voicePermissions.filter(item => !item.optional && !check[item.key]) : [];
+  const status = saved.keyHint
+    ? check?.valid === false ? "Key not recognised" : missing.length ? "Missing permissions" : "Connected"
     : saved.serverVoice ? "Included with your plan" : "Not set up";
-  // What the key needs is only worth reading while choosing one: no key yet, or a new one typed.
-  const choosingKey = !saved.keyHint || apiKey.trim() !== "";
   // Voices and samples need a key: the user's own, or todalo's on Pro and Lifetime.
-  const speaks = saved.keyHint !== null || saved.serverVoice;
+  const speaks = saved.keyHint ? check?.valid !== false : saved.serverVoice;
+  const error = save.error?.message ?? sample.error;
   return <section className="flex flex-col rounded-lg border border-border bg-card text-card-foreground" data-voice-settings="">
     <div className="flex items-center gap-3 px-3 py-2.5">
       <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-provider-elevenlabs text-provider-foreground [&_svg]:size-4.5"><ElevenLabsMark /></span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">Voice · ElevenLabs</p>
-        <p className="truncate text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
+        <p className="text-sm font-semibold">ElevenLabs</p>
+        <p className={cn("truncate text-xs-plus text-muted-foreground", (check?.valid === false || missing.length > 0) && "text-destructive")} data-voice-status="">{status}</p>
       </div>
+      <Button type="button" variant="ghost" size="sm" onClick={openElevenLabsKeys}>{saved.keyHint ? "API keys" : "Get a key"}<ArrowUpRight aria-hidden="true" /></Button>
     </div>
     <form className="flex flex-col gap-4 border-t border-border-subtle px-3 py-3" onSubmit={submit}>
-      <Field>
-        <FieldLabel htmlFor="voice-api-key">API key{saved.serverVoice && !saved.keyHint && <span className="font-normal text-muted-foreground"> · optional</span>}</FieldLabel>
-        <Input id="voice-api-key" type="password" autoComplete="off" className="max-w-sm" value={apiKey} disabled={save.isPending} maxLength={200}
-          placeholder={saved.keyHint ? `…${saved.keyHint} saved` : "sk_…"} onChange={event => setApiKey(event.target.value)} />
-        <FieldDescription><button type="button" className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2 [&_svg]:size-3.5" onClick={openElevenLabsKeys}>Create a key in ElevenLabs<ArrowUpRight aria-hidden="true" /></button> · Stored encrypted.</FieldDescription>
-      </Field>
-      {choosingKey && <div className="flex max-w-md flex-col gap-1.5" data-voice-permissions="">
-        <p className="text-xs-plus font-medium">Turn these on for the key</p>
-        <ul className="flex flex-col gap-1 rounded-md border border-border-subtle px-2.5 py-2 text-sm">
-          {voicePermissions.map(({ icon, name, use }) => <li key={name} className="flex items-center gap-2 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-            {icon}<span className="font-medium">{name}</span><span className="truncate text-xs-plus text-muted-foreground">{use}</span>
-          </li>)}
+      {saved.keyHint
+        ? <div className="flex items-center gap-2" data-voice-key="">
+          <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="flex-1 text-sm">Your key <span className="font-mono text-muted-foreground">…{saved.keyHint}</span></span>
+          <Button type="button" variant="outline" size="sm" disabled={save.isPending} onClick={() => save.mutate({ apiKey: null, voiceId: saved.voiceId })}>Remove</Button>
+        </div>
+        : <Field>
+          <FieldLabel htmlFor="voice-api-key">API key{saved.serverVoice && <span className="font-normal text-muted-foreground"> · optional</span>}</FieldLabel>
+          <div className="flex max-w-md gap-2">
+            <Input id="voice-api-key" type="password" autoComplete="off" value={apiKey} disabled={save.isPending} maxLength={200}
+              placeholder="sk_…" onChange={event => setApiKey(event.target.value)} />
+            <Button type="submit" size="sm" className="h-auto" disabled={save.isPending || !apiKey.trim()}>Save</Button>
+          </div>
+          <FieldDescription>Stored encrypted.</FieldDescription>
+        </Field>}
+      {check?.valid === false && <FormError>ElevenLabs doesn't recognise this key. Remove it and add a new one.</FormError>}
+      {check?.valid !== false && <div className="flex max-w-md flex-col gap-1.5" data-voice-permissions="">
+        <p className="text-xs-plus font-medium text-muted-foreground">{saved.keyHint ? "Key permissions" : "Turn these on for the key"}</p>
+        <ul className="flex flex-col gap-1.5 text-sm">
+          {voicePermissions.map(item => {
+            const on = check?.valid ? check[item.key] : null;
+            return <li key={item.key} className="flex items-center gap-2 [&_svg]:size-3.5 [&_svg]:shrink-0" data-voice-permission={item.key} data-granted={on ?? undefined}>
+              <span className="text-muted-foreground">{item.icon}</span>
+              <span className="font-medium">{item.name}</span>
+              <span className="min-w-0 flex-1 truncate text-xs-plus text-muted-foreground">{item.use}</span>
+              {on === true && <Check aria-label="On" className="text-success" />}
+              {on === false && (item.optional ? <span className="text-xs-plus text-muted-foreground">Off</span> : <X aria-label="Off" className="text-destructive" />)}
+            </li>;
+          })}
         </ul>
+        {saved.keyHint && !check && <p className="text-xs-plus text-muted-foreground">Couldn't check the key right now.</p>}
+        {(missing.length > 0 || (saved.keyHint && !check)) && <Button type="button" variant="outline" size="sm" className="self-start" disabled={query.isFetching} onClick={() => void query.refetch()}>
+          {query.isFetching ? "Checking…" : "Check again"}</Button>}
       </div>}
-      {speaks && <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} disabled={save.isPending}
+      {withVoice && speaks && <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} dirty={dirty} disabled={save.isPending}
+        sample={<Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}><Play aria-hidden="true" />{sample.playing ? "Playing…" : "Hear Sprout"}</Button>}
         onPick={id => { setVoiceId(id); save.mutate({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: id || null }); }}
         onType={setVoiceId} />}
-      {(save.error?.message ?? sample.error) && <FormError>{save.error?.message ?? sample.error}</FormError>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={save.isPending || !dirty}>Save</Button>
-        {speaks && <Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}>{sample.playing ? "Playing…" : "Play a sample"}</Button>}
-        {saved.keyHint && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate({ apiKey: null, voiceId: saved.voiceId })}>Remove key</Button>}
-      </div>
-      <Hint>What you say goes to ElevenLabs to be written down; Sprout's lines go there to be spoken.</Hint>
+      {error && <FormError>{error}</FormError>}
     </form>
   </section>;
 }
 
 /** The ElevenLabs key permissions todalo uses, as ElevenLabs names them when creating a key. */
 const voicePermissions = [
-  { icon: <Mic />, name: "Speech to Text", use: "Ramble and the Evening review hear you" },
-  { icon: <AudioLines />, name: "Text to Speech", use: "Sprout speaks" },
-  { icon: <Library />, name: "Voices · Read", use: "Optional, to pick a voice" },
-];
+  { key: "speechToText", icon: <Mic />, name: "Speech to Text", use: "Ramble and the Evening review hear you", optional: false },
+  { key: "textToSpeech", icon: <AudioLines />, name: "Text to Speech", use: "Sprout speaks", optional: false },
+  { key: "voicesRead", icon: <Library />, name: "Voices · Read", use: "Optional, to pick a voice", optional: true },
+] as const;
 
 /**
  * Sprout's voice: the paying account's voices (the user's own key's, else
  * todalo's) with free previews; picking one saves it. Without Voices: Read
  * on that key, the reason shows and a voice ID can still be typed.
  */
-function VoicePicker({ userId, keyHint, value, disabled, onPick, onType }: {
-  userId: string; keyHint: string | null; value: string; disabled: boolean; onPick(id: string): void; onType(id: string): void;
+function VoicePicker({ userId, keyHint, value, dirty, disabled, sample, onPick, onType }: {
+  userId: string; keyHint: string | null; value: string; dirty: boolean; disabled: boolean; sample: ReactNode; onPick(id: string): void; onType(id: string): void;
 }) {
   const query = useQuery({ queryKey: ["user", userId, "voice", "voices", keyHint], queryFn: voices, staleTime: 5 * 60_000 });
   const [filter, setFilter] = useState("");
@@ -256,11 +275,15 @@ function VoicePicker({ userId, keyHint, value, disabled, onPick, onType }: {
     if (failed) setError(failed);
   };
   const list = query.data?.voices ?? [];
+  const label = (htmlFor: string) => <div className="flex max-w-md items-center justify-between gap-2"><FieldLabel htmlFor={htmlFor}>Sprout's voice</FieldLabel>{sample}</div>;
   if (!query.data || !list.length) return <Field>
-    <FieldLabel htmlFor="voice-id">Voice</FieldLabel>
+    {label("voice-id")}
     {query.isPending ? <FieldDescription>Loading voices…</FieldDescription> : <>
-      <Input id="voice-id" className="max-w-sm" value={value} disabled={disabled} maxLength={64} placeholder="Default voice" onChange={event => onType(event.target.value)} />
-      <FieldDescription>{query.data?.message ?? query.error?.message ?? "No voices found."} You can still paste a voice ID from your ElevenLabs library.</FieldDescription>
+      <div className="flex max-w-md gap-2">
+        <Input id="voice-id" value={value} disabled={disabled} maxLength={64} placeholder="Default voice, or paste a voice ID" onChange={event => onType(event.target.value)} />
+        {dirty && <Button type="submit" size="sm" className="h-auto" disabled={disabled}>Save</Button>}
+      </div>
+      <FieldDescription>{query.data?.message ?? query.error?.message ?? "No voices found."}</FieldDescription>
     </>}
   </Field>;
   const words = filter.trim().toLowerCase();
@@ -277,7 +300,7 @@ function VoicePicker({ userId, keyHint, value, disabled, onPick, onType }: {
       {playing === id ? <Square /> : <Play />}</Button>}
   </li>;
   return <Field>
-    <FieldLabel htmlFor="voice-filter">Voice</FieldLabel>
+    {label("voice-filter")}
     {list.length > 8 && <Input id="voice-filter" className="max-w-sm" value={filter} placeholder="Search voices" onChange={event => setFilter(event.target.value)} />}
     <ul role="radiogroup" aria-label="Sprout's voice" className="max-h-64 max-w-md overflow-y-auto rounded-md border border-border-subtle">
       {!words && row("", "Default voice", ["todalo's pick"])}

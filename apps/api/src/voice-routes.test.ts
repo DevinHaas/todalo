@@ -17,6 +17,7 @@ const app = createVoiceRoutes({
   serverKey: true,
   voices: async ({ apiKey }) => apiKey === "sk_no_voices_read" ? { error: "permission" } : { voices: [{ id: "abcVoice9", name: "Calm", traits: ["female", "british"], mine: apiKey !== null }] },
   preview: async (_key, voiceId) => voiceId === "abcVoice9" ? new Response(new Uint8Array([0xff, 0xf3])) : null,
+  checkKey: async (apiKey) => ({ valid: true, speechToText: true, textToSpeech: true, voicesRead: !apiKey.includes("no_voices") }),
   speak: async (text, own) => { spoken.push({ text, key: own.apiKey, voiceId: own.voiceId }); return new Response(upstreamStatus === 200 ? new Uint8Array([0xff, 0xf3]) : "nope", { status: upstreamStatus }); },
 });
 
@@ -54,7 +55,7 @@ describe("voice routes", () => {
   it("speaks with the user's own key and voice, never returns the key, and names a refused key", async () => {
     spoken = []; upstreamStatus = 200; saved.clear();
     const put = await post("/api/v1/voice/settings", { apiKey: "sk_users_own_key_1234", voiceId: "abcVoice9" }, "carol", "PUT");
-    expect(await put.json()).toEqual({ keyHint: "1234", voiceId: "abcVoice9", serverVoice: true });
+    expect(await put.json()).toEqual({ keyHint: "1234", voiceId: "abcVoice9", serverVoice: true, keyCheck: { valid: true, speechToText: true, textToSpeech: true, voicesRead: true } });
     await post("/api/v1/voice/speak", { text: "Hey" }, "carol");
     expect(spoken).toEqual([{ text: "Hey", key: "sk_users_own_key_1234", voiceId: "abcVoice9" }]);
     // A voice change keeps the key; null removes it.
