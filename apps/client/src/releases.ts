@@ -11,6 +11,16 @@ export interface Release { build: number; date: string; title?: string; highligh
 
 export const releases: Release[] = [
   {
+    build: 46,
+    date: "2026-12-21",
+    title: "Quicker projects",
+    highlights: [
+      "Projects you add, rename or delete change in the sidebar right away.",
+      "Long projects and a long Inbox open faster.",
+      "Repeating tasks move to their next date in the time zone you're in when you complete them.",
+    ],
+  },
+  {
     build: 45,
     date: "2026-12-21",
     title: "Clearer voice setup",
