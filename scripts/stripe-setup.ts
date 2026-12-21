@@ -31,9 +31,13 @@ const lifetime = await product("todalo_lifetime", "todalo Lifetime");
 const cents = (n: number) => Math.round(n * 100);
 async function price(lookup: string, params: Record<string, unknown>) {
   const existing = await stripe<{ data: { id: string; unit_amount: number }[] }>("GET", "prices", { lookup_keys: [lookup], active: true });
-  if (existing.data[0]) { console.log(`= ${lookup} ${existing.data[0].unit_amount}`); return; }
-  await stripe("POST", "prices", { ...params, lookup_key: lookup, tax_behavior: "inclusive" });
-  console.log(`+ ${lookup} ${params.unit_amount}`);
+  const old = existing.data[0];
+  if (old?.unit_amount === params.unit_amount) { console.log(`= ${lookup} ${old.unit_amount}`); return; }
+  // A new amount is a new Price (Stripe's prices can't change): it takes over the lookup key, the old one is archived.
+  // Running subscriptions keep the old price until they are moved.
+  await stripe("POST", "prices", { ...params, lookup_key: lookup, tax_behavior: "inclusive", transfer_lookup_key: !!old });
+  if (old) await stripe("POST", `prices/${old.id}`, { active: false });
+  console.log(`${old ? `~ ${lookup} ${old.unit_amount} →` : "+ " + lookup} ${params.unit_amount}`);
 }
 for (const currency of CURRENCIES) {
   const pros: [Choice, Record<string, unknown>][] = [
