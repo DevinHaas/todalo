@@ -777,8 +777,12 @@ export const userSettings = pgTable("user_settings", {
   smartDateRecognitionEnabled: boolean("smart_date_recognition_enabled").default(true).notNull(),
   // Set once the post-sign-up "Import from Todoist?" prompt was answered.
   importPromptSeenAt: timestamp("import_prompt_seen_at"),
-  // free | pro | lifetime (packages/server/src/plans.ts). Set by hand until purchases exist.
+  // free | pro | lifetime (packages/server/src/plans.ts). Stripe's webhook sets it (billing-store.ts); by hand otherwise.
   plan: text("plan").$type<"free" | "pro" | "lifetime">().default("free").notNull(),
+  // Stripe: the account's customer (reused by every checkout and the billing portal) and the
+  // subscription that made it Pro; only that subscription's end takes Pro away.
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  stripeSubscriptionId: text("stripe_subscription_id"),
   // The free trial: Pro until this moment (set once, never cleared, so a trial runs once per account).
   trialEndsAt: timestamp("trial_ends_at"),
   // When the trial offer last showed, on any device (the weekly offer waits 7 days from it).

@@ -2,7 +2,8 @@
 // landing page's plans and prices (packages/server/src/plans.ts), and what Pro adds.
 // Shown after onboarding, from Settings › Account, and when a Pro feature is tapped
 // while Free's limits are enforced (Membership.enforced, PREMIUM_ENFORCED on the API).
-// Buying comes next (StoreKit on iOS/Mac, Stripe on the web): the button says so.
+// The web buys through Stripe Checkout (openStripe); iOS and Mac will buy through the App Store
+// (StoreKit) and until then the button says purchases open soon.
 // While the 30-day trial is unused, the trial offer (trial-offer.tsx) comes first.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { footerShaderDefaults, mountFooterShader } from "../../web/components/landing/footer-shader";
@@ -27,6 +28,19 @@ export const proLocked = () => current.enforced && !isPaid(current.plan);
 export const planLocked = (member: Account["member"]) => (member?.enforced ?? false) && !isPaid(member?.plan ?? "free");
 /** The 30-day trial is still open to this account (Free, never started). */
 export const trialAvailable = () => current.trial;
+/**
+ * Web: sends this tab to Stripe (Checkout, or the billing portal) through the API. False on iOS and Mac
+ * (ponytail: they buy through the App Store, StoreKit, not wired yet) and while purchases aren't open (503).
+ */
+export async function openStripe(path: "checkout" | "portal", body: { choice?: Choice; currency?: string } = {}): Promise<boolean> {
+  if (isTauri()) return false;
+  try {
+    const response = await fetch(`/api/v1/billing/${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!response.ok) return false;
+    window.location.assign(((await response.json()) as { url: string }).url);
+    return true;
+  } catch { return false; }
+}
 export const openPaywall = (reason: PaywallReason) => window.dispatchEvent(new CustomEvent(OPEN, { detail: reason }));
 /** A Pro feature was tapped: shows the paywall and answers true when the action must stop. */
 export function blockedByPlan(reason: PaywallReason) {
@@ -92,6 +106,7 @@ function PaywallSheet({ account, reason, onClose, onTrial }: { account: Account;
   const founding = account.member?.founding ?? false;
   const [choice, setChoice] = useState<Choice>("yearly");
   const [asked, setAsked] = useState(false);
+  const [opening, setOpening] = useState(false);
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
     dialog.current?.focus();
@@ -132,7 +147,12 @@ function PaywallSheet({ account, reason, onClose, onTrial }: { account: Account;
         {asked && <p className="paywall-soon" role="status">Purchases open very soon. We'll let you know the moment Pro is ready.</p>}
       </div>
       <footer className="paywall-footer">
-        <button type="button" className="paywall-cta" onClick={() => { nativeFeedback.play("press"); setAsked(true); track("paywall_cta", { reason, choice }); }}>{label}</button>
+        <button type="button" className="paywall-cta" disabled={opening} onClick={async () => {
+          nativeFeedback.play("press"); track("paywall_cta", { reason, choice });
+          setOpening(true);
+          // Stripe's page replaces the app on success; otherwise purchases aren't open here yet.
+          if (!await openStripe("checkout", { choice, currency })) { setAsked(true); setOpening(false); }
+        }}>{opening ? "Opening checkout…" : label}</button>
         <button type="button" className="paywall-later" onClick={() => onClose("not_now")}>Not now</button>
         {onTrial && <button type="button" className="paywall-later" onClick={onTrial}>Try Pro free for {TRIAL_DAYS} days</button>}
         <p className="paywall-fine">

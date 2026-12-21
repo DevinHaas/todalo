@@ -13,7 +13,9 @@ export { FOUNDING_MEMBERS, isFoundingMember } from "./founders";
  * `plan` (in effect: Pro during the trial) and `enforced` (whether Free's limits apply yet, PREMIUM_ENFORCED=1)
  * drive the app's paywall. `trialEndsAt`: null until the trial starts; `trialOfferAt`: when its offer last showed.
  */
-export type Membership = { number: number; since: string; founding: boolean; plan: Plan; enforced: boolean; trialEndsAt: string | null; trialOfferAt: string | null };
+export type Membership = { number: number; since: string; founding: boolean; plan: Plan; enforced: boolean; trialEndsAt: string | null; trialOfferAt: string | null;
+  /** A Stripe customer exists (a web purchase): Settings › Account shows Manage billing. */
+  billing: boolean };
 
 /** The launch switch for Free's limits: off until todalo can sell Pro. */
 export const premiumEnforced = () => process.env.PREMIUM_ENFORCED === "1";
@@ -28,6 +30,7 @@ export async function membership(userId: string): Promise<Membership | null> {
     plan: userSettings.plan,
     trialEndsAt: userSettings.trialEndsAt,
     trialOfferAt: userSettings.trialOfferAt,
+    stripeCustomerId: userSettings.stripeCustomerId,
     n: sql<number>`(select count(*) from "user" as earlier where earlier.created_at < "user"."created_at" or (earlier.created_at = "user"."created_at" and earlier.id <= "user"."id"))`.mapWith(Number),
   }).from(user).leftJoin(userSettings, eq(userSettings.userId, user.id)).where(eq(user.id, userId));
   if (!me) return null;
@@ -35,6 +38,7 @@ export async function membership(userId: string): Promise<Membership | null> {
     number: me.n, since: me.createdAt.toISOString(), founding: isFoundingMember(me.n),
     plan: effectivePlan(me.plan ?? "free", me.trialEndsAt), enforced: premiumEnforced(),
     trialEndsAt: me.trialEndsAt?.toISOString() ?? null, trialOfferAt: me.trialOfferAt?.toISOString() ?? null,
+    billing: !!me.stripeCustomerId,
   };
 }
 

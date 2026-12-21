@@ -53,6 +53,9 @@ import { createAttachmentRoutes } from "./attachment-routes";
 import { createCommentRoutes } from "./comment-routes";
 import * as comments from "@todalo/server/comments";
 import { createSettingsRoutes } from "./settings-routes";
+import { createBillingRoutes, type BillingStore } from "./billing-routes";
+import { createCheckout, createPortal, stripeClient } from "@todalo/server/billing";
+import { applyPlanChange, billingAccount } from "@todalo/server/billing-store";
 import * as settings from "@todalo/server/settings";
 import * as personalization from "@todalo/server/personalization";
 import * as keyboard from "@todalo/server/keyboard";
@@ -133,6 +136,26 @@ const verify = sessions.verify;
 // The account read runs on every focus; a member number only moves when an earlier account is
 // deleted. ponytail: per-process, 10 min; a deletion shows in later numbers within that time.
 const memberships = new Map<string, { at: number; value: ReturnType<typeof membership> }>();
+
+/** Stripe for web purchases (billing-routes.ts), once both its keys are set; the routes answer 503 before. */
+function billingStripe(env = process.env): BillingStore["stripe"] {
+  if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) return null;
+  const stripe = stripeClient(env.STRIPE_SECRET_KEY);
+  const appUrl = env.APP_URL ?? "https://app.todalo.app";
+  return {
+    webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+    account: billingAccount,
+    checkout: (input) => createCheckout(stripe, { ...input, appUrl, foundersCoupon: env.STRIPE_FOUNDERS_COUPON }),
+    portal: (customerId) => createPortal(stripe, customerId, `${appUrl}/`),
+    subscription: (id) => stripe("GET", `subscriptions/${encodeURIComponent(id)}`),
+    apply: async (change) => {
+      // Pro bought Lifetime: the subscription stops at its period's end instead of billing again.
+      const running = change?.kind === "lifetime" ? (await billingAccount(change.userId))?.subscriptionId : null;
+      if (running) await stripe("POST", `subscriptions/${encodeURIComponent(running)}`, { cancel_at_period_end: true });
+      return applyPlanChange(change);
+    },
+  };
+}
 const cachedMembership = (userId: string) => {
   const hit = memberships.get(userId);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.value;
@@ -413,6 +436,11 @@ const app = createApi(dependencies)
   // The account read caches the membership for 10 minutes: forget it so the new plan shows at once.
   startTrial: async (userId) => { const started = await startTrial(userId); memberships.delete(userId); return started; },
   trialOffered: async (userId) => { await trialOffered(userId); memberships.delete(userId); },
+})).use(createBillingRoutes({
+  verify,
+  allowedOrigins: dependencies.allowedOrigins,
+  stripe: billingStripe(),
+  changed: (userId) => memberships.delete(userId),
 })).use(createMetadataRoutes({
   verify,
   allowedOrigins: dependencies.allowedOrigins,

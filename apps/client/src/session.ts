@@ -7,7 +7,9 @@ export interface Account {
   /** The member badge: place in sign-up order, join date (ISO), founding member. */
   member?: { number: number; since: string; founding: boolean; plan?: "free" | "pro" | "lifetime"; enforced?: boolean;
     /** The 30-day Pro trial: when it ends (ISO; null when never started), and when it was last offered. */
-    trialEndsAt?: string | null; trialOfferAt?: string | null };
+    trialEndsAt?: string | null; trialOfferAt?: string | null;
+    /** Bought on the web through Stripe: Settings › Account offers Stripe's billing portal. */
+    billing?: boolean };
 }
 
 export interface Credentials { email: string; password: string }

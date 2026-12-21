@@ -84,7 +84,9 @@
     "./onboarding-input": "./src/onboarding-input.ts",
     "./members": "./src/members.ts",
     "./founders": "./src/founders.ts",
-    "./plans": "./src/plans.ts"
+    "./plans": "./src/plans.ts",
+    "./billing": "./src/billing.ts",
+    "./billing-store": "./src/billing-store.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

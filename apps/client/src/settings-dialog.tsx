@@ -12,7 +12,8 @@ import { GoalsHiddenSettingScreen } from "./goal-screens";
 import { SettingSwitch } from "./settings-views";
 import { todayDone } from "./tasks";
 import { openSetup } from "./onboarding";
-import { openPaywall } from "./paywall";
+import { openPaywall, openStripe } from "./paywall";
+import { isTauri } from "@tauri-apps/api/core";
 import { isPaid } from "../../../packages/server/src/plans";
 import { CalendarSettingsScreen } from "./calendar-screens";
 import { ShortcutSettingsScreen } from "./keyboard-screens";
@@ -63,6 +64,8 @@ function AccountSection({ account }: { account: Account }) {
         <p>{member?.plan === "lifetime" ? "todalo Lifetime. Thank you for backing todalo." : member?.plan === "pro" ? (member.trialEndsAt && Date.parse(member.trialEndsAt) > Date.now() ? `todalo Pro, free trial until ${new Date(member.trialEndsAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : "todalo Pro.") : "Free: seasons, goals and up to 5 projects."}</p>
       </div>
       {!isPaid(member?.plan ?? "free") && <button type="button" className="button" onClick={() => openPaywall("settings")}>Upgrade to Pro</button>}
+      {/* Bought on the web: Stripe's portal (card, monthly or yearly, cancel, invoices). Web only, never inside the App Store apps. */}
+      {member?.billing && !isTauri() && <button type="button" className="button outline" onClick={() => void openStripe("portal")}>Manage billing</button>}
     </section>
     {member && <section className="account-membership" aria-labelledby="membership-title">
       <h3 id="membership-title" className="account-section-title">Membership</h3>
