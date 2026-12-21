@@ -87,7 +87,9 @@ async function serveClient(request: Request) {
   // This GET catch-all outranks auth-routes' `.mount(auth.handler)`, so API paths go back to
   // Better Auth as before (Google callback, get-session, native-oauth/authorize; else its 404).
   if (path.startsWith("/api/")) return auth.handler(request);
-  return await clientFile(clientDist, path, request.headers.get("accept-encoding")) ?? new Response("NOT_FOUND", { status: 404 });
+  // no-store: during a deploy the old container can 404 the new build's files, and Cloudflare
+  // would cache that 404 for minutes, breaking the page for everyone on that edge.
+  return await clientFile(clientDist, path, request.headers.get("accept-encoding")) ?? new Response("NOT_FOUND", { status: 404, headers: { "cache-control": "no-store" } });
 }
 
 // Opening the database link costs seconds; pay it at boot, not on the first Ramble.
