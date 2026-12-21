@@ -11,6 +11,23 @@ export interface Release { build: number; date: string; title?: string; highligh
 
 export const releases: Release[] = [
   {
+    build: 45,
+    date: "2026-12-21",
+    title: "Clearer voice setup",
+    highlights: [
+      "When Ramble has no voice key yet, it offers Set up so you can add your ElevenLabs key right there.",
+      "The ElevenLabs card shows which permissions your key has, and Get a key opens ElevenLabs' API keys page.",
+      "Pick Sprout's voice from a dropdown in Settings › Coach, with a free preview of each voice.",
+      "Ramble hears you with ElevenLabs' newest speech model.",
+    ],
+    changes: [
+      "When Ramble stops, the message says what to fix, such as a key without Speech to Text or used-up credits.",
+      "Mac: sidebar icons animate only when the pointer rests on them, and more slowly.",
+      "Pro yearly is now 48 a year (Save 20%).",
+      "Founding member now means one of the first 100 people to buy Lifetime.",
+    ],
+  },
+  {
     build: 44,
     date: "2026-12-21",
     title: "A new sign-in screen",
