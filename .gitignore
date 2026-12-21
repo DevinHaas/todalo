@@ -58,4 +58,3 @@ next-env.d.ts
 **/.source/
 
 # help center: article dates written by the docs Docker build
-apps/docs/.article-dates

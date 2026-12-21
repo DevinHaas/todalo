@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { categories } from "./categories";
+import { articleDates, articleDatesPath } from "./article-dates";
 import { loadContent } from "./content-loader";
 import { buildContent } from "./content-model";
 import { articleSchema } from "./schema";
@@ -348,6 +349,11 @@ describe("git update metadata", () => {
 });
 
 describe("real help-center content", () => {
+  it("ships each article's last-edit date (run `bun run --filter @todalo/docs dates` after editing an article)", () => {
+    expect(readFileSync(articleDatesPath(), "utf8")).toBe(articleDates());
+  });
+
+
   it("declares seven ordered categories and publishes every article without preview", () => {
     const content = loadContent({ preview: false });
     expect(categories.map((category) => category.name)).toEqual([
