@@ -2,7 +2,7 @@ import {
   createRambleSession, editStagedTodo, previewSegments, removeStagedTodo,
   type RambleSessionState, type RambleTodo,
 } from "@todalo/ramble";
-import type { SpeechCallbacks, SpeechConnection } from "./elevenlabs";
+import { SpeechSetupError, type SpeechCallbacks, type SpeechConnection } from "./elevenlabs";
 import { SemanticSetupError } from "./semantic-llm";
 import { applySemanticOperations, type SemanticProcessor, type SemanticProject } from "@todalo/ramble/semantic";
 import { rambleOperationId, rambleTodoInput } from "@todalo/ramble/commit";
@@ -219,9 +219,10 @@ export class RambleConnection {
             this.error("speech_unavailable", message);
           },
         });
-      } catch {
+      } catch (error) {
         this.phase = "idle";
-        this.error("speech_unavailable", "Voice capture is unavailable. Check the speech service configuration.");
+        if (error instanceof SpeechSetupError) this.error("speech_setup", error.message);
+        else this.error("speech_unavailable", "Voice capture is unavailable. Check the speech service configuration.");
       }
     } else {
       this.error("invalid_message", "Unknown capture message.");

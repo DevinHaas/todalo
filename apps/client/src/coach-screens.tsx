@@ -186,13 +186,13 @@ export function SproutVoice({ userId }: { userId: string }) {
     setSample({ playing: false, error: await speak("[warmly] Hi, I'm Sprout. [curious] How did today feel?") });
   };
   const status = saved.keyHint ? `Your ElevenLabs key …${saved.keyHint}${saved.voiceId ? " · your voice" : ""}`
-    : saved.serverVoice ? "Included · add your own ElevenLabs key to use your plan" : "Add your ElevenLabs key to hear Sprout";
+    : saved.serverVoice ? "Included · add your own ElevenLabs key to use your plan" : "Add your ElevenLabs key to Ramble and hear Sprout";
   return <section className="flex flex-col gap-3 rounded-lg border border-border bg-card px-3 py-3 text-card-foreground" data-voice-settings="">
     <div>
-      <p className="text-sm font-semibold">Sprout's voice</p>
+      <p className="text-sm font-semibold">Voice</p>
       <p className="text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
     </div>
-    <p className="text-xs-plus text-muted-foreground">Only when you turn on talking in the Evening review: Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken, and what you say to Sprout is sent to ElevenLabs to be written down.</p>
+    <p className="text-xs-plus text-muted-foreground">When you Ramble or talk in the Evening review, what you say is sent to ElevenLabs to be written down. In the Evening review, Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken.</p>
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Field>
         <FieldLabel htmlFor="voice-api-key">ElevenLabs API key (optional)</FieldLabel>

@@ -18,7 +18,8 @@ export interface RambleView {
   pending: number;
   understandingFailed: boolean;
   /** No task model for this account (Free without its own key): Ramble offers to connect one. */
-  needsSetup: boolean;
+  /** What Ramble needs before it can go on: an AI model (understanding_setup) or a voice key (speech_setup). */
+  needsSetup: false | "model" | "voice";
   error: string | null;
   /** Tasks saved, once status is "committed". */
   committed: number | null;
@@ -218,9 +219,9 @@ export function createRambleRecorder(dependencies: RambleRecorderDependencies, o
     } else if (message.type === "error") {
       committing = false;
       const code = message.code ?? "";
-      if (code === "speech_unavailable" || code === "save_failed" || code.startsWith("understanding_")) { ready = false; started = false; }
+      if (code === "speech_unavailable" || code === "speech_setup" || code === "save_failed" || code.startsWith("understanding_")) { ready = false; started = false; }
       fail(typeof message.message === "string" && message.message ? message.message : "Ramble could not continue. Try again.");
-      update({ understandingFailed: code === "understanding_failed", needsSetup: code === "understanding_setup" });
+      update({ understandingFailed: code === "understanding_failed", needsSetup: code === "understanding_setup" ? "model" : code === "speech_setup" ? "voice" : false });
     }
   }
 

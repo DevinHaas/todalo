@@ -4,6 +4,11 @@ export interface SpeechCallbacks {
   error(message: string): void;
 }
 
+/** No voice key: the user's own (Free) or todalo's (Pro, Lifetime). Ramble offers Set up (code speech_setup). */
+export class SpeechSetupError extends Error {
+  constructor() { super("Voice capture needs an ElevenLabs key. Set it up to start talking."); }
+}
+
 export interface SpeechConnection {
   audio(bytes: Uint8Array): void;
   finish(): Promise<void>;
@@ -23,7 +28,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
     if (!apiKey && sentBytes > 0) meter?.(sentBytes / 32_000); // pcm_16000, 16-bit mono
     sentBytes = 0;
   };
-  if (!key) throw new Error("Voice capture is not configured on this server.");
+  if (!key) throw new SpeechSetupError();
   const url = new URL("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
   url.search = new URLSearchParams({
     model_id: "scribe_v2_realtime",

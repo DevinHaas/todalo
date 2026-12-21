@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RambleConnection } from "./ramble-session";
-import type { SpeechCallbacks } from "./elevenlabs";
+import { SpeechSetupError, type SpeechCallbacks } from "./elevenlabs";
 import type { RambleTodo } from "@todalo/ramble";
 import { fixtureSemanticProcessor, operation } from "../test-fixtures/semantic";
 import { SemanticSetupError } from "./semantic-llm";
@@ -24,6 +24,20 @@ function harness() {
   } });
   return { session, send, commit, start, audio, close, finish, process, assertConfigured, events: () => callbacks! };
 }
+
+describe("voice capture setup", () => {
+  it("asks to set up a voice key when there is none, and keeps other speech failures generic", async () => {
+    const h = harness();
+    const fail = (error: Error) => new RambleConnection({
+      send: h.send, commit: h.commit, smartRecognition: true, projectIds: new Set(), projects: [], labels: [],
+      semantic: { process: h.process, assertConfigured: h.assertConfigured }, speech: () => { throw error; },
+    }).message({ type: "start", options: { referenceDate: "2026-10-03T14:30:00", timeZone: "Europe/Zurich" } });
+    await fail(new SpeechSetupError());
+    await fail(new Error("socket refused"));
+    const codes = h.send.mock.calls.map(([message]) => message).filter((message) => message.type === "error").map((message) => message.code);
+    expect(codes).toEqual(["speech_setup", "speech_unavailable"]);
+  });
+});
 
 describe("connection staging", () => {
   it("shows a confident local guess before the model answers and confirms it in place", async () => {

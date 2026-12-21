@@ -14,7 +14,7 @@ import { dueLabel, operationId } from "./tasks";
 import { Composer, SmartDates } from "./composer";
 import { playCue } from "./sounds";
 import { markStep } from "./onboarding";
-import { CoachSettingsScreen } from "./coach-screens";
+import { CoachSettingsScreen, SproutVoice } from "./coach-screens";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const localDateTime = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
@@ -218,7 +218,7 @@ export function RambleScreen() {
   const count = `${todos.length} ${todos.length === 1 ? "task" : "tasks"}`;
   const microphone = microphones.find((device) => device.deviceId === view.deviceId)?.label || "Default microphone";
   const loading = view.status === "connecting" || view.status === "starting";
-  const headline = view.needsSetup ? "Connect an AI model" : busy ? STATUS[view.status] : view.pending > 0 ? "Understanding…" : loading ? "Getting ready…" : active ? "Listening…" : STATUS[view.status];
+  const headline = view.needsSetup === "model" ? "Connect an AI model" : view.needsSetup === "voice" ? "Set up voice capture" : busy ? STATUS[view.status] : view.pending > 0 ? "Understanding…" : loading ? "Getting ready…" : active ? "Listening…" : STATUS[view.status];
   const subline = loading ? (view.status === "starting" ? "Allow microphone access if you're asked." : "Connecting to Ramble.")
     : !active ? (view.error ? "" : "Tap the microphone to keep going.")
     : todos.length ? `${count} so far. Say “done” or tap the check to add them.` : "Say everything you need to get done.";
@@ -272,8 +272,8 @@ export function RambleScreen() {
       </header>
       <p id="ramble-help" className="sr-only">Speak your tasks. Say “sub-task” to nest tasks, “top level” to return, “undo” to go back, or “done” to add everything. Leaving discards unsaved tasks.</p>
       <span role="status" aria-live="polite" className="sr-only">{status}</span>
-      <div className="ramble-staged" aria-label={configuring ? "AI model" : "Staged tasks"}>
-        {configuring ? <div className="ramble-setup"><CoachSettingsScreen userId={userId} providersOnly /></div>
+      <div className="ramble-staged" aria-label={configuring ? (view.needsSetup === "voice" ? "Voice capture" : "AI model") : "Staged tasks"}>
+        {configuring ? <div className="ramble-setup">{view.needsSetup === "voice" ? <SproutVoice userId={userId} /> : <CoachSettingsScreen userId={userId} providersOnly />}</div>
           : todos.length
           ? <ul>{todos.filter((todo) => !todo.parentId).flatMap((todo) => [card(todo, index++), ...todos.filter((child) => child.parentId === todo.id).map((child) => card(child, index++, true))])}</ul>
           : <div className="ramble-empty">{loading ? <LoaderCircle className="spin" aria-hidden="true" /> : <><p>Try saying</p><p>“Buy groceries tomorrow at 5pm and call Mia about the trip”</p></>}</div>}
@@ -284,7 +284,7 @@ export function RambleScreen() {
           {view.error === PERMISSION_DENIED && isTauri() && <button type="button" className="ramble-pill" onClick={() => void invoke("open_microphone_settings")}>Open System Settings</button>}
           {view.needsSetup && (configuring
             ? <button type="button" className="ramble-pill" onClick={() => { setConfiguring(false); recorder.open(); }}>Try Ramble again</button>
-            : <button type="button" className="ramble-pill" onClick={() => setConfiguring(true)}>Configure</button>)}
+            : <button type="button" className="ramble-pill" onClick={() => setConfiguring(true)}>{view.needsSetup === "voice" ? "Set up" : "Configure"}</button>)}
           {view.understandingFailed && view.connected
             ? <button type="button" className="ramble-pill" disabled={view.pending > 0} onClick={() => recorder.retryUnderstanding()}>Retry understanding</button>
             : !view.connected && !busy && <button type="button" className="ramble-pill" onClick={() => recorder.open()}>Start a new session</button>}
