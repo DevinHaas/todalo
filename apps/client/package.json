@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "release:check": "vitest run --root ../.. apps/client/src/releases.test.ts",
     "test": "vitest run --root ../.. apps/client",
     "tauri": "tauri",
     "mac:dev": "APPLE_SIGNING_IDENTITY=\"${APPLE_SIGNING_IDENTITY:-Apple Development}\" tauri build --debug --bundles app"

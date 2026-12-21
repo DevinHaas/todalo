@@ -70,7 +70,7 @@ describe("What's new", () => {
     const html = renderToStaticMarkup(createElement(ReleaseNotes));
     expect(releases.length).toBeGreaterThan(0);
     for (const release of releases) {
-      expect(html).toContain(`Version ${release.version}</h2>`);
+      expect(html).toContain(`Build ${release.build}</h2>`);
       for (const line of [...release.highlights, ...(release.changes ?? [])]) expect(html).toContain(escape(line));
     }
   });

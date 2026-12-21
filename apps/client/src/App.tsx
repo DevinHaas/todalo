@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { session } from "./runtime";
 import { GoogleButton } from "./google";
@@ -13,7 +13,7 @@ import { ComposerChoicesProvider, SmartDatesProvider } from "./settings-screen";
 import { ReportingScreen, SearchScreen } from "./search-screens";
 import { Onboarding } from "./onboarding-screen";
 import { BadgesScreen, ProfileScreen } from "./profile-screen";
-import { Paywall } from "./paywall";
+import { Fog, Paywall } from "./paywall";
 import { isSettingsPath, legacySettingsPath, settingsBackground } from "./settings-nav";
 import { requestPasswordReset, resetPassword } from "./transport";
 import { AccountTransportError } from "./errors";
@@ -76,31 +76,40 @@ export default function App() {
   // Same markup as index.html's boot splash, so launch → account load is one continuous animation.
   if (state.status === "loading") return <div className="boot" role="status" aria-label="Loading your account"><img src="/bonsai-loader.svg" alt="" /></div>;
 
-  return <main className="centered"><section className="account-panel" aria-busy={pending}>
-    {state.status === "error" ? <>
-      <h1>Account unavailable</h1><p role="alert">{state.error}</p>
-      <button onClick={() => void session.refresh()}>Try again</button>
-    </> : mode === "forgot" ? <>
-      <header><h1>Reset your password</h1><p>{resetSent ? `If ${email} has a todalo account, a reset link is on its way. It works for one hour.` : "Enter your email and we'll send you a link to choose a new password."}</p></header>
+  if (state.status === "error") return <AuthCard title="Account unavailable">
+    <p role="alert">{state.error}</p>
+    <button onClick={() => void session.refresh()}>Try again</button>
+  </AuthCard>;
+
+  if (mode === "forgot") return <AuthCard title="Reset your password" subtitle={resetSent ? `If ${email} has a todalo account, a reset link is on its way. It works for one hour.` : "Enter your email and we'll send you a link to choose a new password."} busy={pending}>
       {!resetSent && <form onSubmit={submit}>
-        <label>Email<input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
+        <label><span className="sr-only">Email</span><input name="email" placeholder="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
         {resetError && <p className="error" role="alert">{resetError}</p>}
         <button type="submit" disabled={pending}>{pending ? "Please wait…" : "Send reset link"}</button>
       </form>}
       <p className="switch-mode"><button className="text-button" disabled={pending} onClick={() => switchMode("signIn")}>Back to sign in</button></p>
-    </> : <>
-      <header><h1>{mode === "signIn" ? "Sign in" : "Create an account"}</h1><p>{mode === "signIn" ? "Welcome back to todalo." : "Start organizing your tasks with todalo."}</p></header>
+  </AuthCard>;
+
+  return <AuthCard title={mode === "signIn" ? "Welcome back" : "Create an account"} subtitle={mode === "signIn" ? "Sign in to todalo." : "Start organizing your tasks with todalo."} busy={pending}>
+      <GoogleButton intent="sign-in" disabled={pending} />
+      <p className="auth-or" aria-hidden>or</p>
       <form onSubmit={submit}>
-        {mode === "signUp" && <label>Name<input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required disabled={pending}/></label>}
-        <label>Email<input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
-        <label>Password<input name="password" type="password" autoComplete={mode === "signIn" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required disabled={pending}/></label>
+        {mode === "signUp" && <label><span className="sr-only">Name</span><input name="name" placeholder="Name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required disabled={pending}/></label>}
+        <label><span className="sr-only">Email</span><input name="email" placeholder="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={pending}/></label>
+        <label><span className="sr-only">Password</span><input name="password" placeholder="Password" type="password" autoComplete={mode === "signIn" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required disabled={pending}/></label>
         {mode === "signIn" && <button type="button" className="text-button forgot" disabled={pending} onClick={() => switchMode("forgot")}>Forgot password?</button>}
         {state.error && <p className="error" role="alert">{state.error}</p>}
         <button type="submit" disabled={pending}>{pending ? "Please wait…" : mode === "signIn" ? "Sign in" : "Sign up"}</button>
       </form>
-      <GoogleButton intent="sign-in" disabled={pending} />
       <p className="switch-mode">{mode === "signIn" ? "Don't have an account? " : "Already have an account? "}<button className="text-button" disabled={pending} onClick={() => switchMode(mode === "signIn" ? "signUp" : "signIn")}>{mode === "signIn" ? "Sign up" : "Sign in"}</button></p>
-    </>}
+  </AuthCard>;
+}
+
+/** Signed-out card: the landing's paper and fog behind, a grain header with the falling-leaf bonsai, then the form. */
+function AuthCard({ title, subtitle, busy = false, children }: { title: string; subtitle?: string; busy?: boolean; children: ReactNode }) {
+  return <main className="centered auth-page"><Fog /><section className="account-panel" aria-busy={busy}>
+    <header className="auth-hero"><img className="auth-logo" src="/bonsai-loader.svg" alt="" /><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</header>
+    <div className="auth-body">{children}</div>
   </section></main>;
 }
 
@@ -118,14 +127,13 @@ function ResetPassword({ token }: { token: string }) {
     catch (error) { setError(error instanceof AccountTransportError ? error.message : "Your password could not be changed. Try again."); }
     setPending(false);
   }
-  return <main className="centered"><section className="account-panel" aria-busy={pending}>
-    <header><h1>{done ? "Password changed" : "Choose a new password"}</h1><p>{done ? "Sign in with your new password on each of your devices." : "At least 8 characters."}</p></header>
+  return <AuthCard title={done ? "Password changed" : "Choose a new password"} subtitle={done ? "Sign in with your new password on each of your devices." : "At least 8 characters."} busy={pending}>
     {done ? <button onClick={() => window.location.replace("/")}>Sign in</button> : <form onSubmit={submit}>
-      <label>New password<input name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required disabled={pending}/></label>
+      <label><span className="sr-only">New password</span><input name="password" placeholder="New password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required disabled={pending}/></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" disabled={pending}>{pending ? "Please wait…" : "Change password"}</button>
     </form>}
-  </section></main>;
+  </AuthCard>;
 }
 
 /** The app's screens; `/settings/*` opens the settings modal over the screen it came from. */

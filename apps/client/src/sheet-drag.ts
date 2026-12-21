@@ -15,7 +15,7 @@ export function useSheetDrag<T extends HTMLElement>(onClosed: () => void, handle
     if (closing.current) return;
     if (!el || !backdrop || !phone() || matchMedia("(prefers-reduced-motion: reduce)").matches) return onClosed();
     closing.current = true;
-    const ease = { duration: 280, easing: "cubic-bezier(.32, .72, 0, 1)", fill: "forwards" as const };
+    const ease = { duration: 280, easing: "cubic-bezier(.16, 1, .3, 1)" /* styles.css --ease-out-sheet */, fill: "forwards" as const };
     backdrop.animate([{ backgroundColor: getComputedStyle(backdrop).backgroundColor }, { backgroundColor: "transparent" }], ease);
     el.animate([{ transform: el.style.transform || "none" }, { transform: "translateY(100%)" }], ease).onfinish = onClosed;
   };

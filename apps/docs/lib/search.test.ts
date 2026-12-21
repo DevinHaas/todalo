@@ -32,7 +32,7 @@ it("indexes the generated shortcut table and release notes as article text", () 
   expect(text("/apps-account/shortcuts")).toContain(row.label);
   expect(text("/apps-account/shortcuts")).not.toContain("<ShortcutTable");
   expect(text("/apps-account/news")).toContain(releases[0].highlights[0]);
-  expect(text("/apps-account/news")).toContain(`Version ${releases[0].version}`);
+  expect(text("/apps-account/news")).toContain(`Build ${releases[0].build}`);
   expect(index[0].breadcrumbs).toEqual(["Apps & account"]);
 });
 

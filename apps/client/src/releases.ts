@@ -1,15 +1,88 @@
 import { version } from "../package.json";
+import appStore from "../src-tauri/tauri.appstore.conf.json";
 
 /**
- * Release notes shown in What's new and the Changelog (docs/releasing.md).
- * Newest first; releases.test.ts fails when the first entry's version is not
- * package.json's, so a release can't ship without its notes.
+ * Release notes shown in What's new and the Changelog (docs/releasing.md), one entry per App Store
+ * build. Newest first; releases.test.ts (bun run release:check, which every App Store build runs)
+ * fails when the first entry's build is not tauri.appstore.conf.json's bundleVersion, so a build
+ * can't ship without its notes.
  */
-export interface Release { version: string; date: string; title?: string; highlights: string[]; changes?: string[] }
+export interface Release { build: number; date: string; title?: string; highlights: string[]; changes?: string[] }
 
 export const releases: Release[] = [
   {
-    version: "0.1.0",
+    build: 44,
+    date: "2026-12-21",
+    title: "A new sign-in screen",
+    highlights: [
+      "Sign in and sign up on a new screen, with Google first and the bonsai on top.",
+      "Google Calendar events show when they start and end.",
+      "iPhone: tapping your streak opens your Profile in a drawer from the bottom.",
+      "Drawers and sheets slide up quickly and settle softly.",
+    ],
+    changes: [
+      "iPhone: the Sidebar section in Settings › Personalization is now called Navigation.",
+      "What's new now opens after every new build, and Settings shows the build number next to the version.",
+      "Drawers no longer jump when they open on iPhone.",
+    ],
+  },
+  {
+    build: 43,
+    date: "2026-12-17",
+    title: "One bar for everything",
+    highlights: [
+      "Cmd+K now finds tasks, projects, sections and every command in one bar. The sidebar's Search opens the same bar.",
+      "Task results show where each task lives, and finished tasks are crossed out.",
+      "A task you open from search or a link opens over the page you're on.",
+      "Ticking the Check-in or Evening review task marks that ritual done.",
+    ],
+  },
+  {
+    build: 42,
+    date: "2026-12-17",
+    title: "Pick a project with #",
+    highlights: [
+      "Type # in a task's name to pick a project or one of its sections. Type a new name to create the project on the spot.",
+      "Pressing Escape with unsaved changes asks before throwing them away.",
+      "The Check-in plans in the view you're in instead of switching to the calendar.",
+    ],
+  },
+  {
+    build: 41,
+    date: "2026-12-16",
+    highlights: [
+      "iPhone: every Add task row opens the add drawer, and on Today it starts with today's date.",
+      "iPhone: Upcoming keeps each day's heading pinned while you scroll, with a + to add to that day.",
+      "The + menu in the add form adds a description or labels.",
+    ],
+  },
+  {
+    build: 40,
+    date: "2026-12-16",
+    highlights: ["Mac: the sidebar icons play a short animation when you point at them."],
+  },
+  {
+    build: 39,
+    date: "2026-12-16",
+    title: "Labels with @",
+    highlights: [
+      "Type @ in a task's name to add a label. Type a new name to create the label on the spot.",
+      "Recognised dates and times are easier to read in the task name.",
+      "Task rows show edit and more buttons when you point at them.",
+    ],
+  },
+  {
+    build: 38,
+    date: "2026-12-16",
+    highlights: [
+      "The Inbox shows tasks without a project or date, and can have sections.",
+      "Now, Next and Later are gone: tasks without a date sit in one No date group.",
+      "Pro, trial and Lifetime include the Coach without connecting your own AI provider.",
+      "Mac: the window and the task sheet behave better when you resize.",
+    ],
+  },
+  {
+    build: 2,
     date: "2026-11-09",
     title: "The first todalo",
     highlights: [
@@ -30,18 +103,13 @@ export const experiments: { title: string; description: string }[] = [
 ];
 
 export const appVersion: string = version;
+/** The App Store build (CFBundleVersion); the web shows the build it was built with. */
+export const appBuild: number = Number(appStore.bundle.macOS.bundleVersion);
 
-/** Compares dotted numeric versions: negative when a < b, 0 when equal, positive when a > b. */
-export function compareVersions(a: string, b: string) {
-  const left = a.split(".").map(Number), right = b.split(".").map(Number);
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const diff = (left[index] ?? 0) - (right[index] ?? 0);
-    if (diff) return diff;
-  }
-  return 0;
-}
-
-/** What's new opens once after an update; a first-ever run (nothing seen yet) stays quiet. */
-export const showWhatsNew = (current: string, lastSeen: string | null) => lastSeen !== null && compareVersions(current, lastSeen) > 0;
+/**
+ * What's new opens once after an update; a first-ever run (nothing seen yet) stays quiet.
+ * `lastSeen` is the stored build; one stored before builds were kept ("0.1.0") reads as 0, so it opens once.
+ */
+export const showWhatsNew = (current: number, lastSeen: string | null) => lastSeen !== null && current > (Number.parseInt(lastSeen, 10) || 0);
 
 export const lastSeenKey = (userId: string) => `todalo-last-seen-version:${userId}`;

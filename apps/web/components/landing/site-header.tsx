@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 const NAV = [
   { href: "/#features", label: "Features" },
   { href: "/#pricing", label: "Pricing" },
+  { href: "https://help.todalo.app", label: "Docs" },
 ];
 
 /** The Todalo bonsai mark (public/todalo-logo.svg, black lines) and the wordmark. `inverted` turns it white for the dark footer. */

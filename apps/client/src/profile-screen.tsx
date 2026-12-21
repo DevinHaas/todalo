@@ -49,7 +49,7 @@ export function ProfileSheet({ account, onClose, onLeave }: { account: Account; 
   const { ref, close, handlers } = useSheetDrag<HTMLDivElement>(onClose, ".settings-grab, .settings-nav-head");
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     return () => previous?.focus?.();
   }, [ref]);
   return <div className="dialog-backdrop settings-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -331,12 +331,12 @@ function BadgeDialog({ badge, onClose, celebrating = false }: { badge: BadgeDto 
   </Dialog>;
 }
 
-/** The Today header's quiet chip: the streak, opens the Profile. */
-export function ProgressChip({ userId }: { userId: string }) {
+/** The Today header's quiet chip: the streak, opens the Profile (on the phone, `onOpen` raises the Profile sheet instead). */
+export function ProgressChip({ userId, onOpen }: { userId: string; onOpen?: () => void }) {
   const { data } = useQuery(progressQuery(userId));
   if (!data) return null;
   const { current, today } = data.streak;
-  return <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/profile" />} data-progress-chip=""
+  return <Button variant="ghost" size="sm" {...(onOpen ? { onClick: onOpen } : { nativeButton: false, render: <Link to="/profile" /> })} data-progress-chip=""
     aria-label={`${current}-day streak${today ? "" : ", nothing done yet today"}. Open your profile.`}
     className="gap-1 text-muted-foreground tabular-nums no-underline hover:no-underline">
     <StreakFlame state={flameState(data.streak)} size={16} className="size-4" />{current}

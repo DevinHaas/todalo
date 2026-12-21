@@ -1,4 +1,8 @@
 :root {
+  /* Everything that rises from the bottom (sheets, drawers, Quick Add, the paywall): ease-out, fast
+     at first and settling slowly. sheet-drag.ts and ui page.tsx use the same curve in JS. */
+  --ease-out-sheet: cubic-bezier(.16, 1, .3, 1);
+  --sheet-rise: .5s var(--ease-out-sheet);
   /* Colours and fonts: src/ui/theme.css (its legacy bridge maps these screens' variable names). */
   color-scheme: light; color: var(--foreground); background: var(--background);
   font-synthesis: none; -webkit-font-smoothing: antialiased;
@@ -9,19 +13,37 @@ body { margin: 0; }
 
 /* Account screens (ticket 2) */
 main.centered { min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
-.account-panel { width: 100%; max-width: 24rem; display: grid; gap: 1.5rem; }
-.account-panel header { text-align: center; }
-.account-panel h1 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; margin: 0 0 .25rem; }
-.account-panel p { font-size: .875rem; line-height: 1.5; margin: 0; color: var(--muted-foreground); }
 form { display: grid; gap: 1rem; }
 label { display: grid; gap: .375rem; font-size: .875rem; font-weight: 500; }
 input, textarea, select { width: 100%; min-height: 2.75rem; border: 1px solid var(--border); border-radius: calc(.375rem * var(--design-corners, 1)); padding: .5rem .625rem; font: inherit; font-size: 1rem; background: var(--background); color: inherit; box-shadow: 0 1px 2px #0000000d; }
-.account-panel button { min-height: 2.75rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: var(--primary); color: var(--primary-foreground); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; padding: .625rem 1rem; }
+/* Signed-out card (App.tsx AuthCard): the landing's paper and fog, an ink header with grain and the falling-leaf
+   bonsai, a Sanela title, then pill fields and buttons on the card. */
+.auth-page { --ob-page: #f5f4f1; --ob-ink: #121211; --auth-card: #fff; --auth-field: color-mix(in oklch, var(--ob-ink) 5%, var(--auth-card)); position: relative; isolation: isolate; background: var(--ob-page); color: var(--ob-ink); }
+.dark .auth-page { --ob-page: #0a0b0e; --ob-ink: #ededee; --auth-card: #151619; }
+.auth-page .paywall-fog { position: fixed; }
+.account-panel { width: 100%; max-width: 25rem; overflow: hidden; border-radius: 32px; background: var(--auth-card); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 24px 60px -28px rgb(18 18 17 / .4), 0 2px 6px -2px rgb(18 18 17 / .08); animation: auth-in .6s var(--ease-out-sheet) both; }
+.dark .account-panel { box-shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 24px 60px -24px rgb(0 0 0 / .7); }
+@keyframes auth-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.auth-hero { position: relative; display: grid; justify-items: center; gap: .5rem; padding: 2rem 1.5rem 3.25rem; text-align: center; color: #f5f4f1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), #121211; }
+.auth-logo { width: 7rem; height: auto; margin-bottom: .5rem; filter: invert(1); overflow: visible; }
+.auth-hero h1 { margin: 0; font-family: "Sanela", Georgia, serif; font-weight: 900; font-size: 2.25rem; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+.auth-hero p { margin: 0; font-size: .9375rem; line-height: 1.45; color: rgb(245 244 241 / .65); text-wrap: balance; }
+.auth-body { position: relative; display: grid; gap: 1rem; margin-top: -1.75rem; padding: 2rem 1.5rem 1.75rem; border-radius: 28px 28px 0 0; background: var(--auth-card); }
+.auth-body > p { margin: 0; font-size: .875rem; line-height: 1.5; color: color-mix(in oklch, var(--ob-ink) 60%, var(--auth-card)); }
+.auth-page form { gap: .75rem; }
+.auth-page input { min-height: 3.25rem; padding: .75rem 1.25rem; border: 1px solid transparent; border-radius: 999px; background: var(--auth-field); color: var(--ob-ink); box-shadow: none; transition: border-color .15s, background-color .15s; }
+.auth-page input::placeholder { color: color-mix(in oklch, var(--ob-ink) 45%, var(--auth-card)); }
+.auth-page input:focus { outline: none; border-color: color-mix(in oklch, var(--ob-ink) 30%, transparent); background: var(--auth-card); }
+.account-panel button { min-height: 3.25rem; border: 0; border-radius: 999px; background: var(--ob-ink); color: var(--auth-card); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; padding: .75rem 1.25rem; transition: opacity .15s, transform .15s var(--ease-out-sheet); }
+.account-panel button:active:not(:disabled) { transform: scale(.98); }
+.account-panel form button[type="submit"] { margin-top: .25rem; }
+.account-panel .google-button { display: flex; align-items: center; justify-content: center; gap: .625rem; background: var(--auth-card); color: var(--ob-ink); border: 1px solid color-mix(in oklch, var(--ob-ink) 14%, transparent); font-weight: 500; }
 .account-panel button:disabled, input:disabled { opacity: .5; cursor: default; }
 .account-panel .error { color: var(--destructive); }
+.auth-body > .auth-or { text-align: center; font-size: .8125rem; }
 .switch-mode { text-align: center; }
-.account-panel .text-button { background: transparent; color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; padding: 0 .25rem; }
-.account-panel .forgot { justify-self: end; min-height: 0; margin-top: -.5rem; color: var(--muted-foreground); }
+.account-panel .text-button { min-height: 0; background: transparent; color: var(--ob-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; padding: 0 .25rem; }
+.account-panel .forgot { justify-self: end; margin-top: -.25rem; color: color-mix(in oklch, var(--ob-ink) 60%, var(--auth-card)); font-size: .8125rem; }
 dl { margin: 0; font-size: .875rem; line-height: 1.5; }
 dt { color: var(--muted-foreground); margin-top: .75rem; }
 dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
@@ -417,7 +439,7 @@ button.display-button:hover, button.layout-label:hover { background: var(--accen
 .upcoming-overdue-head .reschedule { height: 2rem; margin-right: -.75rem; padding: 0 .75rem; border-radius: calc(.375rem * var(--design-corners, 1)); color: var(--color-brand); font-size: .8125rem; font-weight: 600; text-decoration: none; }
 .upcoming-overdue-head .reschedule:hover { background: var(--accent); }
 /* The selection, as Todoist: a bar floating at the foot of the main column. */
-.selection-bar { position: fixed; z-index: 35; bottom: max(.75rem, env(safe-area-inset-bottom)); left: calc(50vw + var(--sidebar-width) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: calc(.625rem * var(--design-corners, 1)); background: var(--color-popover); color: var(--color-popover-foreground); box-shadow: var(--shadow-popover), 0 10px 30px #0000001f; white-space: nowrap; animation: selection-bar-in .2s cubic-bezier(.2, .9, .2, 1) both; }
+.selection-bar { position: fixed; z-index: 35; bottom: max(.75rem, env(safe-area-inset-bottom)); left: calc(50vw + var(--sidebar-width) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: calc(.625rem * var(--design-corners, 1)); background: var(--color-popover); color: var(--color-popover-foreground); box-shadow: var(--shadow-popover), 0 10px 30px #0000001f; white-space: nowrap; animation: selection-bar-in .3s var(--ease-out-sheet) both; }
 .app-shell[data-collapsed="true"] .selection-bar { left: 50vw; }
 @keyframes selection-bar-in { from { opacity: 0; transform: translate(-50%, .75rem); } }
 .selection-bar button { display: inline-flex; align-items: center; gap: .375rem; height: 2rem; padding: 0 .75rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
@@ -947,9 +969,9 @@ button.property-value:hover { background: var(--accent); }
   /* The task sheet, after Todoist's: it rises from the bottom, clear of the status bar, with round
      Close and More buttons; the title, Project and Date share a card with a row of property chips;
      the comment field stays at the bottom. A pull on its header closes it (sheet-drag.ts). */
-  .dialog-backdrop.task-sheet-backdrop { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; align-items: stretch; animation: sheet-dim .35s ease-out backwards; }
+  .dialog-backdrop.task-sheet-backdrop { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; align-items: stretch; overflow: hidden; animation: sheet-dim .35s ease-out backwards; }
   .dialog.task-sheet { position: relative; height: 100%; border: 0; --sheet-radius: calc(1.25rem * var(--design-corners, 1)); border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
-    animation: sheet-rise .45s cubic-bezier(.32, .72, 0, 1) backwards; font-size: 1rem;
+    animation: sheet-rise var(--sheet-rise) backwards; font-size: 1rem;
     --sheet-card: color-mix(in srgb, var(--foreground) 5.5%, var(--sheet-main)); }
   .task-sheet-grab { position: absolute; z-index: 2; top: 0; left: 50%; display: flex; justify-content: center; width: 5rem; padding: .5rem 0 .75rem; transform: translateX(-50%); touch-action: none; }
   .task-sheet-grab::before { content: ""; width: 2.25rem; height: .3125rem; border-radius: 999px; background: color-mix(in oklch, var(--muted-foreground) 35%, transparent); }
@@ -978,7 +1000,7 @@ button.property-value:hover { background: var(--accent); }
      task sheet, its rows grouped in rounded cards with hairlines from where the text starts. */
   .dialog-backdrop.phone-sheet-backdrop { z-index: 31; padding: calc(env(safe-area-inset-top) + 2.5rem) 0 0; align-items: stretch; overflow: hidden; animation: sheet-dim .35s ease-out backwards; }
   .phone-sheet { position: relative; display: flex; flex-direction: column; width: 100%; min-height: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--background);
-    box-shadow: 0 -8px 30px rgb(0 0 0 / .15); animation: sheet-rise .45s cubic-bezier(.32, .72, 0, 1) backwards; --sheet-card: color-mix(in srgb, var(--foreground) 5.5%, var(--background)); }
+    box-shadow: 0 -8px 30px rgb(0 0 0 / .15); animation: sheet-rise var(--sheet-rise) backwards; --sheet-card: color-mix(in srgb, var(--foreground) 5.5%, var(--background)); }
   html.dark .phone-sheet { background: color-mix(in oklch, var(--sidebar), var(--muted)); --sheet-card: var(--muted); }
   .phone-sheet:focus { outline: none; }
   .phone-sheet-grab { position: absolute; top: 0; left: 50%; width: 5rem; height: 1rem; transform: translateX(-50%); touch-action: none; }
@@ -1455,9 +1477,9 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   .settings-pane-head .settings-title { font-size: 1.0625rem; }
   /* Settings rises as a sheet (Todoist's): clear of the status bar, rounded top, the page dimmed
      behind; a swipe down on its handle or header closes it (settings-dialog.tsx). */
-  .dialog-backdrop.settings-backdrop { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; animation: sheet-dim .35s ease-out backwards; }
+  .dialog-backdrop.settings-backdrop { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; overflow: hidden; animation: sheet-dim .35s ease-out backwards; }
   .settings-dialog { position: relative; border-radius: calc(1rem * var(--design-corners, 1)) calc(1rem * var(--design-corners, 1)) 0 0;
-    animation: sheet-rise .45s cubic-bezier(.32, .72, 0, 1) backwards; }
+    animation: sheet-rise var(--sheet-rise) backwards; }
   .settings-grab { position: absolute; z-index: 2; top: 0; left: 50%; display: flex; justify-content: center; width: 5rem; padding: .5rem 0 .75rem; transform: translateX(-50%); touch-action: none; }
   .settings-grab::before { content: ""; width: 2.25rem; height: .3125rem; border-radius: 999px; background: color-mix(in oklch, var(--muted-foreground) 35%, transparent); }
   .settings-nav { padding-top: 1.5rem; }
@@ -1938,7 +1960,7 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
 /* Phone: a bottom sheet like Settings', clear of the home indicator. */
 @media (max-width: 767px) {
   .paywall { padding: calc(env(safe-area-inset-top) + .75rem) 0 0; place-items: end stretch; }
-  .paywall-card { width: 100%; max-height: 100%; border-radius: 28px 28px 0 0; animation: pw-rise .45s cubic-bezier(.32, .72, 0, 1) both; }
+  .paywall-card { width: 100%; max-height: 100%; border-radius: 28px 28px 0 0; animation: pw-rise var(--sheet-rise) both; }
   .paywall-footer { padding-bottom: calc(env(safe-area-inset-bottom) + 1rem); }
   @keyframes pw-rise { from { transform: translateY(100%); } }
 }
@@ -1985,7 +2007,6 @@ html.dark .getting-started { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
   /* Waits below the screen's edge until the keyboard starts up (shell.tsx QuickAdd adds .risen), then rises
      with it on the keyboard's own curve: the backdrop's bottom and the sheet move as one. */
   .dialog.quick-add.risen:not(.inline-quick-add) { transform: none; }
-  :root { --sheet-rise: .45s cubic-bezier(.32, .72, 0, 1); }
   @keyframes quick-add-dim { from { background-color: transparent; } }
   /* One height for every chip and the Ramble / send button: pills, as Todoist's. */
   .composer-bar { --chip-h: 2.25rem; margin-top: .5rem; }

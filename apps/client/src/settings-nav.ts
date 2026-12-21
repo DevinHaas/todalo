@@ -15,6 +15,8 @@ export const settingsSections = [
   { id: "integrations", name: "Integrations", terms: ["Import from Todoist", "AI agents", "MCP", "Claude", "Codex", "Cursor", "API token"] },
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number]["id"];
+/** A section's name; the phone calls the sidebar Navigation (it's the Browse tab there, not a sidebar). */
+export const sectionName = (id: SettingsSection, phone: boolean) => phone && id === "sidebar" ? "Navigation" : settingsSections.find(section => section.id === id)!.name;
 
 /** Categories whose name or settings contain `query`, with the settings that matched. */
 export function searchSettings(query: string) {

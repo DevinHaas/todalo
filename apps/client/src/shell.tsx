@@ -21,7 +21,7 @@ import { BoardScreen } from "./board-screens";
 import { useOrganizationMutations } from "./organization-screens";
 import { Popover } from "./popover";
 import { EventMoves, LiveUpdates, SyncRow, SyncStatus, useCalendarEvents, useSyncReload } from "./calendar-screens";
-import { appVersion, lastSeenKey, showWhatsNew } from "./releases";
+import { appBuild, appVersion, lastSeenKey, showWhatsNew } from "./releases";
 import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
 import { ShortcutKeys } from "./keyboard-views";
 import { QuickFind } from "./search-screens";
@@ -287,7 +287,7 @@ export function Shell({ account }: { account: Account }) {
           {!projectPage && <LayoutSwitcher />}
         </div>
         {/* The phone: the streak on the left, in its own glass capsule. */}
-        {phone && <div className="toolbar-streak"><ProgressChip userId={account.user.id} /></div>}
+        {phone && <div className="toolbar-streak"><ProgressChip userId={account.user.id} onOpen={() => setProfileOpen(true)} /></div>}
         {/* The phone: the page's name in the middle (Upcoming; Today and the rest show theirs large), and one glass group on the right. */}
         {pathname === "/upcoming" && <span className="toolbar-title" data-tauri-drag-region>Upcoming</span>}
         <div className="toolbar-start toolbar-actions" data-tauri-drag-region><SyncStatus userId={account.user.id} /><CoachChatButton userId={account.user.id} />{!projectPage && <DisplayMenu />}</div>
@@ -366,11 +366,11 @@ function AccountMenu({ account, onNavigate, onProfile }: { account: Account; onN
   const { sync, reload, splash } = useSyncReload(userId);
   const [pending, setPending] = useState(false);
   const [dialog, setDialog] = useState<ReleaseDialogKind | null>(null);
-  // After an update, What's new opens once; a first-ever run only records the version.
+  // After an update, What's new opens once; a first-ever run only records the build.
   useEffect(() => {
     const key = lastSeenKey(userId);
-    if (showWhatsNew(appVersion, localStorage.getItem(key))) setDialog("whats-new");
-    localStorage.setItem(key, appVersion);
+    if (showWhatsNew(appBuild, localStorage.getItem(key))) setDialog("whats-new");
+    localStorage.setItem(key, String(appBuild));
   }, [userId]);
   const divider = <div role="separator" className="mx-1 h-px bg-border" />;
   return <>
@@ -400,7 +400,7 @@ function AccountMenu({ account, onNavigate, onProfile }: { account: Account; onN
           </button>
           {divider}
           <p className="flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
-            <span>v{appVersion}</span><span aria-hidden="true">·</span>
+            <span>v{appVersion} ({appBuild})</span><span aria-hidden="true">·</span>
             <button type="button" role="menuitem" className="cursor-pointer rounded-sm border-0 bg-transparent p-0 font-medium text-brand hover:underline focus-visible:underline focus-visible:outline-none" onClick={show("changelog")}>Changelog</button>
           </p>
         </>;

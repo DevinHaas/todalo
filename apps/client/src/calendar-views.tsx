@@ -164,7 +164,7 @@ export function EventRow({ event }: { event: CalendarEventDto }) {
     <a className="event-link" {...link(event)}>
       <span className="event-dot" style={dot(event.color)} />
       <span className="event-title">{event.title}</span>
-      {!event.allDay && <span className="event-time">{labels.time(new Date(event.start))}</span>}
+      {!event.allDay && <span className="event-time">{labels.time(new Date(event.start))}–{labels.time(new Date(event.end))}</span>}
     </a>
     {date}
   </div>;

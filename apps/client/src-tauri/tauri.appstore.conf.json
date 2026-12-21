@@ -1,7 +1,10 @@
 {
+  "build": {
+    "beforeBuildCommand": "bun run release:check && bun run build"
+  },
   "bundle": {
     "macOS": {
-      "bundleVersion": "43",
+      "bundleVersion": "44",
       "signingIdentity": "3rd Party Mac Developer Application: Devin Hasler (BS65XAQ9NH)",
       "entitlements": "./Entitlements.plist",
       "files": {

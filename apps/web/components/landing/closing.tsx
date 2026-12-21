@@ -60,6 +60,7 @@ export function Footer() {
                 ["/#features", "Features"],
                 ["/#integrations", "Integrations"],
                 ["/#pricing", "Pricing"],
+                ["https://help.todalo.app", "Docs"],
               ].map(([href, label]) => (
                 <li key={href}>
                   <a href={href} className="transition-colors hover:text-white">

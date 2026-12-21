@@ -6,8 +6,8 @@ export type ReleaseDialogKind = "whats-new" | "changelog" | "experiments";
 const longDate = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 function Notes({ release }: { release: Release }) {
-  return <section className="flex flex-col gap-2" aria-label={`Version ${release.version}`}>
-    <p className="text-xs text-muted-foreground">Version {release.version} · {longDate.format(new Date(release.date))}</p>
+  return <section className="flex flex-col gap-2" aria-label={`Build ${release.build}`}>
+    <p className="text-xs text-muted-foreground">Build {release.build} · {longDate.format(new Date(release.date))}</p>
     {release.title && <h3 className="text-sm font-semibold">{release.title}</h3>}
     <ul className="flex list-disc flex-col gap-1 pl-5">{release.highlights.map(line => <li key={line}>{line}</li>)}</ul>
     {release.changes?.length ? <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">{release.changes.map(line => <li key={line}>{line}</li>)}</ul> : null}
@@ -25,7 +25,7 @@ export function ReleaseDialog({ kind, onClose }: { kind: ReleaseDialogKind | nul
       </DialogHeader>
       <DialogBody className="gap-6">
         {kind === "whats-new" && releases[0] && <Notes release={releases[0]} />}
-        {kind === "changelog" && releases.map(release => <Notes key={release.version} release={release} />)}
+        {kind === "changelog" && releases.map(release => <Notes key={release.build} release={release} />)}
         {kind === "experiments" && <ul className="flex flex-col gap-3">{experiments.map(item => <li key={item.title}>
           <p className="font-semibold">{item.title}</p><p className="text-muted-foreground">{item.description}</p>
         </li>)}</ul>}

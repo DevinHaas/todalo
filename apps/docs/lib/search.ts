@@ -13,7 +13,7 @@ const generated: Record<string, () => string> = {
   ShortcutTable: () => shortcutGroups().map(({ group, rows }) =>
     [group, ...rows.map((row) => `${row.label}: ${row.mac.map((steps) => steps.join(" then ")).join(" or ")}`)].join("\n")).join("\n\n"),
   ReleaseNotes: () => releases.map((release) =>
-    [`Version ${release.version}`, releaseDate(release.date), release.title, ...release.highlights, ...(release.changes ?? [])]
+    [`Build ${release.build}`, releaseDate(release.date), release.title, ...release.highlights, ...(release.changes ?? [])]
       .filter(Boolean).join("\n")).join("\n\n"),
 };
 

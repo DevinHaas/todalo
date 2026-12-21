@@ -16,7 +16,7 @@ export function EventRow({ event }: { event: CalendarEvent }) {
       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: event.color }} />
       <span className="min-w-0 flex-1 truncate">{event.title}</span>
       {!event.allDay && (
-        <span className="shrink-0 text-xs text-muted-foreground">{format(event.start, "HH:mm")}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{format(event.start, "HH:mm")}–{format(event.end, "HH:mm")}</span>
       )}
     </a>
   );

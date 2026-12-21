@@ -152,7 +152,7 @@ function slide(el: HTMLElement, direction: "in" | "out") {
   const hidden = sheet ? { transform: "translateY(100%)", boxShadow: DIM(0) } : floating ? { transform: "translateX(100%)" } : { marginRight: `${-el.offsetWidth}px` };
   const shown = sheet ? { transform: el.style.transform || "none", boxShadow: DIM(.3) } : floating ? { transform: "none" } : { marginRight: "0px" };
   return el.animate(direction === "in" ? [hidden, shown] : [shown, hidden],
-    { duration: sheet ? 350 : 250, easing: sheet ? "cubic-bezier(.32, .72, 0, 1)" : EASE, fill: direction === "out" ? "forwards" : "none" });
+    { duration: sheet ? 350 : 250, easing: sheet ? "cubic-bezier(.16, 1, .3, 1)" /* styles.css --ease-out-sheet */ : EASE, fill: direction === "out" ? "forwards" : "none" });
 }
 
 export { Hint, List, ListRow, PageHeader, PageSection, RightSidebar, SidebarSectionHeader, sidebarItemClassName };

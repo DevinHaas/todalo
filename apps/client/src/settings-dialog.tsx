@@ -5,7 +5,7 @@ import { Sprout } from "./sprout-face";
 import type { Account } from "./session";
 import { session } from "./runtime";
 import { haptics, hapticsSupported } from "./feedback";
-import { legacyHash, legacySettingsPath, searchSettings, settingsBackground, settingsSections, type SettingsSection } from "./settings-nav";
+import { legacyHash, legacySettingsPath, searchSettings, sectionName, settingsBackground, settingsSections, type SettingsSection } from "./settings-nav";
 import { AppearanceSettingsScreen, SidebarSettingsScreen } from "./personalization-screens";
 import { SmartDatesSettingScreen } from "./settings-screen";
 import { GoalsHiddenSettingScreen } from "./goal-screens";
@@ -25,7 +25,7 @@ import { useProfilePhoto } from "./profile-photo";
 import { playCue, SOUND_CHOICES, sounds, type SoundSlot } from "./sounds";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Field, FieldDescription, FieldLabel, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui";
 import { ReleaseDialog, type ReleaseDialogKind } from "./release-views";
-import { appVersion } from "./releases";
+import { appBuild, appVersion } from "./releases";
 import { SyncRow, useSyncReload } from "./calendar-screens";
 import { openFeedback } from "./feedback-board";
 import { usePhone } from "./mobile-nav";
@@ -206,7 +206,7 @@ function PhoneSettingsList({ userId, state, onLeave }: { userId: string; state: 
     {phoneGroups.map(group => <section key={group.ids[0]} className="settings-group" aria-label={group.title}>
       {group.title && <h3 className="settings-group-title">{group.title}</h3>}
       <ul className="settings-nav-list">{group.ids.map(id => <li key={id}>
-        <Link to={`/settings/${id}`} replace state={state} className="settings-nav-item">{id === "coach" ? <Sprout size={24} still /> : icons[id]}<span>{settingsSections.find(section => section.id === id)!.name}</span>{chevron}</Link>
+        <Link to={`/settings/${id}`} replace state={state} className="settings-nav-item">{id === "coach" ? <Sprout size={24} still /> : icons[id]}<span>{sectionName(id, true)}</span>{chevron}</Link>
       </li>)}</ul>
     </section>)}
     <section className="settings-group" aria-label="todalo">
@@ -222,7 +222,7 @@ function PhoneSettingsList({ userId, state, onLeave }: { userId: string; state: 
       <button type="button" className="settings-nav-item settings-logout" disabled={leaving} onClick={async () => { setLeaving(true); await session.signOut(); setLeaving(false); }}>
         <LogOut /><span>{leaving ? "Please wait…" : "Log out"}</span></button>
     </li></ul></section>
-    <p className="settings-version"><span>v{appVersion}</span><span aria-hidden="true">·</span>
+    <p className="settings-version"><span>v{appVersion} ({appBuild})</span><span aria-hidden="true">·</span>
       <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-medium text-brand hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => setRelease("changelog")}>Changelog</button></p>
     <ReleaseDialog kind={release} onClose={() => setRelease(null)} />
     {splash}
@@ -250,7 +250,7 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.focus();
+    dialog.current?.focus({ preventScroll: true });
     return () => previous?.focus?.();
   }, []);
   useEffect(() => { dialog.current?.querySelector(".settings-pane")?.scrollTo(0, 0); }, [shown.id]);
@@ -277,7 +277,7 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
           {results.map(({ section, matches }) => <li key={section.id}>
             <Link to={`/settings/${section.id}`} replace state={location.state} className="settings-nav-item"
               aria-current={section.id === shown.id ? "page" : undefined}>
-              {icons[section.id]}<span>{section.name}{matches.length > 0 && <small className="settings-match">{matches.join(", ")}</small>}</span>
+              {icons[section.id]}<span>{sectionName(section.id, phone)}{matches.length > 0 && <small className="settings-match">{matches.join(", ")}</small>}</span>
             </Link></li>)}
           {results.length === 0 && <li className="setting-hint settings-empty">No settings match “{query.trim()}”.</li>}
         </ul>}
@@ -285,7 +285,7 @@ export function SettingsDialog({ account, error }: { account: Account; error: st
       <section className="settings-pane" aria-labelledby="settings-page-title">
         <header className="settings-pane-head">
           <button type="button" className="icon-button settings-back" aria-label="All settings" onClick={() => go("/settings")}><ChevronLeft /></button>
-          <h1 id="settings-page-title" className="settings-title">{shown.name}</h1>
+          <h1 id="settings-page-title" className="settings-title">{sectionName(shown.id, phone)}</h1>
           <button type="button" className="icon-button" aria-label="Close settings" onClick={close}><X /></button>
         </header>
         <div className="settings-page settings-body">

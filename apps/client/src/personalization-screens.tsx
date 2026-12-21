@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePhone } from "./mobile-nav";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck, CalendarDays, CalendarClock, CalendarRange, ChevronDown, Copy, Eye, EyeOff, FileUp, Hash, Inbox, LineChart, ListFilter, RotateCcw, Search, Star, Target, Trash2 } from "lucide-react";
 import { personalization, personalizationReads } from "./runtime";
@@ -193,6 +194,7 @@ export const sidebarLabels: Record<Shown, { label: string; icon: ReactNode; hint
 };
 
 export function SidebarSettingsScreen({ userId }: { userId: string }) {
+  const phone = usePhone();
   const { document, loaded, update } = usePersonalization(userId);
   const order = sidebarOrder(document.sidebar);
   const hidden = new Set(document.sidebar.hidden);
@@ -204,7 +206,7 @@ export function SidebarSettingsScreen({ userId }: { userId: string }) {
   };
   if (!loaded) return null;
   return <div className="ui flex flex-col gap-4" data-sidebar-settings="">
-    <Hint>Choose what the sidebar shows, and drag to reorder. Views next to each other share one list; Season, Goals, Favorites and My Projects each keep their heading.</Hint>
+    <Hint>Choose what {phone ? "Browse" : "the sidebar"} shows, and drag to reorder. Views next to each other share one list; Season, Goals, Favorites and My Projects each keep their heading.</Hint>
     <SortableTasks ids={order} label={(id) => sidebarLabels[id as Shown].label} onReorder={(id, overId, position) => move(id as SidebarEntry, overId as SidebarEntry, position)}>
       <ul className="flex flex-col" aria-label="Sidebar entries">{order.map(id => { const entry = sidebarLabels[id as Shown]; const shown = !hidden.has(id); return <li key={id}>
         <SortableRow id={id} title={entry.label} className="sidebar-setting group/row" handleClassName="inline-grid size-6 cursor-grab place-items-center text-muted-foreground [&_svg]:size-4">

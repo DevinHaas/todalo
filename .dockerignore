@@ -9,5 +9,7 @@ node_modules
 .env*
 # Not part of any server image; keeps unrelated edits from busting the build layers.
 apps/client/src-tauri
+# …except the App Store config: releases.ts reads the build number from it.
+!apps/client/src-tauri/tauri.appstore.conf.json
 apps/client/perf
 docs

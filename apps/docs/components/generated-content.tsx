@@ -49,8 +49,8 @@ export function ThemeRegionTable() {
 
 /** Every release from the client's release notes, newest first. */
 export function ReleaseNotes() {
-  return releases.map((release) => <section key={release.version} aria-label={`Version ${release.version}`}>
-    <h2 id={`version-${release.version.replaceAll(".", "-")}`}>Version {release.version}</h2>
+  return releases.map((release) => <section key={release.build} aria-label={`Build ${release.build}`}>
+    <h2 id={`build-${release.build}`}>Build {release.build}</h2>
     <p>{releaseDate(release.date)}{release.title && <> · {release.title}</>}</p>
     <ul>{release.highlights.map((line) => <li key={line}>{line}</li>)}</ul>
     {release.changes?.length ? <ul>{release.changes.map((line) => <li key={line}>{line}</li>)}</ul> : null}
