@@ -32,9 +32,14 @@ describe("billing", () => {
 
   it("turns a paid Lifetime checkout into Lifetime, and waits for a bank debit to clear", () => {
     const paid = { mode: "payment", payment_status: "paid", client_reference_id: "u1", customer: "cus_1" };
-    expect(planChange(event("checkout.session.completed", paid))).toEqual({ kind: "lifetime", userId: "u1", customerId: "cus_1" });
+    expect(planChange(event("checkout.session.completed", paid))).toEqual({ kind: "lifetime", userId: "u1", customerId: "cus_1", founder: false });
     expect(planChange(event("checkout.session.completed", { ...paid, payment_status: "unpaid" }))).toBeNull();
-    expect(planChange(event("checkout.session.async_payment_succeeded", paid))).toEqual({ kind: "lifetime", userId: "u1", customerId: "cus_1" });
+    expect(planChange(event("checkout.session.async_payment_succeeded", paid))).toEqual({ kind: "lifetime", userId: "u1", customerId: "cus_1", founder: false });
+  });
+
+  it("makes a founders'-price Lifetime buyer a founding member", () => {
+    const founders = { mode: "payment", payment_status: "paid", client_reference_id: "u1", customer: "cus_1", total_details: { amount_discount: 7400 } };
+    expect(planChange(event("checkout.session.completed", founders))).toEqual({ kind: "lifetime", userId: "u1", customerId: "cus_1", founder: true });
   });
 
   it("makes a subscription Pro while it's live (past_due too) and ends it otherwise", () => {

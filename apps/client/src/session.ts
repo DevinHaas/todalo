@@ -4,8 +4,9 @@ import { unregisterPush } from "./push";
 export interface Account {
   user: { id: string; name: string; email: string; image: string | null; emailVerified: boolean };
   expiresAt: string;
-  /** The member badge: place in sign-up order, join date (ISO), founding member. */
-  member?: { number: number; since: string; founding: boolean; plan?: "free" | "pro" | "lifetime"; enforced?: boolean;
+  /** The member badge: place in sign-up order, join date (ISO), founding member (bought Lifetime at the founders' price);
+   *  foundersLeft: founders' places still open. */
+  member?: { number: number; since: string; founding: boolean; foundersLeft?: number; plan?: "free" | "pro" | "lifetime"; enforced?: boolean;
     /** The 30-day Pro trial: when it ends (ISO; null when never started), and when it was last offered. */
     trialEndsAt?: string | null; trialOfferAt?: string | null;
     /** Bought on the web through Stripe: Settings › Account offers Stripe's billing portal. */

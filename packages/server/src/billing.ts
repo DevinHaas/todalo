@@ -111,7 +111,7 @@ type Subscription = { id: string; status: string; customer: string; metadata?: {
 
 /** What an event does to an account's plan; null for events that change nothing. */
 export type PlanChange =
-  | { kind: "lifetime"; userId: string; customerId: string | null }
+  | { kind: "lifetime"; userId: string; customerId: string | null; /** Paid the founders' price: a founding member. */ founder: boolean }
   | { kind: "pro"; userId: string | null; customerId: string; subscriptionId: string }
   | { kind: "ended"; customerId: string; subscriptionId: string }
   | null;
@@ -127,11 +127,12 @@ const ENDED = new Set(["canceled", "unpaid", "incomplete_expired", "paused"]);
 export function planChange(event: StripeEvent): PlanChange {
   const object = event.data.object;
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-    const session = object as { mode?: string; payment_status?: string; client_reference_id?: string | null; customer?: string | null; subscription?: string | null; metadata?: { userId?: string } };
+    const session = object as { mode?: string; payment_status?: string; client_reference_id?: string | null; customer?: string | null; subscription?: string | null; metadata?: { userId?: string }; total_details?: { amount_discount?: number } };
     const userId = session.client_reference_id ?? session.metadata?.userId;
     // A bank debit can complete the page before the money arrives: wait for async_payment_succeeded.
     if (!userId || session.payment_status !== "paid") return null;
-    if (session.mode === "payment") return { kind: "lifetime", userId, customerId: session.customer ?? null };
+    // The founders' coupon is Lifetime's only discount, so a discount means a founders' seat.
+    if (session.mode === "payment") return { kind: "lifetime", userId, customerId: session.customer ?? null, founder: (session.total_details?.amount_discount ?? 0) > 0 };
     if (session.mode === "subscription" && session.customer && session.subscription)
       return { kind: "pro", userId, customerId: session.customer, subscriptionId: session.subscription };
     return null;

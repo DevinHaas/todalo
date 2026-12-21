@@ -103,7 +103,8 @@ function PaywallSheet({ account, reason, onClose, onTrial }: { account: Account;
   const currency = useSyncExternalStore(() => () => {}, () => localCurrency(), () => "CHF" as const);
   const symbol = CURRENCY_SYMBOL[currency];
   const lifetime = LIFETIME_PRICE[currency];
-  const founding = account.member?.founding ?? false;
+  // The founders' price while founders' places are open (checkout applies the coupon only then too).
+  const founding = (account.member?.foundersLeft ?? 0) > 0;
   const [choice, setChoice] = useState<Choice>("yearly");
   const [asked, setAsked] = useState(false);
   const [opening, setOpening] = useState(false);

@@ -77,7 +77,7 @@ describe("billing API", () => {
     const body = JSON.stringify({ id: "evt", type: "checkout.session.completed", data: { object: { mode: "payment", payment_status: "paid", client_reference_id: "bob", customer: "cus_bob" } } });
     const res = await webhook(body, signed(body));
     expect(res.status).toBe(200);
-    expect(applied).toEqual([{ kind: "lifetime", userId: "bob", customerId: "cus_bob" }]);
+    expect(applied).toEqual([{ kind: "lifetime", userId: "bob", customerId: "cus_bob", founder: false }]);
     expect(changed).toEqual(["bob"]);
   });
 

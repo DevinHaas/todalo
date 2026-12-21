@@ -10,7 +10,7 @@ import { Paywall, openPaywall, type PaywallReason } from "./paywall";
 
 const params = new URLSearchParams(location.search);
 const account = { user: { id: "lab", name: "Sam Lab", email: "sam@example.com", image: null, emailVerified: true }, expiresAt: "2099-01-01",
-  member: { number: 42, since: "2026-11-01", founding: params.has("founding"), plan: "free" as const, enforced: true,
+  member: { number: 42, since: "2026-11-01", founding: false, foundersLeft: params.has("founding") ? 37 : 0, plan: "free" as const, enforced: true,
     trialEndsAt: params.has("used") ? "2026-01-01T00:00:00.000Z" : null, trialOfferAt: null } };
 
 function Lab() {

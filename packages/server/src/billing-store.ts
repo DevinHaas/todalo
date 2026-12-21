@@ -18,8 +18,9 @@ export async function applyPlanChange(change: PlanChange): Promise<string | null
   if (!change) return null;
   if (change.kind === "lifetime") {
     // Lifetime outranks everything (the API cancels a running Pro subscription first, index.ts billingStripe).
-    await db.insert(userSettings).values({ userId: change.userId, plan: "lifetime", stripeCustomerId: change.customerId })
-      .onConflictDoUpdate({ target: userSettings.userId, set: { plan: "lifetime", stripeCustomerId: sql`coalesce(${userSettings.stripeCustomerId}, excluded.stripe_customer_id)` } });
+    await db.insert(userSettings).values({ userId: change.userId, plan: "lifetime", stripeCustomerId: change.customerId, founder: change.founder })
+      .onConflictDoUpdate({ target: userSettings.userId, set: { plan: "lifetime", founder: sql`${userSettings.founder} or excluded.founder`,
+        stripeCustomerId: sql`coalesce(${userSettings.stripeCustomerId}, excluded.stripe_customer_id)` } });
     return change.userId;
   }
   if (change.kind === "pro") {

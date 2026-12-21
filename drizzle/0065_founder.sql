@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "founder" boolean DEFAULT false NOT NULL;

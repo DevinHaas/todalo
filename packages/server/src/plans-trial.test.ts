@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { effectivePlan, trialEligible } from "./plans";
 
-const member = { number: 1, since: "2026-12-01", founding: false, plan: "free" as const, enforced: true, trialEndsAt: null, trialOfferAt: null };
+const member = { number: 1, since: "2026-12-01", founding: false, foundersLeft: 0, plan: "free" as const, enforced: true, trialEndsAt: null, trialOfferAt: null };
 
 describe("trial offer eligibility", () => {
   it("offers the trial to a Free account that never started one", () => {

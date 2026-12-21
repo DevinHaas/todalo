@@ -783,6 +783,8 @@ export const userSettings = pgTable("user_settings", {
   // subscription that made it Pro; only that subscription's end takes Pro away.
   stripeCustomerId: text("stripe_customer_id").unique(),
   stripeSubscriptionId: text("stripe_subscription_id"),
+  // Founding member: bought Lifetime at the founders' price (the first 100 buyers, the founders' coupon).
+  founder: boolean("founder").notNull().default(false),
   // The free trial: Pro until this moment (set once, never cleared, so a trial runs once per account).
   trialEndsAt: timestamp("trial_ends_at"),
   // When the trial offer last showed, on any device (the weekly offer waits 7 days from it).

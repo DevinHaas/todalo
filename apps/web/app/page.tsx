@@ -10,9 +10,8 @@ import { Integrations } from "@/components/landing/integrations";
 import { Pricing } from "@/components/landing/pricing";
 import { Books } from "@/components/landing/books";
 import { Membership } from "@/components/landing/membership";
-import { nextMemberNumber } from "@todalo/server/members";
+import { foundersLeft, nextMemberNumber } from "@todalo/server/members";
 import { Closing } from "@/components/landing/closing";
-import { foundersLeft } from "@/lib/founders";
 
 export const metadata: Metadata = {
   title: "Todalo · Plan your season. Let the rest flow.",
@@ -21,7 +20,7 @@ export const metadata: Metadata = {
 
 export default async function LandingPage() {
   // Signed-in visitors still see the landing page; the header swaps to "Open Todalo".
-  const [session, left, next] = await Promise.all([auth.api.getSession({ headers: await headers() }), foundersLeft(), nextMemberNumber().catch(() => null)]);
+  const [session, left, next] = await Promise.all([auth.api.getSession({ headers: await headers() }), foundersLeft().catch(() => null), nextMemberNumber().catch(() => null)]);
 
   return (
     <div className={`${sanela.variable} min-h-screen overflow-x-clip bg-[#f5f4f1] text-foreground`}>
@@ -34,7 +33,7 @@ export default async function LandingPage() {
         <Features />
         <Integrations />
         <Pricing foundersLeft={left} />
-        {next !== null && <Membership next={next} />}
+        {next !== null && <Membership next={next} foundersLeft={left} />}
         <Books />
       </main>
       <Closing signedIn={Boolean(session)} />

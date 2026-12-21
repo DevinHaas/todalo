@@ -75,7 +75,7 @@ function AccountSection({ account }: { account: Account }) {
           logo="/todalo-logo.svg" params={badgeSceneDefaults} width="100%" /></div>
         <div className="account-member-info">
           <p className="account-member-title">Member #{member.number}</p>
-          {member.founding && <p className="account-founding">Founding member: one of the first to join todalo.</p>}
+          {member.founding && <p className="account-founding">Founding member: one of the first 100 to buy Lifetime.</p>}
           <dl>
             <div><dt>Joined</dt><dd>{new Date(member.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })}</dd></div>
             <div><dt>Your tree</dt><dd>Grown from your member number. No two are alike, and yours never changes.</dd></div>

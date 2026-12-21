@@ -25,7 +25,7 @@ const PLANS = [
   {
     name: "Lifetime",
     blurb: "Everything in Pro, paid once.",
-    features: ["Everything in Pro, for good", "50% more monthly AI allowance than Pro", `Founders' price for the first ${FOUNDING_MEMBERS} buyers`],
+    features: ["Everything in Pro, for good", "50% more monthly AI allowance than Pro", `Founders' price and the Founding member mark for the first ${FOUNDING_MEMBERS} buyers`],
     cta: "Get lifetime",
   },
 ] as const;
