@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Cloud, Play, Square } from "lucide-react";
-import { AnthropicMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
+import { AudioLines, Check, ChevronDown, Cloud, Library, Mic, Play, Square } from "lucide-react";
+import { AnthropicMark, ElevenLabsMark, OllamaMark, OpenAIMark, OpenRouterMark } from "./provider-marks";
 import { coach, coachReads, settings, settingsReads } from "./runtime";
 import { settingsMutations } from "./settings";
 import { SettingSwitch } from "./settings-views";
@@ -185,33 +185,55 @@ export function SproutVoice({ userId }: { userId: string }) {
     catch { setSample({ playing: false, error: null }); return; }
     setSample({ playing: false, error: await speak("[warmly] Hi, I'm Sprout. [curious] How did today feel?") });
   };
-  const status = saved.keyHint ? `Your ElevenLabs key …${saved.keyHint}${saved.voiceId ? " · your voice" : ""}`
-    : saved.serverVoice ? "Included · add your own ElevenLabs key to use your plan" : "Add your ElevenLabs key to Ramble and hear Sprout";
-  return <section className="flex flex-col gap-3 rounded-lg border border-border bg-card px-3 py-3 text-card-foreground" data-voice-settings="">
-    <div>
-      <p className="text-sm font-semibold">Voice</p>
-      <p className="text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
+  const status = saved.keyHint ? `Connected · key …${saved.keyHint}${saved.voiceId ? " · your voice" : ""}`
+    : saved.serverVoice ? "Included with your plan" : "Not set up";
+  // What the key needs is only worth reading while choosing one: no key yet, or a new one typed.
+  const choosingKey = !saved.keyHint || apiKey.trim() !== "";
+  // Voices and samples need a key: the user's own, or todalo's on Pro and Lifetime.
+  const speaks = saved.keyHint !== null || saved.serverVoice;
+  return <section className="flex flex-col rounded-lg border border-border bg-card text-card-foreground" data-voice-settings="">
+    <div className="flex items-center gap-3 px-3 py-2.5">
+      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-provider-elevenlabs text-provider-foreground [&_svg]:size-4.5"><ElevenLabsMark /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">Voice · ElevenLabs</p>
+        <p className="truncate text-xs-plus text-muted-foreground" data-voice-status="">{status}</p>
+      </div>
     </div>
-    <p className="text-xs-plus text-muted-foreground">When you Ramble or talk in the Evening review, what you say is sent to ElevenLabs to be written down. In the Evening review, Sprout's lines (which can mention what you wrote) are sent to ElevenLabs to be spoken.</p>
-    <form className="flex flex-col gap-3" onSubmit={submit}>
+    <form className="flex flex-col gap-4 border-t border-border-subtle px-3 py-3" onSubmit={submit}>
       <Field>
-        <FieldLabel htmlFor="voice-api-key">ElevenLabs API key (optional)</FieldLabel>
+        <FieldLabel htmlFor="voice-api-key">API key{saved.serverVoice && !saved.keyHint && <span className="font-normal text-muted-foreground"> · optional</span>}</FieldLabel>
         <Input id="voice-api-key" type="password" autoComplete="off" className="max-w-sm" value={apiKey} disabled={save.isPending} maxLength={200}
           placeholder={saved.keyHint ? `…${saved.keyHint} saved` : "sk_…"} onChange={event => setApiKey(event.target.value)} />
-        <FieldDescription>Sprout then speaks on your ElevenLabs plan's credits. Create one in ElevenLabs › Settings › API keys with Text to Speech and Speech to Text access. Stored encrypted and never shown again.</FieldDescription>
+        <FieldDescription>Create one at elevenlabs.io › Developers › API keys. Stored encrypted.</FieldDescription>
       </Field>
-      <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} disabled={save.isPending}
+      {choosingKey && <div className="flex max-w-md flex-col gap-1.5" data-voice-permissions="">
+        <p className="text-xs-plus font-medium">Turn these on for the key</p>
+        <ul className="flex flex-col gap-1 rounded-md border border-border-subtle px-2.5 py-2 text-sm">
+          {voicePermissions.map(({ icon, name, use }) => <li key={name} className="flex items-center gap-2 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+            {icon}<span className="font-medium">{name}</span><span className="truncate text-xs-plus text-muted-foreground">{use}</span>
+          </li>)}
+        </ul>
+      </div>}
+      {speaks && <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} disabled={save.isPending}
         onPick={id => { setVoiceId(id); save.mutate({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: id || null }); }}
-        onType={setVoiceId} />
+        onType={setVoiceId} />}
       {(save.error?.message ?? sample.error) && <FormError>{save.error?.message ?? sample.error}</FormError>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={save.isPending || !dirty}>Save</Button>
-        <Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}>{sample.playing ? "Playing…" : "Play a sample"}</Button>
+        {speaks && <Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}>{sample.playing ? "Playing…" : "Play a sample"}</Button>}
         {saved.keyHint && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate({ apiKey: null, voiceId: saved.voiceId })}>Remove key</Button>}
       </div>
+      <Hint>What you say goes to ElevenLabs to be written down; Sprout's lines go there to be spoken.</Hint>
     </form>
   </section>;
 }
+
+/** The ElevenLabs key permissions todalo uses, as ElevenLabs names them when creating a key. */
+const voicePermissions = [
+  { icon: <Mic />, name: "Speech to Text", use: "Ramble and the Evening review hear you" },
+  { icon: <AudioLines />, name: "Text to Speech", use: "Sprout speaks" },
+  { icon: <Library />, name: "Voices · Read", use: "Optional, to pick a voice" },
+];
 
 /**
  * Sprout's voice: the paying account's voices (the user's own key's, else

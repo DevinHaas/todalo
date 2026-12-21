@@ -50,6 +50,7 @@
   --color-provider-anthropic: #d97757;
   --color-provider-openrouter: #7624f4;
   --color-provider-ollama: #6b6b6b;
+  --color-provider-elevenlabs: #000000;
   --color-provider-foreground: #ffffff;
 
   /* Progress badges (progress-badge.tsx): rarity materials. Ink is the foreground; silver and
@@ -181,6 +182,7 @@
   --color-provider-anthropic: #c96a4c;
   --color-provider-openrouter: #8445f2;
   --color-provider-ollama: #5a5a5a;
+  --color-provider-elevenlabs: #3a3a3a;
   --color-provider-foreground: #ffffff;
 
   --color-priority-1: #ff7066;
