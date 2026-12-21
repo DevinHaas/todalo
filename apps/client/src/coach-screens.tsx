@@ -212,7 +212,7 @@ export function SproutVoice({ userId, withVoice = false }: { userId: string; wit
         </div>
         : <Field>
           <FieldLabel htmlFor="voice-api-key">API key{saved.serverVoice && <span className="font-normal text-muted-foreground"> · optional</span>}</FieldLabel>
-          <div className="flex max-w-md gap-2">
+          <div className="flex gap-2">
             <Input id="voice-api-key" type="password" autoComplete="off" value={apiKey} disabled={save.isPending} maxLength={200}
               placeholder="sk_…" onChange={event => setApiKey(event.target.value)} />
             <Button type="submit" size="sm" className="h-auto" disabled={save.isPending || !apiKey.trim()}>Save</Button>
@@ -220,7 +220,7 @@ export function SproutVoice({ userId, withVoice = false }: { userId: string; wit
           <FieldDescription>Stored encrypted.</FieldDescription>
         </Field>}
       {check?.valid === false && <FormError>ElevenLabs doesn't recognise this key. Remove it and add a new one.</FormError>}
-      {check?.valid !== false && <div className="flex max-w-md flex-col gap-1.5" data-voice-permissions="">
+      {check?.valid !== false && <div className="flex flex-col gap-1.5" data-voice-permissions="">
         <p className="text-xs-plus font-medium text-muted-foreground">{saved.keyHint ? "Key permissions" : "Turn these on for the key"}</p>
         <ul className="flex flex-col gap-1.5 text-sm">
           {voicePermissions.map(item => {
@@ -239,7 +239,7 @@ export function SproutVoice({ userId, withVoice = false }: { userId: string; wit
           {query.isFetching ? "Checking…" : "Check again"}</Button>}
       </div>}
       {withVoice && speaks && <VoicePicker userId={userId} keyHint={saved.keyHint} value={voice} dirty={dirty} disabled={save.isPending}
-        sample={<Button type="button" variant="outline" size="sm" disabled={save.isPending || sample.playing} onClick={() => void play()}><Play aria-hidden="true" />{sample.playing ? "Playing…" : "Hear Sprout"}</Button>}
+        sample={check?.valid && !check.textToSpeech ? null : <Button type="button" variant="outline" className="shrink-0" disabled={save.isPending || sample.playing} onClick={() => void play()}><Play aria-hidden="true" />{sample.playing ? "Playing…" : "Hear Sprout"}</Button>}
         onPick={id => { setVoiceId(id); save.mutate({ ...apiKey.trim() && { apiKey: apiKey.trim() }, voiceId: id || null }); }}
         onType={setVoiceId} />}
       {error && <FormError>{error}</FormError>}
@@ -263,7 +263,6 @@ function VoicePicker({ userId, keyHint, value, dirty, disabled, sample, onPick, 
   userId: string; keyHint: string | null; value: string; dirty: boolean; disabled: boolean; sample: ReactNode; onPick(id: string): void; onType(id: string): void;
 }) {
   const query = useQuery({ queryKey: ["user", userId, "voice", "voices", keyHint], queryFn: voices, staleTime: 5 * 60_000 });
-  const [filter, setFilter] = useState("");
   const [playing, setPlaying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => () => stopSpeaking(), []);
@@ -275,40 +274,60 @@ function VoicePicker({ userId, keyHint, value, dirty, disabled, sample, onPick, 
     if (failed) setError(failed);
   };
   const list = query.data?.voices ?? [];
-  const label = (htmlFor: string) => <div className="flex max-w-md items-center justify-between gap-2"><FieldLabel htmlFor={htmlFor}>Sprout's voice</FieldLabel>{sample}</div>;
   if (!query.data || !list.length) return <Field>
-    {label("voice-id")}
+    <FieldLabel htmlFor="voice-id">Sprout's voice</FieldLabel>
     {query.isPending ? <FieldDescription>Loading voices…</FieldDescription> : <>
-      <div className="flex max-w-md gap-2">
+      <div className="flex gap-2">
         <Input id="voice-id" value={value} disabled={disabled} maxLength={64} placeholder="Default voice, or paste a voice ID" onChange={event => onType(event.target.value)} />
-        {dirty && <Button type="submit" size="sm" className="h-auto" disabled={disabled}>Save</Button>}
+        {dirty ? <Button type="submit" size="sm" className="h-auto" disabled={disabled}>Save</Button> : sample}
       </div>
       <FieldDescription>{query.data?.message ?? query.error?.message ?? "No voices found."}</FieldDescription>
     </>}
   </Field>;
-  const words = filter.trim().toLowerCase();
-  const shown = [...list].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name))
-    .filter(voice => !words || [voice.name, ...voice.traits].join(" ").toLowerCase().includes(words));
-  const row = (id: string, name: string, traits: string[]) => <li key={id || "default"} className="flex items-center gap-2 px-2 py-1.5">
-    <button type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onPick(id)}
-      className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left", value === id && "font-semibold")} data-voice-option={id || "default"}>
-      <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border border-border [&_svg]:size-3", value === id && "border-primary bg-primary text-primary-foreground")}>{value === id && <Check />}</span>
-      <span className="min-w-0"><span className="block truncate text-sm">{name}</span>
-        {traits.length > 0 && <span className="block truncate text-xs-plus font-normal text-muted-foreground">{traits.join(" · ")}</span>}</span>
-    </button>
-    {id && <Button type="button" variant="ghost" size="sm" aria-label={playing === id ? `Stop ${name}` : `Listen to ${name}`} onClick={() => void listen(id)}>
-      {playing === id ? <Square /> : <Play />}</Button>}
-  </li>;
+  const options: VoiceItem[] = [{ id: "", name: "Default voice", detail: "todalo's pick" },
+    ...[...list].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)).map(voice => {
+      // ElevenLabs names read "Adam - Dominant, Firm": the name, then its tagline.
+      const [name, tagline] = voice.name.split(/\s+-\s+/, 2);
+      return { id: voice.id, name, detail: [voice.mine && "yours", tagline ?? voice.traits.slice(0, 2).join(", ")].filter(Boolean).join(" · "), search: [voice.name, ...voice.traits].join(" ").toLowerCase() };
+    })];
+  const selected = options.find(item => item.id === value) ?? options[0];
   return <Field>
-    {label("voice-filter")}
-    {list.length > 8 && <Input id="voice-filter" className="max-w-sm" value={filter} placeholder="Search voices" onChange={event => setFilter(event.target.value)} />}
-    <ul role="radiogroup" aria-label="Sprout's voice" className="max-h-64 max-w-md overflow-y-auto rounded-md border border-border-subtle">
-      {!words && row("", "Default voice", ["todalo's pick"])}
-      {shown.map(voice => row(voice.id, voice.name, voice.mine ? ["yours", ...voice.traits] : voice.traits))}
-    </ul>
-    <FieldDescription>{error ?? (keyHint ? "Voices from your ElevenLabs account. Listening to a preview is free." : "Listening to a preview is free.")}</FieldDescription>
+    <FieldLabel htmlFor="voice-picker">Sprout's voice</FieldLabel>
+    <div className="flex gap-2">
+      <Combobox<VoiceItem> items={options} value={selected} itemToStringLabel={item => item.name} isItemEqualToValue={(a, b) => a.id === b.id}
+        filter={(item, words) => !words.trim() || (item.search ?? item.name.toLowerCase()).includes(words.trim().toLowerCase())}
+        onValueChange={item => { if (item && item.id !== value) onPick(item.id); }}>
+        <ComboboxTrigger id="voice-picker" disabled={disabled} data-voice-picker=""
+          render={<Button type="button" variant="outline" className="min-w-0 flex-1 justify-between gap-3 font-normal" />}>
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="truncate font-medium">{selected.name}</span>
+            <span className="truncate text-xs text-muted-foreground">{selected.detail}</span>
+          </span>
+        </ComboboxTrigger>
+        <ComboboxContent className="w-(--anchor-width) max-w-(--available-width) min-w-80" data-voice-list="">
+          {options.length > 8 && <ComboboxInput showTrigger={false} placeholder="Search voices" aria-label="Search voices" autoFocus />}
+          <ComboboxEmpty className="px-2 py-1.5 text-xs text-muted-foreground empty:hidden">No voice matches.</ComboboxEmpty>
+          <ComboboxList>
+            {(item: VoiceItem) => <ComboboxItem key={item.id || "default"} value={item} data-voice-option={item.id || "default"}>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{item.name}</span>
+                <span className="truncate text-xs text-muted-foreground">{item.detail}</span>
+              </span>
+              {item.id && <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5"
+                aria-label={playing === item.id ? `Stop ${item.name}` : `Listen to ${item.name}`}
+                onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); event.preventDefault(); void listen(item.id); }}>
+                {playing === item.id ? <Square /> : <Play />}</button>}
+            </ComboboxItem>}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      {sample}
+    </div>
+    <FieldDescription>{error ?? (keyHint ? "From your ElevenLabs account. Previews are free." : "Previews are free.")}</FieldDescription>
   </Field>;
 }
+
+interface VoiceItem { id: string; name: string; detail: string; search?: string }
 
 /** Ticket 28: calendar events are busy time for the Coach's drafts; their titles go to the provider only when this is on. */
 function EventTitlesSetting({ userId }: { userId: string }) {
