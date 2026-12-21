@@ -19,7 +19,8 @@ export function articleDates(): string {
 
 export const articleDatesPath = () => join(docsDirectory(), ".article-dates");
 
-if (import.meta.main) {
+// Run directly (the `dates` script), not when the test imports it.
+if (process.argv[1]?.endsWith("article-dates.ts")) {
   writeFileSync(articleDatesPath(), articleDates());
   console.log(`Wrote ${relative(process.cwd(), articleDatesPath())}`);
 }
