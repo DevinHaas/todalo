@@ -39,6 +39,14 @@ describe("ElevenLabs server bridge", () => {
     expect(JSON.parse(h.socket.sent[0])).toEqual({ message_type: "input_audio_chunk", audio_base_64: "AAE=", sample_rate: 16000 });
     h.connection.close();
   });
+  it("names what to fix when ElevenLabs refuses the session", () => {
+    const h = connect();
+    h.socket.emit("message", { message_type: "auth_error", error: "account details" });
+    expect(h.error).toHaveBeenCalledWith(expect.stringContaining("Speech to Text"));
+    const other = connect();
+    other.socket.emit("message", { message_type: "transcriber_error", error: "x" });
+    expect(other.error).toHaveBeenCalledWith("The speech service could not continue. Try again.");
+  });
   it("streams partial and final segments once, ignoring delayed timestamp events", () => {
     const h = connect();
     h.socket.emit("message", { message_type: "partial_transcript", text: "buy" });

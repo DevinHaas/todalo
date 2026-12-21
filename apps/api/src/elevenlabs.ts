@@ -21,6 +21,18 @@ export interface SpeechConnection {
 const serverKey = (hosted: boolean) => (hosted && process.env.ELEVENLABS_API_KEY) || null;
 
 /** `meter`: told once, at the end, how many seconds of audio were sent on todalo's key (never on the user's). */
+/** ElevenLabs realtime error types, as something the user can act on. */
+const speechErrors: Record<string, string> = {
+  auth_error: "ElevenLabs refused the key. In ElevenLabs › API keys, turn on Speech to Text for it.",
+  quota_exceeded: "Your ElevenLabs credits are used up. Top them up in ElevenLabs, then try again.",
+  unaccepted_terms: "Accept ElevenLabs' Speech to Text terms in their dashboard, then try again.",
+  rate_limited: "ElevenLabs is busy. Wait a moment and try again.",
+  queue_overflow: "ElevenLabs is busy. Wait a moment and try again.",
+  resource_exhausted: "ElevenLabs is busy. Wait a moment and try again.",
+  session_time_limit_exceeded: "This capture reached ElevenLabs' time limit. Save what you have and start again.",
+  insufficient_audio_activity: "No sound reached the speech service. Check your microphone and try again.",
+};
+
 export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | null, hosted = false, meter?: (seconds: number) => void): SpeechConnection {
   const key = apiKey || serverKey(hosted);
   let sentBytes = 0;
@@ -88,8 +100,10 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
         if (message.text?.trim()) callbacks.transcript(message.text, final);
         if (final) finishResolve?.();
       } else if (message.error || message.message_type?.endsWith("_error") || message.message_type === "rate_limited") {
-        // Provider errors may contain account details; return a safe message.
-        callbacks.error("The speech service could not continue. Check its configuration or try again.");
+        // Provider errors may contain account details: log only the type, and say what to do.
+        const type = message.message_type ?? "error";
+        console.warn("ramble: speech provider error", type, apiKey ? "(user key)" : "(server key)");
+        callbacks.error(speechErrors[type] ?? "The speech service could not continue. Try again.");
         close();
       }
     } catch {
