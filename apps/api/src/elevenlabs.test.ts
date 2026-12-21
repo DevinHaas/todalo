@@ -30,6 +30,7 @@ describe("ElevenLabs server bridge", () => {
     const url = new URL(h.socket.url);
     expect(url.searchParams.get("audio_format")).toBe("pcm_16000");
     expect(url.searchParams.get("commit_strategy")).toBe("vad");
+    expect(url.searchParams.get("model_id")).toBe("scribe_v3_live");
     expect(h.socket.url).not.toContain("test-server-key");
     expect(h.socket.options.headers["xi-api-key"]).toBe("test-server-key");
     h.connection.audio(new Uint8Array([0, 1])); expect(h.socket.sent).toHaveLength(0);

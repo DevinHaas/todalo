@@ -1,4 +1,4 @@
-import { connectElevenLabs, type SpeechCallbacks, type SpeechConnection } from "./elevenlabs";
+import { connectElevenLabs, sttModel, type SpeechCallbacks, type SpeechConnection } from "./elevenlabs";
 import { connectClipSpeech } from "./clip-speech";
 import { recordHostedUsage } from "@todalo/server/ai-usage";
 
@@ -11,7 +11,7 @@ export function connectSpeech(callbacks: SpeechCallbacks, apiKey?: string | null
   // commits sooner than Fish's whole-clip upload.
   const provider = process.env.RAMBLE_STT_PROVIDER ?? "elevenlabs";
   if (provider === "elevenlabs") return connectElevenLabs(callbacks, apiKey, hosted,
-    userId ? (seconds) => recordHostedUsage(userId, "speech_to_text", "scribe_v2_realtime", { seconds }) : undefined);
+    userId ? (seconds) => recordHostedUsage(userId, "speech_to_text", sttModel(), { seconds }) : undefined);
   if (provider === "fish" || provider === "local") return connectClipSpeech(callbacks);
   throw new Error("Unsupported speech provider");
 }

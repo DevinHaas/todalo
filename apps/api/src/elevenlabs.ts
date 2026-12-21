@@ -21,6 +21,9 @@ export interface SpeechConnection {
 const serverKey = (hosted: boolean) => (hosted && process.env.ELEVENLABS_API_KEY) || null;
 
 /** `meter`: told once, at the end, how many seconds of audio were sent on todalo's key (never on the user's). */
+/** Scribe v3 Live (Nov 2026), ElevenLabs' newest live model; RAMBLE_STT_MODEL swaps it without a code change. */
+export const sttModel = () => process.env.RAMBLE_STT_MODEL || "scribe_v3_live";
+
 /** ElevenLabs realtime error types, as something the user can act on. */
 const speechErrors: Record<string, string> = {
   auth_error: "ElevenLabs refused the key. In ElevenLabs › API keys, turn on Speech to Text for it.",
@@ -43,7 +46,7 @@ export function connectElevenLabs(callbacks: SpeechCallbacks, apiKey?: string | 
   if (!key) throw new SpeechSetupError();
   const url = new URL("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
   url.search = new URLSearchParams({
-    model_id: "scribe_v2_realtime",
+    model_id: sttModel(),
     audio_format: "pcm_16000",
     commit_strategy: "vad",
     // Tuning knob: lower commits faster but splits phrases at thinking pauses.
