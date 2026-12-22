@@ -11,6 +11,21 @@ export interface Release { build: number; date: string; title?: string; highligh
 
 export const releases: Release[] = [
   {
+    build: 47,
+    date: "2026-12-22",
+    title: "Move tasks from the keyboard",
+    highlights: [
+      "Mac and web: press Shift+Space on a task to pick it up, move it with the arrow keys, and press Space to drop it. Escape puts it back.",
+      "Mac and web: the right arrow makes the task a sub-task and the left arrow takes it out again, up to two levels deep.",
+      "Mac and web: press F6 while you hold a task to drop it on a project, the Inbox or Today in the sidebar.",
+      "Mac and web: press V on a task to pick its project or section from a searchable menu.",
+    ],
+    changes: [
+      "Mac and web: select tasks with Shift+click or X. The checkboxes are gone, and Escape clears the selection.",
+      "Mac and web: the bar for selected tasks sits in the middle of the list, between the sidebars.",
+    ],
+  },
+  {
     build: 46,
     date: "2026-12-21",
     title: "Quicker projects",
