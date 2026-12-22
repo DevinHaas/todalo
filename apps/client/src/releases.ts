@@ -11,6 +11,18 @@ export interface Release { build: number; date: string; title?: string; highligh
 
 export const releases: Release[] = [
   {
+    build: 48,
+    date: "2026-12-22",
+    title: "Sub-tasks stay together",
+    highlights: [
+      "Today shows all of a task's open sub-tasks when one of them is due today. Before, those without a date were missing.",
+      "Upcoming shows sub-tasks without a date under their task when another sub-task is on the same day.",
+    ],
+    changes: [
+      "Completing a sub-task in Today or Upcoming keeps the task's other sub-tasks in view.",
+    ],
+  },
+  {
     build: 47,
     date: "2026-12-22",
     title: "Move tasks from the keyboard",
