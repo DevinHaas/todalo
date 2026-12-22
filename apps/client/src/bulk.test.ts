@@ -143,7 +143,6 @@ describe("selection views", () => {
   const selection = (ids: string[]): Selection => ({ active: true, ids, has: (id) => ids.includes(id), toggle() {}, extend() {}, start() {}, stop() {}, drop() {} });
   const actions: BulkActions = {
     complete: async () => ({ completed: [], changed: [] }), remove: async () => {}, clearDates: async () => {}, metadata: async () => {}, move: async () => {},
-    destinations: { status: "pending", error: null }, onRetryDestinations() {},
   };
   it("shows the floating bar for a selection, its actions off until something is chosen", () => {
     const html = render(createElement(SelectionToolbar, { selection: selection(["a", "b"]), tasks: [task("a"), task("b")], actions }));

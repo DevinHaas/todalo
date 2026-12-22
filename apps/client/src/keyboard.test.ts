@@ -251,7 +251,7 @@ describe("shortcut views", () => {
 
 describe("command palette", () => {
   const all = Object.fromEntries(clientCommands.map(command => [command.id, () => {}]));
-  const scope = { global: true, view: true, task: false, editor: false, "quick-add": false, project: false, upcoming: false, calendar: false };
+  const scope = { global: true, view: true, task: false, editor: false, "quick-add": false, project: false, upcoming: false, calendar: false, move: false };
 
   it("lists commands with a handler whose context is active, never itself", () => {
     const ids = paletteCommands(all, scope).map(command => command.id);

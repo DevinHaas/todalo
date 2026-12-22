@@ -5,9 +5,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { CalendarX2, CircleCheck, Ellipsis, Flag, FolderInput, Goal, GripVertical, Tag, Trash2, X } from "lucide-react";
 import { dateInputValue, localInstant, type TaskDto } from "./tasks";
 import type { BulkCompletionDto, BulkMetadataChange, Destination, ReorderPosition } from "./bulk";
-import type { DestinationsDto } from "./organization";
-import { focusDialog, MoveDialog } from "./organization-views";
-import type { ReadState } from "./views";
+import { MoveMenu } from "./move-menu";
+import { focusDialog } from "./organization-views";
 import { releaseFocus } from "./software-keyboard";
 import { AccountTransportError } from "./errors";
 import { inlineError, toasted } from "./toasts";
@@ -53,7 +52,10 @@ export function useSelection(visible: string[]): Selection {
   return {
     active: active || ids.length > 0, ids,
     has: (id) => ids.includes(id),
-    toggle: (id) => { anchor.current = id; setChosen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; }); },
+    toggle: (id) => {
+      // With a mouse nothing else shows an empty selection, so unpicking the last task ends it.
+      if (ids.length === 1 && ids[0] === id && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) { setActive(false); setChosen(new Set()); anchor.current = null; return; }
+      anchor.current = id; setChosen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; }); },
     extend: (id) => { const range = selectionRange(visible, anchor.current, id); anchor.current = id; setChosen(current => new Set([...current, ...range])); },
     start: () => setActive(true),
     stop: () => { setActive(false); setChosen(new Set()); anchor.current = null; },
@@ -70,8 +72,6 @@ export interface BulkActions {
   move(tasks: TaskDto[], destination: Destination): Promise<unknown>;
   /** The user's labels for the Labels picker (undefined while loading). */
   labels?: { id: string; name: string }[];
-  destinations: ReadState<DestinationsDto>;
-  onRetryDestinations(): void;
 }
 
 type Field = "priority" | "labels" | "deadline";
@@ -87,6 +87,10 @@ const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
  * failures keep the selection so the action can be retried, and a completion
  * that skipped tasks changed elsewhere says so.
  */
+/** Where all of them are, for the move menu's tick; null when they differ. */
+const commonPlace = ([first, ...rest]: TaskDto[]) => first && rest.every(task => task.projectId === first.projectId && (task.sectionId ?? null) === (first.sectionId ?? null))
+  ? { projectId: first.projectId, sectionId: first.sectionId ?? null } : null;
+
 export function SelectionToolbar({ selection, tasks, actions }: { selection: Selection; tasks: TaskDto[]; actions: BulkActions }) {
   const byId = new Map(tasks.map(task => [task.id, task]));
   const selected = selection.ids.map(id => byId.get(id)).filter((task): task is TaskDto => Boolean(task));
@@ -96,6 +100,7 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
   const [dialog, setDialog] = useState<{ field: Field | "move"; tasks: TaskDto[] } | null>(null);
   const [menu, setMenu] = useState(false);
   const menuPanel = useRef<HTMLDivElement>(null);
+  const moveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!menu) return;
     const outside = (event: PointerEvent) => { if (!menuPanel.current?.parentElement?.contains(event.target as Node)) setMenu(false); };
@@ -121,11 +126,11 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
   return <>
     {/* As Todoist: a bar floating over the list's foot. The ⋯ menu stays in the page (hidden) so the
         keyboard's picker shortcuts (keyboard-screens.tsx bulkButton) can press its items. */}
-    {selection.active && <div role="toolbar" aria-label="Selected task actions" className="selection-bar">
+    {selection.active && <div className="selection-dock"><div role="toolbar" aria-label="Selected task actions" className="selection-bar">
       <button type="button" className="selection-clear" aria-label="Clear selection" data-selection-stop onClick={selection.stop}><X /><span>{selected.length} selected</span></button>
       <span className="selection-divider" aria-hidden="true" />
       <button type="button" disabled={none} onClick={() => void complete()}><CircleCheck /><span>Complete</span></button>
-      <button type="button" disabled={none} data-bulk="move" onClick={() => { setError(null); setDialog({ field: "move", tasks: selected }); }}><FolderInput /><span>Move to…</span></button>
+      <button type="button" disabled={none} ref={moveButton} data-bulk="move" onClick={() => { setError(null); setDialog({ field: "move", tasks: selected }); }}><FolderInput /><span>Move to…</span></button>
       <button type="button" disabled={none} data-bulk="labels" onClick={() => setDialog({ field: "labels", tasks: selected })}><Tag /><span>Labels</span></button>
       <button type="button" className="danger" disabled={none} onClick={() => void run(() => actions.remove(selected), leave)}><Trash2 /><span>Delete</span></button>
       <span className="selection-more">
@@ -136,11 +141,11 @@ export function SelectionToolbar({ selection, tasks, actions }: { selection: Sel
           {more("clear", "Clear date", <CalendarX2 />, () => void run(() => actions.clearDates(selected)))}
         </div>
       </span>
-    </div>}
+    </div></div>}
     {error && !dialog && <p role="alert" className="form-error">{error}</p>}
     {notice && <p role="status" className="selection-hint">{notice}</p>}
-    {dialog?.field === "move" && <MoveDialog task={dialog.tasks[0]} count={dialog.tasks.length} destinations={actions.destinations} onRetry={actions.onRetryDestinations} pending={pending} error={error}
-      onSubmit={(change) => "projectId" in change ? run(() => actions.move(dialog.tasks, change), leave, dialog.tasks) : Promise.resolve()} onClose={() => setDialog(null)} />}
+    {dialog?.field === "move" && <MoveMenu at={commonPlace(dialog.tasks)} anchor={moveButton.current} onClose={() => setDialog(null)}
+      onPick={(place) => { setDialog(null); void run(() => actions.move(dialog.tasks, place), leave, dialog.tasks); }} />}
     {dialog && dialog.field !== "move" && <MetadataDialog field={dialog.field} tasks={dialog.tasks} labels={actions.labels} pending={pending} error={error}
       onSave={(change) => run(() => actions.metadata(dialog.tasks, change), undefined, dialog.tasks)} onClose={() => setDialog(null)} />}
   </>;

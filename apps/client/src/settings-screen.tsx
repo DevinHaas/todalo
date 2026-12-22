@@ -15,17 +15,18 @@ export function SmartDatesProvider({ userId, children }: { userId: string; child
 }
 
 /** Provides the account's projects and labels to every composer's picker and Additional actions. */
-export function ComposerChoicesProvider({ userId, children }: { userId: string; children: ReactNode }) {
+export function ComposerChoicesProvider({ userId, owner, children }: { userId: string; owner?: { name: string; image: string | null }; children: ReactNode }) {
   const projects = useQuery(projectReads.list(userId));
   const metadata = useQuery(metadataReads.list(userId));
   // Every project's sections, for the title's `#project/section` menu (the Move dialog's read).
   const destinations = useQuery(organizationReads.destinations(userId));
   const cache = useQueryClient();
+  const ownerName = owner?.name ?? "", ownerImage = owner?.image ?? null;
   const value = useMemo(() => ({
-    projects: projects.data, labels: metadata.data?.labels, sections: destinations.data?.sections,
+    projects: projects.data, labels: metadata.data?.labels, sections: destinations.data?.sections, owner: { name: ownerName, image: ownerImage },
     createLabel: (id: string, name: string) => metadataMutations(metadataWrites, cache, userId).createLabel(id, { name, color: null, favorite: false }),
     createProject: (name: string) => projectMutations(projectWrites, cache, userId).create({ name }),
-  }), [projects.data, metadata.data, destinations.data, cache, userId]);
+  }), [projects.data, metadata.data, destinations.data, ownerName, ownerImage, cache, userId]);
   return <ComposerChoices.Provider value={value}>{children}</ComposerChoices.Provider>;
 }
 

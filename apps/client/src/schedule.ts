@@ -156,16 +156,16 @@ export const isTimed = (task: TaskDto) => task.dueDate !== null && hasDueTime(ne
  * newest); within a day time blocks by start time, then that day's untimed
  * tasks in server order. Undated tasks keep server order at the end.
  */
-export const smartOrder = (tasks: TaskDto[]) => {
-  const rank = (task: TaskDto): [number, number, number] => {
-    if (!task.dueDate) return [Infinity, 1, 0];
-    const due = new Date(task.dueDate);
-    return [startOfDay(due).getTime(), isTimed(task) ? 0 : 1, isTimed(task) ? due.getTime() : 0];
-  };
+export const smartOrder = (tasks: TaskDto[]) =>
   // Array sort is stable, so ties keep server order.
-  return tasks.map(task => ({ task, key: rank(task) }))
+  tasks.map(task => ({ task, key: smartRank(task) }))
     .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || 0)
     .map(item => item.task);
+/** Its sort key: day, timed before untimed, start time. Equal keys keep hand order. */
+export const smartRank = (task: TaskDto): [number, number, number] => {
+  if (!task.dueDate) return [Infinity, 1, 0];
+  const due = new Date(task.dueDate);
+  return [startOfDay(due).getTime(), isTimed(task) ? 0 : 1, isTimed(task) ? due.getTime() : 0];
 };
 
 // Time blocks (goals ticket 07, reworked): a scheduled task IS a block. Every

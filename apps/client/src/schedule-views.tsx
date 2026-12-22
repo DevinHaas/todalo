@@ -116,7 +116,7 @@ export function DisplayMenu() {
     {open && !phone && createPortal(<div className="dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="display-title" className="dialog display-dialog" data-region="dialog">
         <div className="display-heading"><h2 id="display-title" className="dialog-title">Layout</h2><HelpCircle aria-hidden="true" /><button type="button" className="icon-button" aria-label="Close" autoFocus onClick={close}><X /></button></div>
-        {/* Todoist keeps Select in this menu, not on the page. */}
+        {/* Touch screens only (styles.css): with a mouse, Shift- or ⌘-click selects. */}
         {display.layout === "list" && <button type="button" className="display-select-tasks" data-selection-start onClick={() => { close(); startTaskSelection(); }}><ListChecks />Select tasks</button>}
         <div className="segmented" role="group" aria-label="Layout">
           <button type="button" aria-pressed={display.layout === "list"} onClick={() => display.set({ layout: "list" })}><List />List</button>
@@ -296,7 +296,7 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
         {overdueOpen && take(overdue).map(slots.row)}
       </section>}
       {/* The phone (styles.css): a day with something on it keeps its heading at the top while it scrolls by; + adds a task on that day. */}
-      {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key} data-busy={busy.has(key) || undefined}>
+      {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key} data-move-target={`day:${key}`} data-busy={busy.has(key) || undefined}>
         {phone ? <div className="day-head">
           <h2 className="section-heading muted">{labels.day(day, now)}</h2>
           <button type="button" aria-label={`Add task on ${labels.day(day, now)}`} onClick={() => { const start = new Date(day); start.setHours(0, 0, 0, 0); startCapture(start.toISOString()); }}><Plus /></button>

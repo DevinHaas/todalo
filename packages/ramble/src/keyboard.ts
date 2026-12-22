@@ -1,6 +1,6 @@
 // Browser-independent command model. Native desktop adapters can reuse this registry.
 export type Platform = "mac" | "windows" | "linux";
-export type CommandContext = "global" | "view" | "task" | "editor" | "quick-add" | "project" | "upcoming" | "calendar";
+export type CommandContext = "global" | "view" | "task" | "editor" | "quick-add" | "project" | "upcoming" | "calendar" | "move";
 export type Availability = "available" | "planned" | "excluded" | "native" | "disputed";
 export interface KeyboardCommand {
   id: string; label: string; group: string; context: CommandContext;
@@ -52,6 +52,11 @@ export const keyboardCommands: KeyboardCommand[] = [
   command("task.nest", "Nest task", "Task actions", "task", ["Ctrl+]"], 2, { availability: "available", note: "Explicit Control on macOS; use a custom binding on layouts without dedicated brackets." }),
   command("task.unnest", "Unnest task", "Task actions", "task", ["Ctrl+["], 2, { availability: "available" }),
   command("task.toggle-children", "Toggle child tasks", "Task actions", "task", ["Shift+e"], 2, { availability: "available" }),
+  command("move.pick-up", "Pick up a task to move it", "Move by keyboard", "task", ["Shift+Space"], 2, { availability: "available" }),
+  // While a task is picked up it owns the keyboard, so these keys may repeat ones used elsewhere.
+  ...([["up", "Move it up", "ArrowUp"], ["down", "Move it down", "ArrowDown"], ["out", "Move it out a level", "ArrowLeft"], ["in", "Make it a sub-task", "ArrowRight"],
+    ["sidebar", "Take it to the sidebar and back", "F6"], ["drop", "Drop it", "Space"], ["cancel", "Put it back where it was", "Escape"]] as const).map(([id, label, key]) =>
+    command(`move.${id}`, label, "Move by keyboard", "move", [key], 2, { availability: "available", repeat: id === "up" || id === "down" })),
   command("view.layout", "Switch layout", "Views", "view", ["Shift+v"], 4, { availability: "available" }),
   command("project.section", "Create section", "Projects", "project", ["s"], 2, { availability: "available" }),
   command("goal.create", "Create goal", "Goals", "global", ["Shift+q"], 5, { availability: "available", note: "Goals ticket 01; passes on while Goals is hidden in Settings." }),
@@ -179,7 +184,9 @@ export function reservedBinding(binding: string, platform: Platform): string | n
   return null;
 }
 // Specialized contexts have explicit dispatch precedence. Global bindings overlap every app context.
-export function contextsOverlap(a: CommandContext, b: CommandContext) { return a === b || (a === "global" && b !== "editor" && b !== "quick-add") || (b === "global" && a !== "editor" && a !== "quick-add"); }
+/** Contexts that own the keyboard while active; global keys rest. */
+const exclusive = new Set<CommandContext>(["editor", "quick-add", "move"]);
+export function contextsOverlap(a: CommandContext, b: CommandContext) { return a === b || (a === "global" && !exclusive.has(b)) || (b === "global" && !exclusive.has(a)); }
 export function validatePreferences(preferences: KeyboardPreferences, registry = keyboardCommands): BindingError[] {
   const errors: BindingError[] = [];
   for (const platform of ["mac", "windows", "linux"] as const) {
@@ -271,7 +278,7 @@ export interface KeyInput { key: string; metaKey: boolean; ctrlKey: boolean; alt
 export function bindingFromEvent(event: KeyInput): string | null {
   if (["Meta", "Control", "Alt", "Shift", "Dead", "Process", "Unidentified"].includes(event.key)) return null;
   // Symbols already encode Shift in their produced character (e.g. ? and {).
-  const shift = event.shiftKey && (event.key.length > 1 || /[a-z]/i.test(event.key));
+  const shift = event.shiftKey && (event.key.length > 1 || /[a-z ]/i.test(event.key));
   return normalizeBinding([event.metaKey && "Meta", event.ctrlKey && "Ctrl", event.altKey && "Alt", shift && "Shift", event.key === " " ? "Space" : event.key].filter(Boolean).join("+"));
 }
 export interface DispatchCommand { id: string; bindings: string[]; repeat?: boolean; allowInEditor?: boolean; allowInModal?: boolean; handle?: () => void | boolean }

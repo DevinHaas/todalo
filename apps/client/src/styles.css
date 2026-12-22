@@ -438,10 +438,15 @@ button.display-button:hover, button.layout-label:hover { background: var(--accen
 .upcoming-overdue-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .upcoming-overdue-head .reschedule { height: 2rem; margin-right: -.75rem; padding: 0 .75rem; border-radius: calc(.375rem * var(--design-corners, 1)); color: var(--color-brand); font-size: .8125rem; font-weight: 600; text-decoration: none; }
 .upcoming-overdue-head .reschedule:hover { background: var(--accent); }
-/* The selection, as Todoist: a bar floating at the foot of the main column. */
-.selection-bar { position: fixed; z-index: 35; bottom: max(.75rem, env(safe-area-inset-bottom)); left: calc(50vw + var(--sidebar-width) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: calc(.625rem * var(--design-corners, 1)); background: var(--color-popover); color: var(--color-popover-foreground); box-shadow: var(--shadow-popover), 0 10px 30px #0000001f; white-space: nowrap; animation: selection-bar-in .3s var(--ease-out-sheet) both; }
-.app-shell[data-collapsed="true"] .selection-bar { left: 50vw; }
-@keyframes selection-bar-in { from { opacity: 0; transform: translate(-50%, .75rem); } }
+/* The selection, as Todoist: a bar floating at the foot of the main column. It has no left or right of its own, so it
+   takes its place from the dock: the middle of the space between the sidebars, whichever are open. */
+.selection-dock { display: flex; justify-content: center; height: 0; }
+.selection-bar { position: fixed; z-index: 35; bottom: max(.75rem, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .5rem; padding: .75rem; border: 1px solid var(--border); border-radius: calc(.625rem * var(--design-corners, 1)); background: var(--color-popover); color: var(--color-popover-foreground); box-shadow: var(--shadow-popover), 0 10px 30px #0000001f; white-space: nowrap; animation: selection-bar-in .3s var(--ease-out-sheet) both; }
+/* Beside a right sidebar on a smaller window: icons only (the count stays). */
+@media (max-width: 1279px) { .app-shell:has([data-slot="right-sidebar"]) .selection-bar button:not(.selection-clear) span { display: none; } }
+/* Here the right sidebar floats over the page (ui page.tsx), so the dock leaves its width free. */
+@media (min-width: 768px) and (max-width: 1023px) { .app-shell:has([data-slot="right-sidebar"]) .selection-dock { padding-right: 20rem; } }
+@keyframes selection-bar-in { from { opacity: 0; transform: translateY(.75rem); } }
 .selection-bar button { display: inline-flex; align-items: center; gap: .375rem; height: 2rem; padding: 0 .75rem; border: 0; border-radius: calc(.375rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
 .selection-bar button svg { width: 1.25rem; height: 1.25rem; color: var(--muted-foreground); }
 .selection-bar .selection-clear { padding-left: .375rem; }
@@ -613,6 +618,11 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 /* Ticket 15: selection toolbar (legacy "Selected task actions": muted, bordered, wrapping) and manual reorder. */
 .selection-hint { margin: 0 0 .75rem; font-size: .875rem; color: var(--muted-foreground); }
 .select-box { width: 1.125rem; height: 1.125rem; min-height: 0; margin: 0; padding: 0; flex-shrink: 0; box-shadow: none; accent-color: var(--primary); }
+/* With a mouse the row's tint shows the selection (Shift- or ⌘-click, X); the box stays for screen readers. Touch has no other way to pick, so it keeps boxes. */
+@media (hover: hover) and (pointer: fine) {
+  .select-box { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .display-select-tasks { display: none !important; }
+}
 /* Selected and keyboard-focused rows tint the whole row (legacy bg-primary/10), never an outline. */
 .task-row[data-selected] { background-color: var(--row-tint); }
 .sortable-row { position: relative; display: flex; align-items: center; margin-left: -1.75rem; background: var(--background); }
@@ -623,6 +633,20 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 /* Grip on hover for mouse/trackpad only; a touch tap would leave :hover stuck and show it. */
 @media (hover: hover) and (pointer: fine) { .sortable-row:hover .drag-handle, .sortable-row:focus-within .drag-handle { opacity: 1; } }
 .drag-handle:focus-visible, .sortable-row[data-dragging] .drag-handle { opacity: 1; }
+/* Move by keyboard (keyboard-carry.ts): the picked-up row floats just off its landing place, the other rows
+   make room, and a line shows where and how deep it lands. */
+[data-moving] :is(.task-row, .sortable-row, .composer, section > *) { transition: translate .15s ease; }
+/* The emptied slot must not cover the row that moves into it. */
+[data-moving] .sortable-row { background: none; }
+[data-moving] .drag-handle { opacity: 0 !important; }
+.task-row[data-lifted] { z-index: 20; position: relative; content-visibility: visible; --depth: var(--lift) !important; background: var(--popover); transition: translate .15s ease, padding .15s ease; }
+.task-row[data-lifted]:is([data-lifted="root"], [data-lifted="aside"]) { border-radius: calc(.5rem * var(--design-corners, 1)); box-shadow: inset 0 0 0 1px oklch(0.55 0.17 260), 0 6px 16px #00000029; }
+.task-row[data-lifted="aside"] { opacity: .6; }
+.task-row[data-lifted="root"]::before, .task-row[data-lifted="root"]::after { content: ""; position: absolute; top: -4px; left: calc(.5rem + var(--lift) * 1.75rem); pointer-events: none; }
+.task-row[data-lifted="root"]::before { right: .5rem; height: 2px; background: var(--brand); }
+.task-row[data-lifted="root"]::after { width: 8px; height: 8px; margin: -3px 0 0 -4px; border: 2px solid var(--brand); border-radius: 999px; background: var(--background); }
+.nav-item[data-move-over] { box-shadow: inset 0 0 0 1px oklch(0.55 0.17 260); background: var(--row-tint); color: var(--foreground); }
+@media (prefers-reduced-motion: reduce) { [data-moving] *, .task-row[data-lifted] { transition: none !important; } }
 .sortable-row[data-dragging] .drag-handle { cursor: grabbing; }
 /* Touch has no hover: the handle stays visible and inside the page gutter. */
 @media (pointer: coarse) { .sortable-row { margin-left: -.5rem; } .drag-handle { opacity: .7; } }
@@ -1310,7 +1334,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
 .sidebar-setting { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding-inline: .25rem; border-bottom: 1px solid var(--color-border-subtle, var(--border)); background: var(--color-background); }
 .sidebar-setting[data-dragging] { position: relative; z-index: 2; box-shadow: 0 6px 20px rgb(0 0 0 / .12); border-radius: calc(.5rem * var(--design-corners, 1)); }
 
-/* "Select tasks" in the Display menu (there is no Select button on the page; Shift-click works too). */
+/* "Select tasks" in the Display menu, on touch screens only. */
 .display-select-tasks { display: flex; align-items: center; gap: .5rem; width: 100%; margin: 0 0 .75rem; padding: .5rem .625rem; border: 0; border-radius: calc(.5rem * var(--design-corners, 1)); background: none; color: inherit; font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
 .display-select-tasks:hover { background: var(--accent); }
 .display-select-tasks svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
@@ -1527,7 +1551,7 @@ html[data-design] .sidebar { background: var(--design-sidebar); }
   /* Upcoming, after Todoist's: a month line, a calm week strip, bold day headings with a + (no "Add task" rows). */
   .project-header:has(.upcoming-title), .week-nav, .upcoming-nav { display: none; }
   /* Above the tab bar; icons only (the count stays). */
-  .selection-bar { left: 50vw; bottom: calc(var(--dock-bottom, .5rem) + 4.5rem); gap: .125rem; padding: .5rem; }
+  .selection-bar { bottom: calc(var(--dock-bottom, .5rem) + 4.5rem); gap: .125rem; padding: .5rem; }
   .selection-bar button:not(.selection-clear) span { display: none; }
   .selection-bar button:not(.selection-clear) { padding: 0 .5rem; }
   .week-month { display: inline-flex; align-items: center; gap: .125rem; margin: 0 0 .75rem; padding: .25rem 0; border: 0; background: none; color: var(--foreground); font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }

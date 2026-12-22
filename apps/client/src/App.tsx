@@ -69,7 +69,7 @@ export default function App() {
   // Signed-out screens leave the URL untouched, so a requested route opens after sign-in.
   if (state.status === "signed-in" && state.account) {
     const account = state.account;
-    return <BrowserRouter><SmartDatesProvider userId={account.user.id}><ComposerChoicesProvider userId={account.user.id}>
+    return <BrowserRouter><SmartDatesProvider userId={account.user.id}><ComposerChoicesProvider userId={account.user.id} owner={account.user}>
       <SignedIn account={account} error={state.error} />
     </ComposerChoicesProvider></SmartDatesProvider></BrowserRouter>;
   }

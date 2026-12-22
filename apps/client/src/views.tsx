@@ -270,7 +270,7 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
       </button>
       {overdueOpen && overdue.slice(0, budget).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
     </section>}
-    <section>
+    <section data-move-target={`day:${dayKey(now)}`}>
       <h2 className="section-heading">{todayHeading(now)}</h2>
       {todayEvents.map(event => <EventRow key={event.id} event={event} />)}
       {today.slice(0, Math.max(0, budget - (overdueOpen ? overdue.length : 0))).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} inToday {...tree(task)} />)}

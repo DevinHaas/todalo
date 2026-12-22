@@ -4,13 +4,18 @@ import { useLocation, useNavigate } from "react-router";
 import { useOpenSettings } from "./settings-nav";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { defaultPreferences, effectiveBindings, KeyboardDispatcher, safePreferences, type KeyboardPreferences } from "@todalo/ramble/keyboard";
-import { coach, coachReads, reads, ritualReads, shortcutReads, shortcuts } from "./runtime";
+import { bulk as bulkTransport, coach, coachReads, organization, tasks as taskTransport, reads, ritualReads, shortcutReads, shortcuts } from "./runtime";
 import { coachMutations, coachProviderInfo, nextCoachProvider, usableCoachProviders } from "./coach";
 import { toggleCoachSidebar } from "./coach-chat-screens";
 import { focusCoachBar } from "./coach-bar";
 import { openPlanning } from "./planning-screens";
 import { useBulkWrites } from "./bulk-screens";
 import { useOrganizationMutations } from "./organization-screens";
+import { startTaskSelection } from "./bulk-views";
+import type { Destination } from "./bulk";
+import { Carry } from "./keyboard-carry";
+import { moveMutation } from "./keyboard-move";
+import { MoveMenu } from "./move-menu";
 import { parentCandidates } from "./organization";
 import type { TaskDto } from "./tasks";
 import { goalKeys, type GoalsDto } from "./goals";
@@ -96,10 +101,14 @@ function clickAndRefocus(selector: string) {
   const row = activeRow();
   const index = row ? visibleTasks().indexOf(row) : -1;
   if (clickInRow(selector) === false) return false;
+  refocusWhenGone(row!, index);
+}
+/** Once the row has left the list (within 3 s), focuses the row that took its place. */
+function refocusWhenGone(row: HTMLElement, index: number) {
   const started = Date.now();
   const check = () => {
-    if (row!.isConnected && Date.now() - started < 3000) return void setTimeout(check, 100);
-    if (row!.isConnected || document.activeElement !== document.body) return;
+    if (row.isConnected && Date.now() - started < 3000) return void setTimeout(check, 100);
+    if (row.isConnected || document.activeElement !== document.body) return;
     const rows = visibleTasks();
     rows[Math.min(index, rows.length - 1)]?.querySelector<HTMLElement>(TITLE)?.focus();
   };
@@ -161,12 +170,6 @@ function choose(select: HTMLSelectElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
-const dialogOpen = () => Boolean(document.querySelector('[role="dialog"]'));
-/** Runs `then` once no dialog is open (the user saved or cancelled). ponytail: 200 ms poll, capped at 10 min. */
-function afterDialogs(then: () => void) {
-  const end = Date.now() + 600_000;
-  const id = setInterval(() => { if (dialogOpen() && Date.now() < end) return; clearInterval(id); then(); }, 200);
-}
 /** Focuses the row again, or the row that took its place when it left the list. */
 function refocus(row: HTMLElement, index: number) {
   if (document.activeElement && document.activeElement !== document.body) return;
@@ -193,23 +196,6 @@ function picker(toolbar: string | null, field: string) {
   void waitFor(() => document.querySelector<HTMLElement>(`.task-editor :is(form, .sheet-form) [data-field="${field}"]`)).then(target =>
     (target?.matches("fieldset") ? target.querySelector<HTMLElement>("input") ?? target : target)?.focus());
 }
-/** Move: the toolbar's Move (its dialog takes focus); with nothing selected, the focused row is selected first (Select, its checkbox) and the selection ends after the dialog. */
-function moveDialog() {
-  const button = bulkButton("move");
-  if (button) return void button.click();
-  const row = activeRow();
-  const start = document.querySelector<HTMLElement>("[data-selection-start]");
-  if (!row || (!start && !row.querySelector(".select-box"))) return false;
-  const index = visibleTasks().indexOf(row);
-  start?.click();
-  void (async () => {
-    (await waitFor(() => row.querySelector<HTMLInputElement>(".select-box")))?.click();
-    const move = await waitFor(() => bulkButton("move"));
-    if (!move) return;
-    move.click();
-    afterDialogs(() => { if (start) document.querySelector<HTMLElement>("[data-selection-stop]")?.click(); requestAnimationFrame(() => refocus(row, index)); });
-  })();
-}
 /** Previous/next task while editing: the task before (-1) or after (1) `id` among the page's visible rows (legacy editor over its list). */
 export const taskNeighbour = (id: string, step: -1 | 1): string | undefined => {
   const rows = visibleTasks();
@@ -234,6 +220,11 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  /** V: the row whose move menu is open. */
+  const [moving, setMoving] = useState<{ row: HTMLElement; task: TaskDto } | null>(null);
+  /** Shift+Space: the task being moved by keyboard, and what screen readers hear about it. */
+  const carry = useRef<Carry | null>(null);
+  const live = useRef<HTMLParagraphElement>(null);
   // ⌘P: the commands that apply where it opened, and the element to give focus back to.
   const [palette, setPalette] = useState<{ find: boolean; commands: PaletteCommand[]; opener: HTMLElement | null } | null>(null);
   // The sidebar's Search opens the ⌘K bar too (FIND_EVENT).
@@ -248,7 +239,7 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
   const handlers = useRef<Partial<Record<ClientCommandId, () => void | boolean>>>({});
   // Collapsed sub-tasks are page state (legacy provider per page).
   const { pathname, hash, key } = useLocation();
-  useEffect(() => collapsedTasks.set(new Set()), [pathname]);
+  useEffect(() => { carry.current?.cancel(); collapsedTasks.set(new Set()); }, [pathname]);
   // A `#task-<id>` link (shared, or Shift+G) scrolls to and focuses that row once the list renders.
   useEffect(() => {
     if (!hash.startsWith("#task-")) return;
@@ -275,10 +266,11 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
   const metadata = useMutation(bulk.metadata);
   const clearDates = useMutation(bulk.clearDates);
   const organize = useMutation(useOrganizationMutations(userId).organize);
+  const move = useMutation(useMemo(() => moveMutation({ tasks: taskTransport, organization, bulk: bulkTransport }, cache, userId), [cache, userId]));
   const openSettings = useOpenSettings();
   const update = useTaskWrites(userId).update;
-  const latest = useRef({ navigate, openSettings, onCapture, onSidebar, onFind, onNewGoal, cache, metadata, clearDates, organize, update });
-  latest.current = { navigate, openSettings, onCapture, onSidebar, onFind, onNewGoal, cache, metadata, clearDates, organize, update };
+  const latest = useRef({ navigate, openSettings, onCapture, onSidebar, onFind, onNewGoal, cache, metadata, clearDates, organize, move, update });
+  latest.current = { navigate, openSettings, onCapture, onSidebar, onFind, onNewGoal, cache, metadata, clearDates, organize, move, update };
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(id); }, [notice]);
   // Goals ticket 17d: the Coach error toasts' actions open Settings › Coach (a provider's card, or a control in it).
   useEffect(() => connectCoachErrors({
@@ -343,7 +335,7 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
       commands: paletteCommands(handlers.current, {
         global: true, view: true, task: Boolean(activeRow() ?? document.querySelector(":is(main, [data-plan]) [data-task-id][data-selected]")),
         editor: Boolean(editorForm()), "quick-add": Boolean(inComposerTitle()), project: Boolean(document.querySelector("main [data-project-action]")),
-        upcoming: Boolean(document.querySelector("main .upcoming")), calendar: Boolean(document.querySelector("main .calendar")),
+        upcoming: Boolean(document.querySelector("main .upcoming")), calendar: Boolean(document.querySelector("main .calendar")), move: false,
       // ⌘K's own entries would only reopen it.
       }).filter(command => !find || (command.id !== "general.quick-find" && command.id !== "general.search")),
     });
@@ -374,10 +366,8 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
         if (!row) return false;
         const box = row.querySelector<HTMLElement>(".select-box");
         if (box) return void box.click();
-        const start = document.querySelector<HTMLElement>("[data-selection-start]");
-        if (!start) return false;
-        start.click();
-        requestAnimationFrame(() => row.querySelector<HTMLElement>(".select-box")?.click());
+        startTaskSelection();
+        void waitFor(() => row.querySelector<HTMLElement>(".select-box"), 500).then(shown => shown?.click());
       },
       "task.toolbar": () => { const button = document.querySelector<HTMLElement>('[role="toolbar"] button'); if (!button) return false; button.focus(); },
       "task.add-bottom": () => addTask("bottom"), "task.add-top": () => addTask("top"),
@@ -414,7 +404,42 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
       "editor.goal-suggestion-dismiss": () => press(document.querySelector(".task-editor"), '[data-suggestion="dismiss"]'),
       "task.deadline": () => picker("deadline", "deadline"),
       "task.clear-deadline": () => rowWrite(tasks => latest.current.metadata.mutateAsync({ tasks, change: { deadline: null } })),
-      "task.move": moveDialog,
+      // The selection bar's Move; with nothing selected, the same menu at the focused row.
+      "task.move": () => {
+        const button = bulkButton("move");
+        if (button) return void button.click();
+        const row = activeRow();
+        if (!row) return false;
+        write(async () => { const { task } = await focusedTask(row); if (task) setMoving({ row, task }); });
+      },
+      // Move by keyboard (keyboard-carry.ts); while a task is picked up only the move.* keys below run.
+      "move.pick-up": () => {
+        const row = activeRow();
+        const index = row ? visibleTasks().indexOf(row) : -1;
+        carry.current = Carry.pickUp(row, {
+          tasks: () => latest.current.cache.getQueryData(reads.today(userId).queryKey)?.tasks ?? [],
+          say: message => { if (live.current) live.current.textContent = message; },
+          showSidebar: () => latest.current.onSidebar(),
+          move: plan => {
+            const parentId = plan.organize && "parentId" in plan.organize ? plan.organize.parentId : null;
+            // A closed parent opens, so the task stays in sight.
+            if (parentId && collapsedTasks.get().has(parentId)) collapsedTasks.toggle(parentId);
+            write(() => latest.current.move.mutateAsync(plan));
+          },
+          onEnd: () => { carry.current = null; },
+          onSettled: () => requestAnimationFrame(() => {
+            if (document.activeElement && document.activeElement !== document.body && document.activeElement !== row?.querySelector(TITLE)) return;
+            const rows = visibleTasks();
+            const target = rows.find(item => item.dataset.taskId === row?.dataset.taskId) ?? rows[Math.min(index, rows.length - 1)];
+            target?.querySelector<HTMLElement>(TITLE)?.focus();
+          }),
+        });
+        if (!carry.current) return false;
+        row?.querySelector<HTMLElement>(TITLE)?.focus({ preventScroll: true });
+      },
+      "move.up": () => carry.current?.step(-1), "move.down": () => carry.current?.step(1),
+      "move.out": () => carry.current?.level(-1), "move.in": () => carry.current?.level(1),
+      "move.sidebar": () => carry.current?.toggleSidebar(), "move.drop": () => carry.current?.drop(), "move.cancel": () => carry.current?.cancel(),
       // Indent: under the previous sibling (the nearest row above at the same level), only in Manual sort.
       "task.nest": () => {
         const row = activeRow();
@@ -589,9 +614,19 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
       "ritual.plan-help": () => press(document.querySelector("[data-ritual-panel]"), '[data-ritual-action="plan-help"]'),
       "calendar.today": () => week(".calendar", "today"), "calendar.next-week": () => week(".calendar", "next-week"), "calendar.previous-week": () => week(".calendar", "previous-week"),
     };
-    const commands = dispatchCommands(handlers.current, id => effectiveBindings(id, effective, platform));
+    const every = dispatchCommands(handlers.current, id => effectiveBindings(id, effective, platform));
+    const carryKey = (id: string) => id.startsWith("move.") && id !== "move.pick-up";
+    const commands = every.filter(command => !carryKey(command.id)), moveCommands = every.filter(command => carryKey(command.id));
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) { dispatcher.current.reset(); return; }
+      // A picked-up task owns the keyboard: its own keys, nothing for the other plain keys, and a
+      // modifier key or Tab puts it back first and then does what it always does.
+      if (carry.current && !event.isComposing) {
+        if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+        const held = dispatcher.current.dispatch(event, moveCommands, location.pathname, Date.now(), {});
+        if (held.consumed || !(event.metaKey || event.ctrlKey || event.altKey || event.key === "Tab")) { event.preventDefault(); event.stopPropagation(); return; }
+        carry.current?.cancel();
+      }
       const result = dispatcher.current.dispatch(event, commands, location.pathname, Date.now(), { typing: isEditable(event.target), modal: modalOpen(), composing: event.isComposing });
       if (result.consumed) { event.preventDefault(); event.stopPropagation(); }
     };
@@ -599,7 +634,9 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
     window.addEventListener("keydown", onKey);
     window.addEventListener("blur", reset);
     document.addEventListener("focusin", reset);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("blur", reset); document.removeEventListener("focusin", reset); };
+    const release = () => carry.current?.cancel();
+    window.addEventListener("pointerdown", release, true);
+    return () => { release(); window.removeEventListener("pointerdown", release, true); window.removeEventListener("keydown", onKey); window.removeEventListener("blur", reset); document.removeEventListener("focusin", reset); };
   }, [effective, userId]);
 
   /** Closes the palette, gives focus back to where it opened (the focused row), then runs the command as its key would. */
@@ -629,7 +666,19 @@ export function KeyboardCommands({ userId, onCapture, onSidebar, onFind, onNewGo
       if (action) handlers.current[menuCommands[action]]?.();
     });
   };
+  /** Closes V's menu and gives focus back to the row, or the one that takes its place. */
+  const closeMove = (place?: Destination) => {
+    if (!moving) return;
+    const { row, task } = moving, index = visibleTasks().indexOf(row);
+    setMoving(null);
+    requestAnimationFrame(() => { refocus(row, index); if (place) refocusWhenGone(row, index); });
+    if (!place || (place.projectId === task.projectId && place.sectionId === (task.sectionId ?? null))) return;
+    setNotice(null);
+    organize.mutateAsync({ task, change: place }).catch((reason: unknown) => setNotice(inlineError(reason)));
+  };
   return <>
+    <p ref={live} className="sr-only" role="status" aria-live="assertive" />
+    {moving && <MoveMenu at={{ projectId: moving.task.projectId, sectionId: moving.task.sectionId ?? null }} anchor={moving.row} onPick={closeMove} onClose={() => closeMove()} />}
     {notice && <p role="alert" className="keyboard-notice">{notice}</p>}
     {status && <p role="status" className="keyboard-notice">{status}</p>}
     {syncError && <div role="status" className="shortcut-sync">{syncError} <button type="button" className="text-action" onClick={() => openSettings("keyboard-shortcuts")}>Shortcut settings</button></div>}

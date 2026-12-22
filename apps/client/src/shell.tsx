@@ -197,7 +197,9 @@ function TaskDialogHost({ account, children }: { account: Account; children: Rea
 
 /** The page column: lists keep a readable width; board and calendar layouts use the full width. */
 function Content({ children }: { children: ReactNode }) {
-  return <main className="content" data-layout={useDisplay().layout} data-region="content">{children}</main>;
+  const { layout, sorting } = useDisplay();
+  // data-order: how its lists sort, for Move by keyboard (keyboard-carry.ts).
+  return <main className="content" data-layout={layout} data-order={sorting === "manual" ? "smart" : "sorted"} data-region="content">{children}</main>;
 }
 
 export function Shell({ account }: { account: Account }) {

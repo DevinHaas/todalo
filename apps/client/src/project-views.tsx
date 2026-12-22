@@ -334,7 +334,7 @@ function ProjectList(body: Body) {
   let left = useRowBudget();
   const tree = listTree(all);
   const row = (task: TaskDto) => <TaskRow key={task.id} task={task} now={now} projectName={project.name} actions={actions} selection={selection?.row(task)} tools={<RowTools task={task} dates={body.dates} />} {...tree(task)} />;
-  return <div className="sections" data-region="task-list">
+  return <div className="sections" data-region="task-list" data-order={manual ? "manual" : "sorted"}>
     {sectioned && newSection(body, null)}
     {groups.map(group => {
       // Todoist: unsectioned tasks lead without a heading.
@@ -343,7 +343,8 @@ function ProjectList(body: Body) {
       const open = !headed || !body.collapsed.has(group.key);
       const shown = open ? group.tasks.slice(0, Math.max(0, left)) : [];
       left -= shown.length;
-      return <section key={group.key} id={group.section ? `section-${group.section.id}` : undefined} tabIndex={group.section ? -1 : undefined}>
+      return <section key={group.key} id={group.section ? `section-${group.section.id}` : undefined} tabIndex={group.section ? -1 : undefined}
+        data-move-target={sectioned ? `section:${group.section?.id ?? ""}` : undefined}>
         {headed && header(body, group)}
         {open && <>
           {reorder && manual && sectioned && shown.length > 0
@@ -397,7 +398,7 @@ export function InboxList({ tasks, sections, sectionActions, adding, setAdding, 
       const key = section?.id ?? "none", open = !section || !collapsed.has(key);
       const shown = open ? grouped.slice(0, Math.max(0, left)) : [];
       left -= shown.length;
-      return <section key={key} id={section ? `section-${section.id}` : undefined} tabIndex={section ? -1 : undefined}>
+      return <section key={key} id={section ? `section-${section.id}` : undefined} tabIndex={section ? -1 : undefined} data-move-target={`section:${section?.id ?? ""}`}>
         {section && (renaming === section.id
           ? <SectionForm initial={section.name} submit="Save" onClose={() => setRenaming(null)} onSubmit={(name) => sectionActions.rename(section, name)} />
           : <GroupHeader title={section.name} count={grouped.length} collapsed={!open} onToggle={() => toggle(key)} section={section} sections={sectionActions}
@@ -611,7 +612,7 @@ export function ProjectView({ state, onRetry, write, project: projectActions, se
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More project actions" data-project-action="menu" />}><Ellipsis /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
           <DropdownMenuItem onClick={() => setEditing(true)}><Pencil />Edit</DropdownMenuItem>
-          {layout === "list" && <DropdownMenuItem onClick={startTaskSelection} data-selection-start><ListChecks />Select tasks</DropdownMenuItem>}
+          {layout === "list" && <DropdownMenuItem onClick={startTaskSelection} className="pointer-fine:hidden" data-selection-start><ListChecks />Select tasks</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => void run(() => projectActions.update({ favorite: !project.favorite }))}><Heart />{project.favorite ? "Remove from favorites" : "Add to favorites"}</DropdownMenuItem>
           <DropdownMenuSeparator />
           {sections && <DropdownMenuItem onClick={() => setAdding(LAST)}><Plus />Add section<DropdownMenuShortcut>S</DropdownMenuShortcut></DropdownMenuItem>}

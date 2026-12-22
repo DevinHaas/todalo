@@ -43,6 +43,8 @@ export interface Choice { id: string; name: string; color?: string | null; archi
 export const ComposerChoices = createContext<{ projects?: Choice[]; labels?: Choice[];
   /** Every project's sections (projectId null: the Inbox's), for the title's `#` menu. */
   sections?: { id: string; projectId: string | null; name: string }[];
+  /** Whose projects they are, for the move menu's "My Projects". */
+  owner?: { name: string; image: string | null };
   /** Creates the project a title's `#name` asks for; the server gives its id. */
   createProject?(name: string): Promise<{ id: string }>; /** Creates the label a title's `@name` asks for, under this id. */ createLabel?(id: string, name: string): Promise<unknown> }>({});
 const NO_LABELS: Choice[] = [];

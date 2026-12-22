@@ -74,7 +74,7 @@ export const clientCommandIds = [
   "task.add-bottom", "task.add-top", "editor.submit-below", "editor.save-below", "editor.save-above", "editor.save",
   "quick-add.description", "quick-add.actions", "quick-add.deadline",
   "task.date", "task.clear-date", "task.priority-1", "task.priority-2", "task.priority-3", "task.priority-4", "task.priority",
-  "task.labels", "task.deadline", "task.clear-deadline", "task.move", "task.nest", "task.unnest", "editor.previous", "editor.next",
+  "task.labels", "task.deadline", "task.clear-deadline", "task.move", "move.pick-up", "move.up", "move.down", "move.out", "move.in", "move.sidebar", "move.drop", "move.cancel", "task.nest", "task.unnest", "editor.previous", "editor.next",
   "navigation.ui", "goal.create", "navigation.season", "season.start", "season.add-goal", "season.move-target", "season.toggle-tier", "season.remove-goal", "season.end", "season.chart", "task.goals", "task.milestone", "task.energizing", "task.draining", "schedule.unscheduled", "ritual.check-in", "ritual.weekly-review", "ritual.season-review", "ritual.skip", "ritual.plan-clear", "ritual.plan-help", "ritual.evening-review", "ritual.schedule-candidate", "ritual.leave-candidate", "ritual.search-candidates", "ritual.next", "coach.settings", "coach.test", "coach.chatgpt-sign-in", "coach.chatgpt-open", "coach.chatgpt-sign-out", "coach.next-provider", "coach.draft-day", "coach.draft-week", "coach.accept-draft", "coach.decline-draft", "coach.overflow-schedule", "coach.overflow-drop", "coach.chat", "coach.bar", "coach.attach", "coach.chat-clear", "coach.planning", "coach.planning-draft", "coach.recommendation-schedule", "coach.recommendation-chat", "coach.recommendation-dismiss", "coach.learn-patterns", "season.capacity", "schedule.filter", "plan.reschedule-overdue", "plan.add-task", "schedule.task", "task.unschedule", "editor.goal-suggestion-accept", "editor.goal-suggestion-dismiss", "project.goals", "project.section", "project.menu", "project.sort-date", "project.sort-name", "project.sort-priority", "view.layout",
   "task.menu", "task.copy-url", "task.reveal", "task.toggle-children", "view.toggle-nested",
   "upcoming.today", "upcoming.next-week", "upcoming.previous-week", "calendar.today", "calendar.next-week", "calendar.previous-week",
@@ -86,9 +86,9 @@ export const clientCommands = keyboardCommands.filter(command => (clientCommandI
 export function isEditable(target: EventTarget | null) {
   return typeof (target as Element | null)?.closest === "function" && Boolean((target as Element).closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],[role="textbox"]'));
 }
-/** An open dialog or menu owns the keyboard; only its own handlers run. */
+/** An open dialog or menu owns the keyboard; only its own handlers run. The selection bar keeps its closed ⋯ menu in the page, hidden. */
 export const modalOpen = (doc: Pick<Document, "querySelector"> = document) =>
-  Boolean(doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]'));
+  Boolean(doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]:not([hidden])'));
 
 /** The next row in display order; ±Infinity jumps to the ends. Nothing focused starts at the near end. */
 export function adjacentRow<T>(rows: T[], current: T | null, step: number): T | null {
