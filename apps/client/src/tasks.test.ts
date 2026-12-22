@@ -6,7 +6,7 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { AccountTransportError } from "./errors";
 import { localZone } from "./seasons";
 import {
-  browserTaskTransport, dueLabel, editedTask, inboxTasks, operationId, taskKeys, taskMutations, todayHeading, todaySections,
+  browserTaskTransport, dueLabel, editedTask, inboxTasks, operationId, taskKeys, taskMutations, todayHeading, todayRows, todaySections,
   type NewTask, type TaskDetails, type TaskDto, type TaskTransport, type TodayDto,
 } from "./tasks";
 import { Composer, TaskEditor, TodayView } from "./views";
@@ -50,6 +50,22 @@ describe("Today read model", () => {
     const sections = todaySections(tasks, now);
     expect(sections.overdue.map(item => item.id)).toEqual(["overdue"]);
     expect(sections.today.map(item => item.id)).toEqual(["midnight", "parent", "child"]);
+  });
+
+  it("lists a task's other sub-tasks too once one of them is due today, whatever section the task is in", () => {
+    const tasks = [
+      task("talk", { dueDate: local(4, 13) }), task("ask", { parentId: "talk", dueDate: local(4, 13) }),
+      task("show", { parentId: "talk" }), task("sent", { parentId: "talk", status: "done" }), task("send", { parentId: "talk", dueDate: local(6) }),
+      task("late", { dueDate: local(3) }), task("late-today", { parentId: "late", dueDate: local(4, 20) }), task("late-undated", { parentId: "late" }),
+      task("closed", { dueDate: local(4, 14) }), task("closed-undated", { parentId: "closed" }),
+    ];
+    const rows = todayRows(tasks, now);
+    // "closed" has no listed sub-task: its chevron opens them inline.
+    expect(rows.today.map(item => item.id)).toEqual(["talk", "ask", "show", "send", "late-today", "closed"]);
+    expect(rows.overdue.map(item => item.id)).toEqual(["late", "late-undated"]);
+    expect(rows.overdueCount).toBe(1);
+    // What is due (the Evening review reads it) stays what is due.
+    expect(todaySections(tasks, now).today.map(item => item.id)).toEqual(["talk", "ask", "late-today", "closed"]);
   });
 
   it("lists what was completed today in Done, latest first, whatever its date; none with Show completed on", () => {

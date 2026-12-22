@@ -6,7 +6,7 @@ import { blockedByPlan } from "./paywall";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, HelpCircle, LayoutGrid, List, ListChecks, Plus, X } from "lucide-react";
-import { isDueToday, isOverdue, type TaskDto } from "./tasks";
+import { isDueToday, isOverdue, withSubtasks, type TaskDto } from "./tasks";
 import {
   DRAG_THRESHOLD, HOUR_HEIGHT, addDays, addMonths, blockFor, dayKey, dragRange, dropRange, durationOf, overlapColumns, rangeAt, spanFor, taskItem, defaultDisplay, extendWindow, isTimed, labels, monthGrid, navigateViewDate, smartOrder,
   nextLayout, offsetFor, onCalendar, parseDayKey, sameDay, slotAt, startOfDay, startOfWeek, tasksByDay, upcomingSections, upcomingWindow, weekOf,
@@ -21,7 +21,7 @@ import { EventBlock, EventChip, EventRow, useEventGhost } from "./calendar-views
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "./ui";
 import { Calendar, Popover } from "./popover";
 import { startTaskSelection } from "./bulk-views";
-import { useRowBudget } from "./views";
+import { listTree, useRowBudget } from "./views";
 import { CoachMark, PendingConflict, PendingDecide } from "./pending-changes";
 import type { DraftConflict } from "../../../packages/server/src/drafts";
 import { startCapture, usePhone } from "./mobile-nav";
@@ -143,8 +143,8 @@ export function DisplayMenu() {
 
 /** Row rendering and writes supplied by the screen. */
 export interface ScheduleSlots {
-  /** A list row (TaskRow with actions). */
-  row(task: TaskDto): ReactNode;
+  /** A list row (TaskRow with actions) and its place in that list (listTree). */
+  row(task: TaskDto, place: { depth: number; nested: boolean }): ReactNode;
   /** Opens the task's edit dialog; edits save through taskMutations.update. */
   open(task: TaskDto): void;
   complete(task: TaskDto): void;
@@ -219,6 +219,9 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
   // The first screenful of rows at once, the rest a frame later (views.tsx useRowBudget).
   let left = useRowBudget();
   const take = <T,>(items: T[]) => { const shown = items.slice(0, Math.max(0, left)); left -= items.length; return shown; };
+  // Sub-tasks without a date come along under a day's parent; those with one are listed on their own day.
+  const undated = tasks.filter(task => !task.dueDate && (showCompleted || task.status !== "done"));
+  const rows = (listed: TaskDto[]) => { const items = withSubtasks(listed, undated), place = listTree(items); return take(items).map(task => slots.row(task, place(task))); };
   const allShown = shownDays.length === days.length;
 
   const scrollTo = (key: string, container = list.current) => {
@@ -293,7 +296,7 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
           </button>
           {onReschedule && <button type="button" className="text-action reschedule" data-plan-action="reschedule" onClick={() => onReschedule(overdue.map(task => task.id))}>Reschedule</button>}
         </div>
-        {overdueOpen && take(overdue).map(slots.row)}
+        {overdueOpen && rows(overdue)}
       </section>}
       {/* The phone (styles.css): a day with something on it keeps its heading at the top while it scrolls by; + adds a task on that day. */}
       {shownDays.map(({ day, key, tasks: dayTasks }) => <section key={key} id={key} data-move-target={`day:${key}`} data-busy={busy.has(key) || undefined}>
@@ -302,11 +305,11 @@ export function UpcomingList({ tasks, events = [], slots, composer, now = new Da
           <button type="button" aria-label={`Add task on ${labels.day(day, now)}`} onClick={() => { const start = new Date(day); start.setHours(0, 0, 0, 0); startCapture(start.toISOString()); }}><Plus /></button>
         </div> : <h2 className="section-heading muted">{labels.day(day, now)}</h2>}
         {eventDays.get(key)?.map(event => <EventRow key={event.id} event={event} />)}
-        {take(dayTasks).map(slots.row)}
+        {rows(dayTasks)}
         {!phone && composer(day)}
       </section>)}
       {!allShown && <div ref={more} className="h-px" aria-hidden="true" />}
-      {allShown && later.length > 0 && <section><h2 className="section-heading muted">Later</h2>{later.map(slots.row)}</section>}
+      {allShown && later.length > 0 && <section><h2 className="section-heading muted">Later</h2>{rows(later)}</section>}
     </div>
   </div>;
 }

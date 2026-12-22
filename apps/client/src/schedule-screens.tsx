@@ -13,7 +13,7 @@ import { coach, coachReads, goalReads, metadataReads, projectReads, reads, seaso
 import { draftMutations, type DraftDto } from "./coach";
 import { goalColorValue } from "./goals";
 import { useTaskWrites } from "./task-writes";
-import { Composer, Failure, listTree, TaskDialogs, TaskRow, type SelectionSlots } from "./views";
+import { Composer, Failure, TaskDialogs, TaskRow, type SelectionSlots } from "./views";
 import { CalendarView, TodaySchedule, UpcomingList, useDisplay, useShownTasks, type DraftBlock, type PlannerSlots, type ScheduleSlots } from "./schedule-views";
 import {
   addDays, datedDetails, dayKey, dropRange, dueDetails, durationOf, freeMinutesLeft, goalOf, labels, nextFreeSlot, parseDayKey, planGroupOrder, planGroups, rescheduledDetails,
@@ -31,13 +31,6 @@ import { useBulkSelection } from "./bulk-screens";
 import { reportCoachError } from "./coach-errors";
 import { CalendarSkeleton, MonthSkeleton, TaskListSkeleton } from "./skeletons";
 
-const taskDay = (task: TaskDto) => task.dueDate ? dayKey(new Date(task.dueDate)) : "";
-function tasksByDay(tasks: TaskDto[]) {
-  const byDay = new Map<string, TaskDto[]>();
-  for (const task of tasks) { const key = taskDay(task); const list = byDay.get(key); if (list) list.push(task); else byDay.set(key, [task]); }
-  return byDay;
-}
-
 /** Rows, edit dialog and slot composer shared by the schedule layouts. */
 function useSchedule(account: Account, tasks: TaskDto[], { projectId = null, selection, planner: scope }: { projectId?: string | null; selection?: SelectionSlots; planner?: "day" | "week" } = {}) {
   const withPlanner = scope !== undefined;
@@ -48,17 +41,8 @@ function useSchedule(account: Account, tasks: TaskDto[], { projectId = null, sel
   const dialog = useContext(TaskDialogs);
   const [slot, setSlot] = useState<{ start: Date; end: Date } | null>(null);
   const now = new Date();
-  // Indent a sub-task under its parent when both are listed on the same day. Tasks are grouped
-  // by day in one pass (not a filter of every task per day); each day's tree is built on first use.
-  const trees = useMemo(() => ({ byDay: tasksByDay(tasks), built: new Map<string, ReturnType<typeof listTree>>() }), [tasks]);
-  const treeOf = (task: TaskDto) => {
-    const key = taskDay(task);
-    let tree = trees.built.get(key);
-    if (!tree) trees.built.set(key, tree = listTree(trees.byDay.get(key) ?? []));
-    return tree(task);
-  };
   const slots: ScheduleSlots = {
-    row: task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={writes.actions} selection={selection?.row(task)} {...treeOf(task)} />,
+    row: (task, place) => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={writes.actions} selection={selection?.row(task)} {...place} />,
     open: task => dialog?.open(task.id),
     complete: writes.actions.complete,
     remove: writes.actions.remove,

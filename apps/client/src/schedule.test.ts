@@ -168,6 +168,14 @@ describe("schedule views", () => {
     task("Tomorrow call", { dueDate: at(8, 14) }),
   ];
 
+  it("lists undated sub-tasks under their day's parent once one sub-task is a row; dated ones stay on their own day", () => {
+    const now = new Date(2026, 9, 7, 10), at = (day: number) => new Date(2026, 9, day, 13).toISOString();
+    const tasks = [task("talk", { dueDate: at(7) }), task("ask", { parentId: "talk", dueDate: at(7) }), task("show", { parentId: "talk" }), task("send", { parentId: "talk", dueDate: at(8) })];
+    const slots: ScheduleSlots = { row: (item, place) => createElement("p", { key: item.id }, `${item.id}:${place.depth}`), open() {}, complete() {}, remove() {}, slot() {} };
+    const html = render(createElement(UpcomingList, { tasks, slots, now, composer: () => null }));
+    expect(html.match(/<p>[^<]*<\/p>/g)).toEqual(["<p>talk:0</p>", "<p>ask:1</p>", "<p>show:1</p>", "<p>send:0</p>"]);
+  });
+
   it("renders Upcoming day sections, the week strip and day composers", () => {
     process.env.TZ = "Europe/Zurich";
     const now = new Date(2026, 9, 7, 10);

@@ -9,7 +9,7 @@ import {
 import type { Account } from "./session";
 import { NavIcon } from "./nav-icons";
 import { coachReads, connection, projectReads, queries, reads, session } from "./runtime";
-import { taskKeys, todayDone, todaySections, type NewTask, type TaskDto, type TodayDto } from "./tasks";
+import { taskKeys, todayDone, todayRows, type NewTask, type TaskDto, type TodayDto } from "./tasks";
 import { useBulkSelection } from "./bulk-screens";
 import { Composer, TaskDialogs, TaskEditor, TaskTree, TodayView, type TaskDialog } from "./views";
 import { useEditorExtras, useTaskWrites } from "./task-writes";
@@ -338,7 +338,7 @@ export function TodayScreen({ account }: { account: Account }) {
   // Display's Sort and Filter.
   const shown = useShownTasks(base.data?.tasks);
   const state = useMemo(() => base.data && shown ? { status: base.status, error: base.error, data: { ...base.data, tasks: shown } } : base, [base, shown]);
-  const { overdue, today } = todaySections(state.data?.tasks ?? [], new Date(), display.showCompleted);
+  const { overdue, today } = todayRows(state.data?.tasks ?? [], new Date(), display.showCompleted);
   const selection = useBulkSelection(account.user.id, [...overdue, ...today]);
   const showDone = useSyncExternalStore(todayDone.subscribe, () => todayDone.enabled);
   return <TodayView state={state} events={events} onRetry={() => void query.refetch()} projectNames={projectNames} actions={writes.actions} selection={selection}

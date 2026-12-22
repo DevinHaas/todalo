@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { CalendarDays, ChevronDown, ChevronRight, Ellipsis, Flag, FlagTriangleRight, GitBranch, Goal, Hash, Inbox, MessageSquare, Pencil, Plus, Repeat, Tag, X } from "lucide-react";
 import {
   dateInputValue, deadlineLabel, isDueToday, isOverdue, localInstant, repeatChoice, repeatLabel, repeatPresets, shortDateLabel, timeInputValue,
-  todayHeading, todaySections, treeDepths, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto, type TodayDto,
+  todayHeading, todayRows, treeDepths, type RecurrenceDto, type RepeatChoice, type TaskDetails, type TaskDto, type TodayDto,
 } from "./tasks";
 import { AccountTransportError } from "./errors";
 import { releaseFocus } from "./software-keyboard";
@@ -107,7 +107,8 @@ function TaskRowWrapper({ task, now, projectName, actions, selection, depth = 0,
   // Ticket 14c: a goal task's circle is in its goal's colour, with the goal's icon in the meta line.
   const goal = useContext(TaskGoals)(task);
   const closed = useSyncExternalStore(collapsedTasks.subscribe, collapsedTasks.get, collapsedTasks.get);
-  const [expanded, setExpanded] = useState(false);
+  // Starts open where its sub-tasks are rows: completing the last listed one keeps the others on screen.
+  const [expanded, setExpanded] = useState(nested);
   // Only this row's slice of the tree: hidden, sub-task counts, and the open children while shown inline.
   const tree = useTaskTree(tasks => {
     const sub = subtasksOf(task.id, tasks);
@@ -121,7 +122,7 @@ function TaskRowWrapper({ task, now, projectName, actions, selection, depth = 0,
   const pending = usePendingChanges();
   const change = pending.byTask.get(task.id);
   const under = pending.under.get(task.id) ?? none;
-  const showing = nested ? !closed.has(task.id) : expanded;
+  const showing = nested ? !closed.has(task.id) : expanded && subtasks.open.length > 0;
   const labelNames = task.labelIds.map(id => labels?.find(label => label.id === id)?.name).filter(Boolean);
   const labelText = labelNames.length === task.labelIds.length ? labelNames.join(", ") : `${task.labelIds.length} label${task.labelIds.length > 1 ? "s" : ""}`;
   const editor = dialog?.editor?.(task);
@@ -256,7 +257,7 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   if (state.status === "pending") return <div>{header}{calendar ? <CalendarSkeleton days={1} /> : <TaskListSkeleton />}</div>;
   if (!state.data) return <div>{header}<Failure error={state.error} onRetry={onRetry} /></div>;
   if (calendar) return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{calendar(state.data.tasks)}</div>;
-  const { overdue, today, done } = todaySections(state.data.tasks, now, showCompleted);
+  const { overdue, overdueCount, today, done } = todayRows(state.data.tasks, now, showCompleted);
   const tree = listTree([...overdue, ...today]);
   const todayEvents = events.filter(event => eventDayKey(event) === dayKey(now));
   // Plan today in the list: a task the Coach's draft puts on today (from the Inbox, a later day) shows with its draft time.
@@ -266,7 +267,7 @@ export function TodayView({ state, onRetry, now = new Date(), projectNames = {},
   return <div>{header}{state.status === "error" && <Failure error={state.error} onRetry={onRetry} />}{selection?.toolbar}<div className="sections" data-region="task-list">
     {overdue.length > 0 && <section>
       <button type="button" className="section-toggle" aria-expanded={overdueOpen} onClick={() => setOverdueOpen(open => !open)}>
-        <ChevronDown className={overdueOpen ? "" : "closed"} />Overdue<span className="muted-count">{overdue.length}</span>
+        <ChevronDown className={overdueOpen ? "" : "closed"} />Overdue<span className="muted-count">{overdueCount}</span>
       </button>
       {overdueOpen && overdue.slice(0, budget).map(task => <TaskRow key={task.id} task={task} now={now} projectName={task.projectId ? projectNames[task.projectId] : undefined} actions={actions} selection={selection?.row(task)} {...tree(task)} />)}
     </section>}

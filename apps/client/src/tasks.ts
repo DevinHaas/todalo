@@ -372,6 +372,18 @@ export function treeOrder<T extends { id: string; parentId: string | null }>(tas
   return ordered;
 }
 
+/**
+ * A dated list (Today, a day in Upcoming) with the rest of a task's sub-tasks. Once one sub-task is
+ * a row, the chevron folds the rows instead of opening the sub-tasks inline, so the others (no date,
+ * another day) must be rows too. They follow their listed siblings. `pool`: what may be added;
+ * `shown`: every row on the page, when that is more than this list.
+ */
+export function withSubtasks<T extends { id: string; parentId: string | null }>(list: T[], pool: readonly T[], shown: readonly T[] = list): T[] {
+  const here = new Set(list.map(task => task.id)), ids = new Set(shown.map(task => task.id)), parents = new Set(shown.map(task => task.parentId));
+  const missing = pool.filter(task => task.parentId && !ids.has(task.id) && here.has(task.parentId) && parents.has(task.parentId));
+  return missing.length ? treeOrder([...list, ...missing]) : list;
+}
+
 /** Indent level of each row in a list: 0 unless its parent is in the same list. */
 export function treeDepths(tasks: readonly { id: string; parentId: string | null }[]): Map<string, number> {
   const byId = new Map(tasks.map(task => [task.id, task]));
@@ -396,6 +408,13 @@ export function todaySections(tasks: TaskDto[], now = new Date(), showCompleted 
   const done = showCompleted ? [] : tasks.filter(task => task.status === "done" && task.completedAt && new Date(task.completedAt).getTime() >= midnight)
     .sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
   return { overdue: treeOrder(open.filter(task => isOverdue(task, now))), today: treeOrder(open.filter(task => isDueToday(task, now) && !isOverdue(task, now))), done };
+}
+
+/** The rows Today lists: its sections with the sub-tasks that are not due today (withSubtasks). */
+export function todayRows(tasks: TaskDto[], now = new Date(), showCompleted = false) {
+  const { overdue, today, done } = todaySections(tasks, now, showCompleted);
+  const pool = showCompleted ? tasks : tasks.filter(task => task.status !== "done"), due = [...overdue, ...today];
+  return { overdue: withSubtasks(overdue, pool, due), today: withSubtasks(today, pool, due), overdueCount: overdue.length, done };
 }
 
 /**
